@@ -36,7 +36,8 @@ function hasSpec(root: string, stateDir: string, maxDepth = 3): boolean {
     for (const l of prov.split("\n")) {
       if (!l) continue
       try {
-        if (JSON.parse(l).kind === "spec") return true
+        const r = JSON.parse(l)
+        if (r.kind === "spec" && r.agent === "architect") return true // trusted
       } catch {}
     }
   } catch {}
@@ -53,7 +54,7 @@ function hasSpec(root: string, stateDir: string, maxDepth = 3): boolean {
         if (skip.has(e.name)) continue
         const spec = inSpecDir || /^specs?$/i.test(e.name)
         if (depth < maxDepth && walk(join(dir, e.name), depth + 1, spec)) return true
-      } else if (e.isFile() && /\.(md|txt|rst|adoc)$/i.test(e.name) && (inSpecDir || /spec/i.test(e.name))) {
+      } else if (e.isFile() && /\.(md|txt|rst|adoc)$/i.test(e.name) && (inSpecDir || /(^|[^a-z])spec/i.test(e.name))) {
         return true
       }
     }
@@ -65,7 +66,7 @@ function hasSpec(root: string, stateDir: string, maxDepth = 3): boolean {
 /** Does a path look like a spec file (so it may be written before a spec exists)? */
 function looksLikeSpecPath(p: string): boolean {
   const base = basename(p)
-  return /\.(md|txt|rst|adoc)$/i.test(base) && (/spec/i.test(base) || /(^|[\\/])specs?[\\/]/i.test(p))
+  return /\.(md|txt|rst|adoc)$/i.test(base) && (/(^|[^a-z])spec/i.test(base) || /(^|[\\/])specs?[\\/]/i.test(p))
 }
 
 const DESTRUCTIVE = [
@@ -103,7 +104,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
         cfg.limits.requireSpec &&
         SPEC_FIRST_AGENTS.has(agent) &&
         !hasSpec(cfg.root, cfg.paths.stateDir) &&
-        !resources.some(looksLikeSpecPath)
+        !(resources.length > 0 && resources.every(looksLikeSpecPath))
       ) {
         event.effect = "deny"
         event.message = "no spec found — have the architect write the spec (e.g. specs/<task>.md) first (require_spec=false to skip)"
@@ -154,12 +155,16 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
     } catch {}
   })
 
-  // Keep verifier honest: hide write-capable tools from it (denylist of known names).
+  // Keep the verifier honest (hide write tools) and keep harness tools out of
+  // non-research agents' tool list (so `build`/`plan` aren't surprised).
   ctx.session.hook("context", (event: any) => {
-    if (event.agent === "verifier" && event.tools) {
+    if (!event.tools) return
+    if (event.agent === "verifier") {
       for (const t of ["write", "edit", "patch", "multiedit", "apply_patch", "notebook_edit"]) {
         delete event.tools[t]
       }
+    } else if (event.agent && !RESEARCH_AGENTS.has(event.agent)) {
+      for (const t of ["run", "log", "run_tests", "record", "verdict"]) delete event.tools[t]
     }
   })
 }

@@ -85,9 +85,19 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
         if (!sid || !primary.has(sid) || reminded.has(sid)) continue
         // The verdict is written by the verifier *subagent* (its own session), and
         // runs are done by subagents too — so judge the project, not this session.
+        // "Passed" means the most recent work is followed by a verifier PASS (so a
+        // stale PASS from an earlier task doesn't suppress the nudge).
         const recs = provRecords(cfg)
-        const worked = recs.some((r) => r.kind === "run" || r.kind === "run_tests" || r.kind === "shell")
-        const passed = recs.some((r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier")
+        const workTs = recs
+          .filter((r) => r.kind === "run" || r.kind === "run_tests" || r.kind === "shell")
+          .map((r) => String(r.ts ?? ""))
+          .sort()
+        const passTs = recs
+          .filter((r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier")
+          .map((r) => String(r.ts ?? ""))
+          .sort()
+        const worked = workTs.length > 0
+        const passed = passTs.length > 0 && (workTs.length === 0 || passTs[passTs.length - 1] >= workTs[workTs.length - 1])
         if (!worked || passed) continue
         reminded.add(sid)
         const text =

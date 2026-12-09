@@ -86,7 +86,7 @@ test("spec gate: a docs/design-notes.md does not open it; a recorded spec does",
   expect(before.effect).toBe("deny") // design-notes.md must not count
 
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
-  writeFileSync(join(root, ".research", "prov", "runs.jsonl"), JSON.stringify({ kind: "spec" }) + "\n")
+  writeFileSync(join(root, ".research", "prov", "runs.jsonl"), JSON.stringify({ kind: "spec", agent: "architect" }) + "\n")
   const after = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })
   hooks.evaluate(after)
   expect(after.effect).toBeUndefined()

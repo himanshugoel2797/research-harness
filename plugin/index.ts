@@ -36,7 +36,7 @@ function parseFrontmatter(text: string): { data: Record<string, string>; body: s
 async function registerSkills(ctx: any, cfg: any) {
   const skillsDir = join(HERE, "skills")
   if (!existsSync(skillsDir)) return
-  const includeDomain = cfg.skillPacks.includes("srw") || looksLikeSrw(cfg.root)
+  const includeDomain = cfg.skillPacks ? cfg.skillPacks.includes("srw") : looksLikeSrw(cfg.root)
   await ctx.skill.transform((editor: any) => {
     for (const dir of readdirSync(skillsDir)) {
       if (DOMAIN_SKILLS.has(dir) && !includeDomain) continue

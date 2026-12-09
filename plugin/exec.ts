@@ -26,7 +26,7 @@ export async function execCapture(
   const logPath = join(opts.logDir, crypto.randomUUID().replace(/-/g, "").slice(0, 16) + ".log")
   const start = Date.now()
   const timeBin = "/usr/bin/time"
-  const wrap = opts.measure === true && existsSync(timeBin)
+  const wrap = opts.measure === true && process.platform === "linux" && existsSync(timeBin)
   const spawnArgv = wrap ? [timeBin, "-v", ...argv] : argv
   let code = 0
   let timedOut = false
@@ -108,43 +108,30 @@ export function git(root: string, args: string[]): { code: number; out: string }
   }
 }
 
-/** Initialise a git repo (and a small, common .gitignore) if the project has none. */
-export function ensureGitRepo(root: string, stateDir: string): void {
-  if (git(root, ["rev-parse", "--git-dir"]).code !== 0) {
-    git(root, ["init", "-q"])
-    const ignore = join(root, ".gitignore")
-    if (!existsSync(ignore)) {
-      writeFileSync(
-        ignore,
-        [stateDir + "/", "__pycache__/", "*.py[cod]", ".pytest_cache/", ".env/", ".venv/", ""].join("\n"),
-      )
-    }
-  }
-  ensureIgnored(root, stateDir)
-}
-
-/** Make sure the harness state dir is git-ignored (else logs pollute the cache key). */
-function ensureIgnored(root: string, stateDir: string): void {
-  const ignore = join(root, ".gitignore")
+/** Append `stateDir/` to a file if not already present. */
+function ensureLine(file: string, stateDir: string): void {
   const line = stateDir.replace(/\/$/, "") + "/"
   let text = ""
   try {
-    text = existsSync(ignore) ? readFileSync(ignore, "utf8") : ""
+    text = existsSync(file) ? readFileSync(file, "utf8") : ""
   } catch {}
-  const present = text.split(/\r?\n/).some((l) => l.trim() === line || l.trim() === stateDir)
-  if (present) return
+  if (text.split(/\r?\n/).some((l) => l.trim() === line || l.trim() === stateDir)) return
   const sep = text && !text.endsWith("\n") ? "\n" : ""
   try {
-    writeFileSync(ignore, text + sep + line + "\n")
+    writeFileSync(file, text + sep + line + "\n")
   } catch {}
 }
 
-const GIT_ID = ["-c", "user.email=harness@local", "-c", "user.name=research-harness"]
-
-/** Commit with a guaranteed identity (independent of ambient git config). */
-export function gitCommit(root: string, message: string): { code: number; out: string } {
-  git(root, ["add", "-A"])
-  return git(root, [...GIT_ID, "commit", "-m", message])
+/** Initialise a git repo (and a minimal .gitignore) if the project has none. */
+export function ensureGitRepo(root: string, stateDir: string): void {
+  if (git(root, ["rev-parse", "--git-dir"]).code !== 0) {
+    git(root, ["init", "-q"])
+    ensureLine(join(root, ".gitignore"), stateDir)
+    return
+  }
+  // Existing repo: prefer .git/info/exclude so a tracked .gitignore isn't dirtied.
+  const infoDir = join(root, ".git", "info")
+  ensureLine(existsSync(infoDir) ? join(infoDir, "exclude") : join(root, ".gitignore"), stateDir)
 }
 
 /** Ensure a repo + identity exist, so agent commits and diffs work. */
@@ -158,17 +145,13 @@ export function ensureGitIdentity(root: string, stateDir: string): void {
 export function treeHash(root: string, paths?: string[]): string {
   const h = createHash("sha256")
   h.update(git(root, ["rev-parse", "HEAD"]).out)
+  const scope = paths && paths.length ? ["--", ...paths] : []
   // NUL-delimited so paths with spaces/quotes/unicode are exact.
-  const statusArgs = ["status", "--porcelain", "--untracked-files=all", "-z"]
-  const diffArgs = ["diff", "HEAD"]
-  if (paths && paths.length) {
-    statusArgs.push("--", ...paths)
-    diffArgs.push("--", ...paths)
-  }
-  const status = git(root, statusArgs).out
+  const status = git(root, ["status", "--porcelain", "--untracked-files=all", "-z", ...scope]).out
   h.update(status)
-  h.update(git(root, diffArgs).out)
-  // `git diff HEAD` ignores untracked files; hash their contents too, so editing a
+  h.update(git(root, ["diff", ...scope]).out) // unstaged (works even with an unborn HEAD)
+  h.update(git(root, ["diff", "--cached", ...scope]).out) // staged
+  // `git diff` ignores untracked files; hash their contents too, so editing a
   // brand-new (untracked) source file invalidates the test cache.
   for (const rec of status.split("\0")) {
     if (!rec.startsWith("?? ")) continue

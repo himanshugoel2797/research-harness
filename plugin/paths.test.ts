@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, symlinkSync } from "node:fs"
+import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -33,13 +33,15 @@ test("denies paths outside the project (stay in your directory)", () => {
   expect(ok("../elsewhere/f.py")).toBe(false)
 })
 
-test("write_roots is an opt-in extra restriction / escape hatch", () => {
-  // Non-empty top-level allowlist restricts in-root writes.
+test("write_roots restricts in-root nested writes; '.' allows root files", () => {
   expect(ok("src/a.py", ["src", "tests"])).toBe(true)
+  expect(ok("tests/t.py", ["src", "tests"])).toBe(true)
   expect(ok("vendor/lib.py", ["src", "tests"])).toBe(false)
-  expect(ok("README.md", ["src"])).toBe(true) // root-level still allowed
-  // Absolute entry allows an external tree.
-  expect(ok("/opt/pkg/x.py", ["/opt/pkg"])).toBe(true)
+  expect(ok("README.md", ["src"])).toBe(false) // root-level is scoped too
+  expect(ok("README.md", ["src", "."])).toBe(true) // explicit "." allows root files
+  expect(ok("packages/app/x.ts", ["packages/app"])).toBe(true) // multi-segment prefix
+  expect(ok("/opt/pkg/x.py", ["/opt/pkg"])).toBe(true) // absolute external tree
+  expect(ok("src/a.py", ["/opt/pkg"])).toBe(false) // only external -> no in-root
 })
 
 test("empty path is allowed", () => {
@@ -64,4 +66,13 @@ test("a symlink out of the project is not treated as inside", () => {
   const outside = mkdtempSync(join(process.env.HOME ?? "/root", "rh-out-")) // not under /tmp
   symlinkSync(outside, join(root, "link"))
   expect(isWithinWriteRoots(root, [], ".research", join(root, "link", "x"))).toBe(false)
+})
+
+test("symlink/.. resolves like the OS, not lexically", () => {
+  const root = mkdtempSync(join(tmpdir(), "rh-sym2-"))
+  const outside = mkdtempSync(join(process.env.HOME ?? "/root", "rh-out2-"))
+  mkdirSync(join(outside, "sub"))
+  symlinkSync(join(outside, "sub"), join(root, "link"))
+  // NB: don't use path.join here — it folds `..` lexically; pass the raw form.
+  expect(isWithinWriteRoots(root, [], ".research", root + "/link/../evil.txt")).toBe(false)
 })

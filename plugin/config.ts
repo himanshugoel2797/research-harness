@@ -5,7 +5,7 @@
 // interpreter/test command are auto-detected so no per-project file is needed.
 
 import { existsSync } from "node:fs"
-import { join } from "node:path"
+import { isAbsolute, join, resolve } from "node:path"
 
 export interface ResearchConfig {
   root: string
@@ -20,7 +20,7 @@ export interface ResearchConfig {
     subagentSteps: Record<string, number>
   }
   paths: { writeRoots: string[]; roleWriteRoots: Record<string, string[]>; stateDir: string }
-  skillPacks: string[]
+  skillPacks?: string[]
   env: { python: string; test: string[] }
 }
 
@@ -41,8 +41,11 @@ const DEFAULT_STEPS: Record<string, number> = {
 
 /** Prefer a project-local interpreter so `run`/`run_tests` just work. */
 function detectPython(root: string, override?: string): string {
-  if (override) return override
-  const venv = process.env.VIRTUAL_ENV
+  if (typeof override === "string" && override.trim()) {
+    const o = override.trim()
+    const abs = isAbsolute(o) ? o : resolve(root, o)
+    return existsSync(abs) ? abs : o
+  }
   const rels = [
     ".env/bin/python",
     ".venv/bin/python",
@@ -51,12 +54,13 @@ function detectPython(root: string, override?: string): string {
     ".venv/Scripts/python.exe",
     "venv/Scripts/python.exe",
   ]
-  if (venv) for (const r of ["bin/python", "Scripts/python.exe"]) {
-    const abs = join(venv, r)
-    if (existsSync(abs)) return abs
-  }
   for (const p of rels) {
     const abs = join(root, p)
+    if (existsSync(abs)) return abs
+  }
+  const venv = process.env.VIRTUAL_ENV // project-local wins over the ambient venv
+  if (venv) for (const r of ["bin/python", "Scripts/python.exe"]) {
+    const abs = join(venv, r)
     if (existsSync(abs)) return abs
   }
   return "python3"
@@ -81,10 +85,18 @@ function detectTest(root: string, python: string, override?: string[]): string[]
   return [python, "-m", "pytest", "-q"]
 }
 
-/** Coerce to a finite number, else the default. */
+/** Coerce to a finite number; null/blank/invalid fall back to the default. */
 function num(v: unknown, def: number): number {
+  if (v === null || v === undefined || v === "") return def
   const n = Number(v)
   return Number.isFinite(n) ? n : def
+}
+
+/** Coerce to a boolean, accepting "false"/"0"/"no"/"off". */
+function bool(v: unknown, def: boolean): boolean {
+  if (v === undefined || v === null) return def
+  if (typeof v === "boolean") return v
+  return !["false", "0", "no", "off"].includes(String(v).toLowerCase())
 }
 
 /** Coerce to a string[] (a single string becomes a one-element list). */
@@ -110,28 +122,37 @@ export function loadConfig(ctx: any): ResearchConfig {
   const steps: Record<string, number> = { ...DEFAULT_STEPS }
   if (o.subagent_steps && typeof o.subagent_steps === "object") {
     for (const [k, v] of Object.entries(o.subagent_steps as Record<string, unknown>)) {
-      const n = Number(v)
+      const n = num(v, NaN)
       if (Number.isFinite(n)) steps[k] = Math.max(1, Math.floor(n))
     }
   }
+  const models: Record<string, string> = {}
+  if (o.models && typeof o.models === "object" && !Array.isArray(o.models)) {
+    for (const [k, v] of Object.entries(o.models as Record<string, unknown>)) {
+      if (typeof v === "string" && v) models[k] = v
+    }
+  }
+  let stateDir = String(o.state_dir ?? ".research")
+  if (!stateDir || stateDir === "." || stateDir === "./") stateDir = ".research"
+  const testOverride = typeof o.test_command === "string" ? o.test_command.trim().split(/\s+/) : strArr(o.test_command)
   return {
     root,
-    models: o.models && typeof o.models === "object" ? o.models : {},
+    models,
     limits: {
       maxTestRunsPerTask: Math.max(0, Math.floor(num(o.max_test_runs_per_task, 6))),
       runGateSeconds: Math.max(0, num(o.run_gate_seconds, 600)),
       compoundShell: compound === "allow" || compound === "deny" ? compound : "ask",
-      autoApprove: o.auto_approve !== false,
-      requireSpec: o.require_spec !== false,
-      requireVerdict: o.require_verdict !== false,
+      autoApprove: bool(o.auto_approve, true),
+      requireSpec: bool(o.require_spec, true),
+      requireVerdict: bool(o.require_verdict, true),
       subagentSteps: steps,
     },
     paths: {
       writeRoots: o.write_roots === undefined ? DEFAULT_WRITE_ROOTS : strArr(o.write_roots),
       roleWriteRoots: roleRoots(o.role_write_roots),
-      stateDir: String(o.state_dir ?? ".research"),
+      stateDir,
     },
-    skillPacks: strArr(o.skill_packs),
-    env: { python, test: detectTest(root, python, strArr(o.test_command)) },
+    skillPacks: o.skill_packs === undefined ? undefined : strArr(o.skill_packs),
+    env: { python, test: detectTest(root, python, testOverride) },
   }
 }

@@ -2,43 +2,47 @@
 //
 // General by default — no assumed directory layout. A restricted agent may edit
 // anywhere inside the project root, plus the OS temp dir. When `write_roots` is
-// non-empty it *restricts* in-root writes to those top-level names, and may add
-// absolute external trees.
+// non-empty it *restricts* in-root writes to those roots (a `.` entry means
+// root-level files), and may add absolute external trees.
 
 import { realpathSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 
-/** Absolute, symlink-resolved path — resolving the nearest existing ancestor. */
-function canonical(p: string): string {
-  let abs = resolve(p)
+/** Canonical absolute path, resolving symlinks in the longest existing prefix.
+ *  Keeps `..` until after realpath, so `symlink/..` resolves like the OS does. */
+function realpathLongest(abs: string): string {
+  const realpath = (realpathSync as any).native ?? realpathSync
+  let p = abs
   const tail: string[] = []
   for (;;) {
     try {
-      return tail.length ? join(realpathSync(abs), ...tail.reverse()) : realpathSync(abs)
+      const real = realpath(p)
+      return tail.length ? join(real, ...tail.slice().reverse()) : real
     } catch {
-      const parent = dirname(abs)
-      if (parent === abs) return resolve(p)
-      tail.push(basename(abs))
-      abs = parent
+      const parent = dirname(p)
+      if (parent === p) return p
+      tail.push(basename(p))
+      p = parent
     }
   }
 }
 
 /** True when `child` is `parent` or lies under it (both canonical/absolute). */
 function isUnder(parent: string, child: string): boolean {
-  if (child === parent) return true
-  return child.startsWith(parent.endsWith(sep) ? parent : parent + sep)
+  const r = relative(parent, child)
+  return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r))
 }
+
+const norm = (r: string) => r.replace(/^\.\//, "").replace(/\/+$/, "")
 
 /**
  * True when `p` is an acceptable edit target for a restricted agent:
- * - any path inside the project root (any depth — no directory layout assumed),
- *   restricted to `writeRoots` when that is non-empty;
+ * - any path inside the project root (any depth) — restricted to `write_roots`
+ *   when non-empty (relative entries are in-root prefixes; `.` allows root files);
  * - outside the project: the OS temp dir or an absolute `write_roots` entry.
  *
- * The harness state dir is **excluded** (harness-owned). Paths are canonicalised
- * (realpath) so `..` and symlinks cannot escape. An empty path is allowed.
+ * The harness state dir is **excluded** (harness-owned). An empty path is allowed.
  */
 export function isWithinWriteRoots(
   root: string,
@@ -47,31 +51,35 @@ export function isWithinWriteRoots(
   p: string,
 ): boolean {
   if (!p) return true
-  const R = canonical(root)
-  const abs = canonical(resolve(root, p))
+  const R = realpathLongest(root)
+  const abs = realpathLongest(isAbsolute(p) ? p : root + sep + p)
 
-  if (isUnder(canonical(resolve(root, stateDir)), abs)) return false // harness-owned
+  const stateAbs = realpathLongest(isAbsolute(stateDir) ? stateDir : root + sep + stateDir)
+  if (isUnder(stateAbs, abs)) return false // harness-owned
 
   const rel = relative(R, abs)
   const insideRoot = rel === "" || (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel))
   if (insideRoot) {
-    const parts = rel.split(sep)
-    if (parts.length === 1) return true // root-level file
-    const relRoots = writeRoots.filter((r) => !isAbsolute(r))
-    if (relRoots.length === 0) return true // no layout restriction
-    return relRoots.includes(parts[0])
+    if (writeRoots.length === 0) return true
+    const relRoots = writeRoots.filter((r) => !isAbsolute(r)).map(norm)
+    if (rel === "") return true
+    if (rel.split(sep).length === 1) return relRoots.includes(".") // root-level file
+    if (relRoots.length === 0) return false // only external roots -> no in-root
+    return relRoots.some((r) => r !== "." && (rel === r || rel.startsWith(r + sep)))
   }
 
-  if (isUnder(canonical(tmpdir()), abs)) return true
+  if (isUnder(realpathLongest(tmpdir()), abs)) return true
   for (const r of writeRoots) {
-    if (isAbsolute(r) && isUnder(canonical(r), abs)) return true
+    if (isAbsolute(r) && isUnder(realpathLongest(r), abs)) return true
   }
   return false
 }
 
 /** Human-readable reason a path was rejected, for the deny message. */
 export function writeScopeHint(writeRoots: string[]): string {
-  const relRoots = writeRoots.filter((r) => !isAbsolute(r))
-  const scoped = relRoots.length ? `paths under ${relRoots.join("/, ")}/` : "any path under the project"
-  return `allowed: ${scoped} (state dir excluded), root-level files, or the temp dir`
+  const rel = writeRoots.filter((r) => !isAbsolute(r)).map(norm)
+  const abs = writeRoots.filter(isAbsolute)
+  const scoped = rel.length ? `paths under ${rel.join("/, ")}/` : writeRoots.length ? "no in-project path" : "any path under the project"
+  const extra = abs.length ? `, or ${abs.join(", ")}` : ""
+  return `allowed: ${scoped} (state dir excluded), or the temp dir${extra}`
 }

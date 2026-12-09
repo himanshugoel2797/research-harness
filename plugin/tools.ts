@@ -179,7 +179,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         readyGit(context)
         const paths = (input.paths as string[]) ?? []
         const argv = [...cfg.env.test, ...paths]
-        const key = treeHash(cfg.root, paths.length ? paths : undefined) + "|" + JSON.stringify(argv)
+        // Hash the whole tree (paths only select which tests run, not what they import).
+        const key = treeHash(cfg.root) + "|" + JSON.stringify(argv)
         const cache = readCache(cachePath)
         const force = input.force === true
         const prior = cache[key] as CacheEntry | undefined
