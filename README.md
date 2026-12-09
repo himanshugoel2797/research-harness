@@ -3,8 +3,8 @@
 > A **global plugin for OpenCode v2.3+** that makes an AI agent work like a careful
 > researcher: write a spec, build an independent machine check, implement, and have
 > a separate read-only agent sign off — so every result is *verifiable*, not just
-> the model's say-so. Domain-agnostic; ships an optional SRW / physical-optics
-> pack.
+> the model's say-so. The core is subject-agnostic; it ships an optional pack for a
+> physics library (SRW).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2](https://img.shields.io/badge/opencode-v2-blue)
@@ -27,12 +27,14 @@ definition of done); **fixture** = the concrete inputs a check runs on;
 **reference** = the trusted computation the check compares against; **oracle** =
 the machine-checkable check itself — the reference comparison **plus property
 checks** (a bound, an invariance, an error that tracks truth);
-**negative control** = a run that must fail; **verdict** = the verifier's
-structured PASS/FAIL; **provenance** = the append-only run log; **SRW** =
-Synchrotron Radiation Workshop, the physical-optics library the optional pack
+**negative control** = a run that must fail (proving the oracle is discriminating);
+**cross-check** = a second, independent method confirming a result; **verdict** =
+the verifier's structured PASS/FAIL; **provenance** = the append-only run log;
+**SRW** = Synchrotron Radiation Workshop, a physics library the optional pack
 targets.
 
-This README covers *using* the plugin; the design lives in `ARCHITECTURE.md`.
+This README covers *using* the plugin (and the why); the deeper design lives in
+`ARCHITECTURE.md`.
 
 ## Why
 
@@ -43,8 +45,8 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
-  compound `shell` command (`a && b`, `a | b`) is flagged (`compound_shell`); by
-  default `auto_approve` answers it, so it proceeds (see Honest scope).
+  compound `shell` command (`a && b`, `a | b`) is `ask` (`compound_shell`);
+  `auto_approve` answers it by default, so it proceeds (see Honest scope).
 - **Subagents are allowlisted and budgeted**, and a **verifier that cannot edit**
   decides "done".
 - **Git repo + local identity ensured on first harness tool use** (the `research`
@@ -104,8 +106,8 @@ re-runs the oracle itself, records a `verdict`, and ends with `VERDICT: PASS/FAI
 Only a recorded PASS is the completion signal (a gate nudges a session that goes
 idle without one).
 
-**The one thing to get right: the oracle** — and the solver (`implementer`) must
-not have written it. It compares against an external reference (an existing
+**The one thing to get right: the oracle** — and the `implementer` must not have
+written it. It compares against an external reference (an existing
 implementation, a real tool, an analytic limit) and adds property checks; without
 one you're just grading the agent's homework. And it must be *discriminating*: a
 PASS cites an oracle log
@@ -123,7 +125,7 @@ The oracle covers correctness (via the reference) **plus** property checks:
 
 `architect` writes the spec; `implementer` derives the method from it; `checker`
 builds the oracle; `critic` falsifies and demands an independent cross-check;
-`verifier` judges. (All roles are defined under Agents.)
+`verifier` judges. (Roles, including `scout` and `drafter`, are listed under Agents.)
 
 *(The inputs below are illustrative — this repo ships no sample project; the paths
 (`scripts/quad.py`, `specs/`) are hypothetical.)*
@@ -210,7 +212,7 @@ options). **SRW pack** (registered only when the project looks SRW —
 (throttled + cached), `record` (provenance), `verdict` (the verifier's structured
 PASS/FAIL, recorded).
 
-**Hooks**: compound `shell` → flagged (`compound_shell`); destructive ops → ask; a confined subagent
+**Hooks**: compound `shell` → `ask` (`compound_shell`); destructive ops → ask; a confined subagent
 writing outside the project → deny; spec-before-code gate for
 `implementer`/`checker`/`drafter`; a completion gate that nudges a research session
 idling without a recorded PASS; `pipefail` injection; edit tools hidden from the
@@ -306,7 +308,7 @@ scripts/ci/validate.py CI validator
 .github/workflows/ci.yml  CI (tests + validator)
 ```
 
-## Extending
+## Extending (for maintainers)
 
 Add a skill by creating `plugin/skills/<id>/SKILL.md` (frontmatter `name` +
 `description`); it registers automatically (add it to `DOMAIN_SKILLS` in
