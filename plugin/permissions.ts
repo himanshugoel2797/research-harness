@@ -153,17 +153,33 @@ export function registerAutoApprover(ctx: any, cfg: ResearchConfig) {
   }
   const classify = (sid: string, agent: string | undefined, foreign: boolean, isChild: boolean) => {
     if (!sid) return
-    if (isChild) child.add(sid)
-    if (agent && RESEARCH_AGENTS.has(agent) && !foreign) {
+    if (foreign) {
+      // A different project: leave its asks to the user (even for children).
+      nonResearch.add(sid)
+      research.delete(sid)
+      child.delete(sid)
+      pending.delete(sid)
+      clearTimer(sid)
+      return
+    }
+    if (agent && RESEARCH_AGENTS.has(agent)) {
       research.add(sid)
       nonResearch.delete(sid)
       approvePending(sid)
-    } else if (agent && (NON_RESEARCH_PRIMARIES.has(agent) || foreign)) {
+      return
+    }
+    if (isChild) {
+      child.add(sid) // a subagent of a research session -> approve
+      return
+    }
+    if (agent) {
+      // Any non-research primary (build/plan/other): leave to the user.
       nonResearch.add(sid)
       research.delete(sid)
       pending.delete(sid)
       clearTimer(sid)
     }
+    // else: no agent yet -> leave unclassified (deferred/approved)
   }
 
   void (async () => {
