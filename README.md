@@ -59,9 +59,10 @@ describe the task; it delegates to subagents.
 
 ## Install
 
-Add the plugin directory to `plugins` in `~/.config/opencode/opencode.jsonc`
-(`plugin add` installs *packages*; a local path is configured directly). The bare
-string is enough; use the object form (see Configuration) to pass options:
+Clone this repo, then add its `plugin/` directory to `plugins` in
+`~/.config/opencode/opencode.jsonc` (`plugin add` installs *packages*; a local
+path is configured directly). The bare string is enough; use the object form (see
+Configuration) to pass options:
 
 ```jsonc
 { "plugins": ["/path/to/research-harness/plugin"] }
@@ -73,7 +74,7 @@ Then select the **`research`** agent (like `build`/`plan`).
 
 Switch to the **`research` agent**, then describe the task. It reconnoitres first
 (reads the code and examples), and for an open-ended task ("improve X") it asks a
-few scope questions — answer them. (In a non-interactive `opencode run` the
+few scope questions — answer them. (In non-interactive mode — `opencode run` — the
 questions are auto-cancelled and it states its assumptions instead.) Then it runs
 the loop and delegates to subagents.
 
@@ -98,7 +99,7 @@ The oracle is the reference (correctness) **plus** property checks:
 - **bias** — a randomized method must converge to truth under repetition and buy
   accuracy at equal cost.
 
-`architect` writes the spec; `implementer` derives; `oracle` builds the grounded
+`architect` writes the spec; `implementer` derives; `checker` builds the grounded
 checks; `critic` demands an independent cross-check; `verifier` judges.
 
 *(The prompts below are illustrative, not files in this repo — the paths in them
@@ -124,13 +125,14 @@ checks; `critic` demands an independent cross-check; `verifier` judges.
   Follow the pattern in scripts/fib.py.
 ```
 
-Same loop: `specs/quad.md` with style anchor (`scripts/fib.py`) and oracle
-(`pytest tests/test_quad.py`); `implementer`; `verifier` ends `VERDICT: PASS`.
+Same loop: `specs/quad.md` with a style anchor (`scripts/fib.py` — a file to mirror
+for style) and an oracle (`pytest tests/test_quad.py`); `implementer`; `verifier`
+ends `VERDICT: PASS`.
 
 ### Example — use one subagent
 
 ```
-> Use the researcher subagent to survey the prior art and cite sources.
+> Use the scout subagent to survey the prior art and cite sources.
 > Use the critic subagent to attack this claim: "<claim>".
 > Use the drafter subagent to write docs/writeup.md from the recorded runs.
 ```
@@ -152,14 +154,14 @@ write-confined.
 permissions, a `steps` cap, and a per-role model). Writes are confined to the
 project, but the `Writes` column is a *convention* unless you enforce it — by
 default any role with the `edit` tool may write anywhere in the project (set
-`role_write_roots` to pin a role, e.g. hold `oracle` to `tests/`):
+`role_write_roots` to pin a role, e.g. hold `checker` to `tests/`):
 
 | Agent | Writes | Purpose |
 |---|---|---|
-| `explore` | no (edit tool) | built-in: fast read-only codebase exploration (recon) |
+| `explore` | no | built-in: fast read-only codebase exploration (recon) |
 | `architect` | specs | writes the contract (spec + fixture + reference + tolerances) |
-| `oracle` | tests | builds the grounded verification (fixture → reference → comparison + properties) |
-| `researcher` | no | literature/web, cited summary |
+| `checker` | tests | builds the oracle (fixture → reference → comparison + properties) |
+| `scout` | no | literature/web, cited summary |
 | `implementer` | yes | implements the spec faithfully, proves it |
 | `verifier` | no | read-only, separate from the implementer; judges the oracle and the solution |
 | `critic` | no | adversarial falsification |
@@ -182,7 +184,7 @@ PASS/FAIL, recorded).
 
 **Hooks**: compound `shell` → ask/deny; destructive ops → ask; a confined subagent
 writing outside the project → deny; spec-before-code gate for
-`implementer`/`oracle`/`drafter`; a completion gate that nudges a research session
+`implementer`/`checker`/`drafter`; a completion gate that nudges a research session
 idling without a recorded PASS; `pipefail` injection; edit tools hidden from the
 verifier. A `permission.asked` auto-approver keeps **research** sessions unblocked
 (`limits.auto_approve`, default on) — any non-research primary (`build`/`plan` or a
@@ -215,7 +217,7 @@ plugin `options` in `~/.config/opencode/opencode.jsonc`:
         "models": { "verifier": "provider/strong-model" }, // "main" sets the default
         "subagent_steps": { "implementer": 40 }, // per-role step cap
         "write_roots": [],                     // extra writable paths outside the project
-        "role_write_roots": { "oracle": ["tests"] }, // pin a role's writes
+        "role_write_roots": { "checker": ["tests"] }, // pin a role's writes
         "skill_packs": ["srw"],                // else auto-detected
         "state_dir": ".research",              // harness state (git-ignored)
         "max_test_runs_per_task": 6,           // run_tests cap per task

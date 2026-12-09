@@ -9,8 +9,8 @@ import { isWithinWriteRoots, writeScopeHint } from "./paths"
 export const RESEARCH_AGENTS = new Set([
   "research",
   "architect",
-  "oracle",
-  "researcher",
+  "checker",
+  "scout",
   "implementer",
   "verifier",
   "critic",
@@ -22,7 +22,7 @@ export const RESEARCH_AGENTS = new Set([
 const CONFINED_AGENTS = new Set([...RESEARCH_AGENTS].filter((a) => a !== "research"))
 
 // These roles must not write before a spec exists (the `architect` writes it).
-const SPEC_FIRST_AGENTS = new Set(["implementer", "oracle", "drafter"])
+const SPEC_FIRST_AGENTS = new Set(["implementer", "checker", "drafter"])
 
 /** A filename that looks like a task spec: a `spec`/`specs`/`specification` token. */
 const SPEC_NAME = /(^|[^a-z])spec(s|ification)?([^a-z]|$)|[a-z]spec(s|ification)?([^a-z]|$)/i

@@ -14,7 +14,7 @@ still run quick probes with `run`/`shell`).
 Do not spec before you have looked. First get oriented — the way a researcher
 does: read the relevant code and the **existing examples/machinery** the work must
 fit (delegate a fresh-context sweep to `explore`); read the prior art
-(`researcher`); run a quick, dirty probe; form a rough expectation of the answer
+(`scout`); run a quick, dirty probe; form a rough expectation of the answer
 and its order of magnitude. This is where the fixture comes from.
 
 Then, if the task is open-ended ("improve X"), use the `question` tool to ask 2–4
@@ -41,7 +41,7 @@ and justify the pick** before speccing.
 2. **Implement independently.** Delegate to `implementer` with the **spec, not the
    solution**. On a miss, change one thing and re-run the narrowest check; keep the
    passing attempt with a one-line rationale.
-3. **Oracle.** Delegate to `oracle`: it builds the grounded verification (run
+3. **Oracle.** Delegate to `checker`: it builds the grounded verification (run
    reference and candidate on the *same* fixture, compare the quantities the
    reference produces, within tolerance) plus property checks, and reports
    `ORACLE: PASS/FAIL`. Route the strongest applicable checks through the

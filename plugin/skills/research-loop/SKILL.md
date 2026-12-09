@@ -18,7 +18,7 @@ hypothesis, falsification, write-up). Do not force a literature survey onto a ty
 
 Look before you spec: read the relevant code and the **existing examples/machinery**
 the work must fit (delegate a fresh-context sweep to `explore`); read the prior art
-(`researcher`); run a quick dirty probe; form a rough expectation of the answer. The
+(`scout`); run a quick dirty probe; form a rough expectation of the answer. The
 fixture comes from here.
 
 Then, if the task is open-ended ("improve X"), ask the user 2–4 concrete questions
@@ -56,7 +56,7 @@ narrowest check; keep the passing attempt with a one-line rationale.
 
 ## 4. Oracle — grounded numbers
 
-Delegate to `oracle` (independent; writes only verification scripts). It builds the
+Delegate to `checker` (independent; writes only verification scripts). It builds the
 fixture + reference + comparison + property checks, a **negative control** (a run
 that FAILS on a wrong/unchanged solution), and reports `ORACLE: PASS/FAIL` with
 commands and numbers. Route the strongest applicable checks through the `validation`
@@ -92,7 +92,7 @@ produce a short artifact whose claims link to the runs that produced them.
 - `run` is argv-only; `run_tests` is cached; full logs are kept; provenance is
   appended.
 - The verifier cannot edit; a confined subagent may only edit inside the project
-  (the harness state dir is harness-owned); `implementer`/`oracle`/`drafter` cannot
+  (the harness state dir is harness-owned); `implementer`/`checker`/`drafter` cannot
   write before a spec exists; `research` may spawn only the harness subagents.
 - The verifier records a `verdict`; only a recorded PASS is done.
 - State (spec + status) lives in files, not in one context window.

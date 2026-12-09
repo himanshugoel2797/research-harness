@@ -41,8 +41,8 @@ command are auto-detected. No marker, no commands.
 - `hooks.ts` — `permission.evaluate` (deny/ask: compound shell, destructive ops,
   subagent writes outside write roots), `shell.create.before` (pipefail),
   `session.context` (hide edit tools from verifier).
-- `agents/*.md` — `architect`, `oracle`, `researcher`, `implementer`, `verifier`,
-  `critic`, `drafter`, each with deny-`*`-then-allow permissions, `steps`
+- `agents/*.md` — `architect`, `checker`, `scout`, `implementer`, `verifier`,
+  `critic`, `drafter`, each with deny-all-then-allow permissions, `steps`
   cap, per-role model.
 
 ## Method (why it works)
@@ -88,7 +88,7 @@ autonomous work land is the *task interface*: a **contract** and a
   context; the `research-loop` skill has the main agent stop on `VERDICT: PASS`.
 - **Completion gate**: a research-agent session that goes idle with work recorded
   but no PASS verdict is nudged once (`limits.require_verdict`).
-- **Spec gate**: `implementer`/`oracle`/`drafter` cannot write until a spec exists.
+- **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec exists.
 
 ## Restriction mechanisms
 
