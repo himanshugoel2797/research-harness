@@ -11,11 +11,11 @@
 
 ## Why
 
-LLM agents ignore discipline that is only written in a prompt. This harness puts
-the discipline **in the harness** — the parts you cannot rely on the model to
-apply:
+LLM agents ignore discipline that is only written in a prompt. This plugin puts
+that discipline in **enforcement** instead — the parts you cannot rely on the
+model to apply:
 
-- **Tests are throttled and cached** (content-addressed) — no wasteful re-runs.
+- **Tests are throttled and cached** by content hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a bounded tail.
 - **`run` is argv-only** — one program per call, real exit codes; a compound
   `shell` command is flagged.
@@ -23,21 +23,22 @@ apply:
   decides "done".
 - **Git repo/identity ensured on first harness tool use** (research agents only)
   and **provenance records** for every `run`/`run_tests` (command, cwd, exit code,
-  duration, log path, tree hash; `shell` records command + agent).
+  duration, log path, git tree hash; `shell` records command + agent).
 - **Runs are reproducible**: code hash (tree hash), params, logs, outputs.
 
 ## How it works
 
-The plugin is **global** and always available — no per-project setup. It adds a
-**`research` primary agent**, selected like OpenCode's built-in `build`/`plan`
-agents (in the TUI, or `--agent research`), plus restricted subagents, skills, and
-enforcement tools/hooks. `build`/`plan` are untouched, except that `pipefail` is
-injected into every shell (so `a | b` reports a failure) and the harness tools are
-research-only.
+OpenCode is an AI coding agent; this plugin adds a **`research` primary agent** to
+it, selected like the built-in `build`/`plan` agents. It is global (no per-project
+setup) and adds restricted **subagents** (child agents it delegates to), **skills**
+(process docs it loads on demand), and enforcement tools/hooks. `build`/`plan` are
+untouched, except that `pipefail` is injected into every shell (so `a | b` reports
+a failure) and the harness tools are research-only.
 
-There are **no slash-commands**. You switch to the `research` agent and describe
-the task; it runs the method (reconnoitre → spec + oracle → implement → falsify →
-verify → write up) and delegates to subagents.
+It runs one loop: reconnoitre → **spec** (a written contract: goal, interfaces,
+definition of done) + **oracle** (a machine-checkable check) → implement → falsify
+→ verify → write up. There are **no slash-commands**: you switch to the agent and
+describe the task; it delegates to subagents.
 
 ## Requirements
 
@@ -50,7 +51,8 @@ verify → write up) and delegates to subagents.
 ## Install
 
 Add the plugin directory to `plugins` in `~/.config/opencode/opencode.jsonc`
-(`plugin add` installs *packages*; a local path is configured directly):
+(`plugin add` installs *packages*; a local path is configured directly). The bare
+string is enough; use the object form (see Configuration) to pass options:
 
 ```jsonc
 { "plugins": ["/path/to/research-harness/plugin"] }
@@ -64,7 +66,7 @@ Switch to the **`research` agent**, then describe the task. It reconnoitres firs
 (reads the code and examples), and for an open-ended task ("improve X") it asks a
 few scope questions — answer them. (In a non-interactive `opencode run` the
 questions are auto-cancelled and it states its assumptions instead.) Then it runs
-the method and delegates to subagents.
+the loop and delegates to subagents.
 
 Subagents run as **visible child sessions** and report back. The `verifier` cannot
 edit files (no edit tools), records a `verdict`, and ends with `VERDICT: PASS/FAIL`;
@@ -90,7 +92,8 @@ The oracle is the reference (correctness) **plus** property checks:
 `architect` writes the spec; `implementer` derives; `oracle` builds the grounded
 checks; `critic` demands an independent cross-check; `verifier` judges.
 
-*(Examples below are illustrative prompts, not files in this repo.)*
+*(These are illustrative prompts, not files in this repo — the paths in them
+(`scripts/quad.py`, `specs/`) are hypothetical.)*
 
 ### Example — an open-ended research task
 
@@ -132,9 +135,9 @@ Same loop: `specs/quad.md` with style anchor (`scripts/fib.py`) and oracle
 
 ## Agents
 
-**Primary**: `research` — the mode you select; it orchestrates the method and
-delegates. It has no `edit` tool (so it can't touch files directly), but its write
-scope is not confined.
+**Primary**: `research` — the mode you select; it orchestrates the loop and
+delegates the edits. It has no `edit` tool itself and (unlike the subagents) is not
+write-confined.
 
 **Subagents** (the only ones `research` may spawn; the harness ones each have
 deny-`*`-then-allow permissions, a `steps` cap, and a per-role model):
@@ -150,9 +153,9 @@ deny-`*`-then-allow permissions, a `steps` cap, and a per-role model):
 | `critic` | no | adversarial falsification |
 | `drafter` | docs | internal write-up (LaTeX or Markdown) |
 
-The "Writes" column is a convention, not enforced; by default any confined role
-with the `edit` tool may write anywhere in the project. Set `role_write_roots` to
-enforce a split (e.g. hold `oracle` to `tests/`).
+Writes are confined to the project, but the column above is a *convention* unless
+you enforce it: by default any role with the `edit` tool may write anywhere in the
+project. Set `role_write_roots` to pin a role (e.g. hold `oracle` to `tests/`).
 
 ## Skills
 
@@ -191,8 +194,8 @@ plugin loaded may be approved once, as its classification event is missed.)
 
 ## Configuration
 
-No config file. Defaults are built in; override globally via plugin `options` in
-`~/.config/opencode/opencode.jsonc`:
+The plugin ships no config of its own; defaults are built in. Override them via
+plugin `options` in `~/.config/opencode/opencode.jsonc`:
 
 ```jsonc
 {
@@ -202,18 +205,18 @@ No config file. Defaults are built in; override globally via plugin `options` in
         "python": ".env/bin/python",          // else auto-detected, else python3
         "test_command": ["python", "-m", "pytest", "-q"], // else auto-detected
         "models": { "verifier": "provider/strong-model" }, // "main" sets the default
-        "subagent_steps": { "implementer": 40 },
-        "write_roots": [],                     // [] = any path in the project
-        "role_write_roots": { "oracle": ["tests"] },
+        "subagent_steps": { "implementer": 40 }, // per-role step cap
+        "write_roots": [],                     // extra writable paths outside the project
+        "role_write_roots": { "oracle": ["tests"] }, // pin a role's writes
         "skill_packs": ["srw"],                // else auto-detected
-        "state_dir": ".research",
-        "max_test_runs_per_task": 6,
-        "run_gate_seconds": 600,
-        "compound_shell": "ask",
-        "auto_approve": true,
-        "require_spec": true,
-        "require_verdict": true,
-        "freeze_spec": true
+        "state_dir": ".research",              // harness state (git-ignored)
+        "max_test_runs_per_task": 6,           // run_tests cap per task
+        "run_gate_seconds": 600,               // run/run_tests timeout
+        "compound_shell": "ask",               // allow|ask|deny for `a && b`
+        "auto_approve": true,                  // answer permission asks for research
+        "require_spec": true,                  // spec-before-code gate
+        "require_verdict": true,               // nudge if idle with no PASS
+        "freeze_spec": true                    // only the architect may revise a spec
       } }
   ]
 }
