@@ -58,8 +58,8 @@ sandbox (see Honest scope):
 - **A compound `shell` command** (`a && b`, `a | b`) is checked by `compound_shell`
   (default `ask`); but `auto_approve` answers the prompt by default, so it runs —
   set `auto_approve: false` to be prompted.
-- **Subagents are allowlisted and budgeted** (write *confinement* is opt-in — see
-  Agents), and a **verifier that cannot edit** decides "done".
+- **Subagents are allowlisted and budgeted** (the per-role write split is opt-in —
+  see Agents), and a **verifier that cannot edit** decides "done".
 - **Git setup on first harness tool use** (the `research` agent only): `git init`
   if the project isn't a repo, and a local git identity (`research-harness
   <harness@local>`) if none exists — so runs are attributable and diffable.
@@ -83,7 +83,7 @@ written it. It compares against an external reference (an existing implementatio
 a real tool, an analytic limit) and adds property checks; without one you're just
 grading the agent's homework. And it must be *discriminating*: a PASS cites an
 oracle log **and** a **negative control** — a run where it fails on a wrong or
-unchanged solution (`verdict` requires both).
+unchanged solution (a PASS without both is rejected).
 
 The oracle has two parts — a reference comparison and property checks:
 
