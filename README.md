@@ -260,9 +260,12 @@ scripts/ci/validate.py CI validator
 ## Extending
 
 Add a skill by creating `plugin/skills/<id>/SKILL.md` (frontmatter `name` +
-`description`); it registers automatically. Add a subagent with
-`plugin/agents/<id>.md` and an entry in `ALLOW` in `plugin/roles.ts`. Run the
-harness's own tests with `bun test plugin`.
+`description`); it registers automatically (add it to `DOMAIN_SKILLS` in
+`plugin/roles.ts` if it is domain-specific). Add a subagent with
+`plugin/agents/<id>.md` and register its id in **four** places: `ALLOW` and
+`SPAWNABLE` (`plugin/roles.ts`), `RESEARCH_AGENTS` (`plugin/hooks.ts`), and
+`DEFAULT_STEPS` (`plugin/config.ts`). Run the harness's own tests with
+`bun test plugin`.
 
 ## License
 

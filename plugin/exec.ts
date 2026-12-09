@@ -1,7 +1,7 @@
 // Process execution with guaranteed full-log capture. argv only; never a pipe.
 
 import { createHash } from "node:crypto"
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs"
+import { mkdirSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs"
 import { join, resolve } from "node:path"
 
 export function shq(s: string): string {
@@ -122,19 +122,25 @@ function ensureLine(file: string, stateDir: string): void {
   } catch {}
 }
 
-/** Initialise a git repo (and a minimal .gitignore) if this directory isn't its own repo. */
+/** Ignore the harness state dir. Uses `.git/info/exclude` so a tracked `.gitignore`
+ *  is never dirtied; for a project nested in a parent repo, the parent's exclude is
+ *  used (with the repo-relative prefix) rather than creating a nested repo. */
 export function ensureGitRepo(root: string, stateDir: string): void {
-  const top = git(root, ["rev-parse", "--show-toplevel"])
-  if (top.code !== 0 || resolve(top.out.trim()) !== resolve(root)) {
-    // Not a repo, or nested in a parent repo -> make `root` its own repo.
+  if (git(root, ["rev-parse", "--is-inside-work-tree"]).code !== 0) {
     git(root, ["init", "-q"])
     ensureLine(join(root, ".gitignore"), stateDir)
     return
   }
-  // Own repo: prefer .git/info/exclude (works for linked worktrees) so a tracked
-  // .gitignore isn't dirtied.
-  const exclude = git(root, ["rev-parse", "--git-path", "info/exclude"]).out.trim()
-  ensureLine(exclude ? resolve(root, exclude) : join(root, ".git", "info", "exclude"), stateDir)
+  const prefix = git(root, ["rev-parse", "--show-prefix"]).out.trim()
+  if (prefix === "") {
+    const exclude = git(root, ["rev-parse", "--git-path", "info/exclude"]).out.trim()
+    ensureLine(exclude ? resolve(root, exclude) : join(root, ".git", "info", "exclude"), stateDir)
+    return
+  }
+  // Nested in a parent repo: write the exclude line (with the subdir prefix) there.
+  const common = git(root, ["rev-parse", "--git-common-dir"]).out.trim()
+  const exclude = common ? join(resolve(root, common), "info", "exclude") : join(root, ".git", "info", "exclude")
+  ensureLine(exclude, prefix.replace(/\/$/, "/") + stateDir)
 }
 
 /** Ensure a repo + identity exist, so agent commits and diffs work. */
@@ -160,8 +166,12 @@ export function treeHash(root: string, paths?: string[]): string {
     if (!rec.startsWith("?? ")) continue
     const f = rec.slice(3)
     try {
+      const full = join(root, f)
       h.update(f)
-      h.update(readFileSync(join(root, f)))
+      const st = statSync(full)
+      // Cap content hashing for large untracked files (e.g. data/venv).
+      if (st.size > 1_000_000) h.update(`${st.size}:${st.mtimeMs}`)
+      else h.update(readFileSync(full))
     } catch {}
   }
   return h.digest("hex")

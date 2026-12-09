@@ -1,12 +1,19 @@
-import { expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { afterAll, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { isWithinWriteRoots } from "./paths"
 
 const ROOT = "/proj"
 const STATE = ".research"
+const dirs: string[] = []
+const mkd = (prefix: string) => {
+  const d = mkdtempSync(prefix)
+  dirs.push(d)
+  return d
+}
+afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 // Default: no assumed layout — any path inside the project is writable.
 const ok = (p: string, roots: string[] = []) => isWithinWriteRoots(ROOT, roots, STATE, p)
@@ -25,7 +32,7 @@ test("allows any path inside the project, whatever the layout", () => {
 test("allows root-level files and the temp dir; excludes the harness state dir", () => {
   expect(ok("README.md")).toBe(true)
   expect(ok(".research/logs/x.log")).toBe(false) // harness-owned
-  expect(ok("/tmp/scratch.txt")).toBe(true)
+  expect(ok(join(tmpdir(), "scratch.txt"))).toBe(true)
 })
 
 test("denies paths outside the project (stay in your directory)", () => {
@@ -49,7 +56,7 @@ test("empty path is allowed", () => {
 })
 
 test("a project under the temp dir still respects write_roots", () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-proj-")) // /tmp/...
+  const root = mkd(join(tmpdir(), "rh-proj-")) // /tmp/...
   const allow = (p: string) => isWithinWriteRoots(root, ["src"], ".research", p)
   expect(allow(join(root, "src", "x.py"))).toBe(true)
   expect(allow(join(root, "vendor", "x.py"))).toBe(false) // not swallowed by the temp rule
@@ -62,15 +69,15 @@ test("canonicalises absolute paths and .. (no lexical escape)", () => {
 })
 
 test("a symlink out of the project is not treated as inside", () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-sym-"))
-  const outside = mkdtempSync(join(process.env.HOME ?? "/root", "rh-out-")) // not under /tmp
+  const root = mkd(join(tmpdir(), "rh-sym-"))
+  const outside = mkd(join(homedir(), "rh-out-")) // not under /tmp
   symlinkSync(outside, join(root, "link"))
   expect(isWithinWriteRoots(root, [], ".research", join(root, "link", "x"))).toBe(false)
 })
 
 test("symlink/.. resolves like the OS, not lexically", () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-sym2-"))
-  const outside = mkdtempSync(join(process.env.HOME ?? "/root", "rh-out2-"))
+  const root = mkd(join(tmpdir(), "rh-sym2-"))
+  const outside = mkd(join(homedir(), "rh-out2-"))
   mkdirSync(join(outside, "sub"))
   symlinkSync(join(outside, "sub"), join(root, "link"))
   // NB: don't use path.join here — it folds `..` lexically; pass the raw form.

@@ -140,19 +140,30 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
     }
   })
 
-  // Real exit codes even with pipes; also record shell use so provenance/gates see
-  // work done via `shell`. NB: the `shell.create.before` event has no `agent`
-  // (empirically, v2.3.2), so we cannot filter by agent here.
+  // Real exit codes even with pipes (research agents only). The shell event has no
+  // agent, so we learn it from tool.execute.before (which does).
+  let shellAgent: string | undefined
+  try {
+    ctx.tool.hook("execute.before", (event: any) => {
+      if (event.tool !== "bash" && event.tool !== "shell") return
+      shellAgent = event.agent
+      if (!event.agent || !RESEARCH_AGENTS.has(event.agent)) return
+      try {
+        const prov = join(cfg.root, cfg.paths.stateDir, "prov", "runs.jsonl")
+        mkdirSync(dirname(prov), { recursive: true })
+        appendFileSync(
+          prov,
+          JSON.stringify({ ts: new Date().toISOString(), kind: "shell", agent: event.agent, command: String(event.input?.command ?? "") }) + "\n",
+        )
+      } catch {}
+    })
+  } catch {}
   ctx.shell.hook("create.before", (event: any) => {
+    if (shellAgent && !RESEARCH_AGENTS.has(shellAgent)) return
     const cmd = String(event.command ?? "")
     if (/bash|zsh/.test(event.shell ?? "") && !/^\s*set\s+-o\s+pipefail\b/.test(cmd)) {
       event.command = "set -o pipefail; " + cmd
     }
-    try {
-      const prov = join(cfg.root, cfg.paths.stateDir, "prov", "runs.jsonl")
-      mkdirSync(dirname(prov), { recursive: true })
-      appendFileSync(prov, JSON.stringify({ ts: new Date().toISOString(), kind: "shell", command: cmd }) + "\n")
-    } catch {}
   })
 
   // Keep the verifier honest (hide write tools) and keep harness tools out of

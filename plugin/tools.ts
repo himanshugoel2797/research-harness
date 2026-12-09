@@ -71,6 +71,14 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
     }
   }
 
+  // Harness tools are research-agent-only (they may still be reachable via Code
+  // Mode for other agents, where tool-hiding does not apply).
+  const researchOnly = (context: any) => {
+    if (context?.agent && !RESEARCH_AGENTS.has(context.agent)) {
+      throw new Error(`"${context.agent}" is not a research agent — harness tools (run/log/run_tests/record/verdict) are research-only`)
+    }
+  }
+
   ctx.tool.transform((editor: any) => {
     editor.add({
       name: "run",
@@ -90,6 +98,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         additionalProperties: false,
       },
       execute: async (input: any, context: any) => {
+        researchOnly(context)
         readyGit(context)
         const argv = [String(input.command), ...((input.args as string[]) ?? [])]
         const cwd = input.cwd ? resolve(cfg.root, input.cwd) : cfg.root
@@ -153,13 +162,16 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         required: ["path"],
         additionalProperties: false,
       },
-      execute: async (input: any) => ({
-        content: readLog(resolve(cfg.root, String(input.path)), {
-          grep: input.grep,
-          tail: input.tail,
-          head: input.head,
-        }),
-      }),
+      execute: async (input: any, context: any) => {
+        researchOnly(context)
+        return {
+          content: readLog(resolve(cfg.root, String(input.path)), {
+            grep: input.grep,
+            tail: input.tail,
+            head: input.head,
+          }),
+        }
+      },
     })
 
     editor.add({
@@ -176,6 +188,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         additionalProperties: false,
       },
       execute: async (input: any, context: any) => {
+        researchOnly(context)
         readyGit(context)
         // Assert before cache/throttle so the spec gate bites even on a cache hit.
         await ctx.permission.assert({
@@ -273,6 +286,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         additionalProperties: false,
       },
       execute: async (input: any, context: any) => {
+        researchOnly(context)
         readyGit(context)
         await ctx.permission.assert({
           sessionID: context.sessionID,
@@ -315,6 +329,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         additionalProperties: false,
       },
       execute: async (input: any, context: any) => {
+        researchOnly(context)
         readyGit(context)
         const rec = {
           ts: new Date().toISOString(),
