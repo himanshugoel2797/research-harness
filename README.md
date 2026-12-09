@@ -32,15 +32,15 @@ checks** (a bound, an invariance, an error that tracks truth);
 the verifier's structured PASS/FAIL; **provenance** = the append-only run log;
 **SRW** = Synchrotron Radiation Workshop, a physics library; **pack** = an optional
 bundle of skills (the SRW one); **style anchor** = an existing file to mirror for
-style; **withheld reference** = a reference the agent is told not to open until it
-passes, so it derives independently (advisory).
+style; **withheld reference** = a reference the agent is *asked* not to open until it
+passes, so it derives independently (a request, not enforced).
 
 **Roles** (subagents the agent delegates to): `architect` (writes the spec),
 `checker` (builds the oracle), `implementer` (writes the code), `critic` (attacks
 it), `verifier` (judges), `scout` (literature), `drafter` (write-up).
 
-This README covers *using* the plugin; the deeper design is in `ARCHITECTURE.md`,
-and the Repository layout / Extending sections are for maintainers.
+This README covers *using* the plugin; the deeper design is in `ARCHITECTURE.md`.
+(The Repository layout / Extending sections are for maintainers.)
 
 ## Why
 
@@ -61,7 +61,7 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
   <harness@local>`) if none exists — so runs are attributable and diffable.
 - **Provenance records** for every `run`/`run_tests` (command, cwd, exit code,
   duration, log path, a hash of the tracked tree; `shell` records command + agent).
-- **Runs are recorded**: that tree hash, params, logs, outputs.
+  So runs are attributable, diffable, and reproducible.
 
 ## How it works
 
@@ -106,7 +106,8 @@ builds the oracle; `critic` falsifies and demands an independent cross-check;
 
 ## Install
 
-Clone this repo anywhere (e.g. `~/src/research-harness`), then add its `plugin/`
+Clone `https://github.com/himanshugoel2797/research-harness` anywhere (e.g.
+`~/src/research-harness`), then add its `plugin/`
 directory to the `plugins` key in `~/.config/opencode/opencode.jsonc`. (The
 `opencode plugin add` CLI installs npm/Git *packages*; a local path is configured
 directly.) The bare string is enough; use the object form (see Configuration) to
@@ -133,8 +134,8 @@ re-runs the oracle itself, records a `verdict`, and ends with `VERDICT: PASS/FAI
 Only a recorded PASS is the completion signal (a gate nudges a session that goes
 idle without one).
 
-*(The "small task" prompt below runs against the sample in `examples/quad` — run
-the agent from there; those paths are real. The SRW prompt is illustrative.)*
+*(The "small task" prompt below runs against the real sample in `examples/quad` —
+run the agent from there. The SRW prompt is a second, illustrative task.)*
 
 ### Example — a small task
 
