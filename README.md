@@ -22,7 +22,7 @@ harness injects `pipefail` into shells (so `a | b` fails if `a` does).
 
 Terms used below: **the harness** = the plugin at runtime (its tools, hooks, gates,
 state); **gate** = a hook that blocks or nudges an action (e.g. no code before a
-spec); **spec** = a written contract (goal, interfaces,
+spec); **falsify** = attack a result to try to break it; **spec** = a written contract (goal, interfaces,
 definition of done); **fixture** = the concrete inputs a check runs on;
 **reference** = the trusted computation the check compares against; **oracle** =
 the machine-checkable check itself — the reference comparison **plus property
@@ -32,7 +32,8 @@ checks** (a bound, an invariance, an error that tracks truth);
 the verifier's structured PASS/FAIL; **provenance** = the append-only run log;
 **SRW** = Synchrotron Radiation Workshop, a physics library; **pack** = an optional
 bundle of skills (the SRW one); **style anchor** = an existing file to mirror for
-style.
+style; **withheld reference** = a reference the agent is told not to open until it
+passes, so it derives independently (advisory).
 
 **Roles** (subagents the agent delegates to): `architect` (writes the spec),
 `checker` (builds the oracle), `implementer` (writes the code), `critic` (attacks
@@ -50,9 +51,9 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
-  a compound `shell` command (`a && b`, `a | b`) is allowed by default — it's `ask`
-  (`compound_shell`) but `auto_approve` answers asks; set `auto_approve: false` to
-  be prompted.
+  a compound `shell` command (`a && b`, `a | b`) is `ask` (`compound_shell`) — but
+  `auto_approve` answers asks by default, so in practice it proceeds; set
+  `auto_approve: false` to be prompted.
 - **Subagents are allowlisted and budgeted** (write scope is opt-in), and a
   **verifier that cannot edit** decides "done".
 - **Git setup on first harness tool use** (the `research` agent only): `git init`
@@ -151,8 +152,8 @@ anchor, `scripts/quad.py` the target, `tests/test_quad.py` the oracle.)*
 ### Example — an open-ended research task
 
 *(A speed-up task: make X much faster without changing its output, checked against
-X's own output. Here X is an SRW (physics library) function — ignore the names;
-`CSD` = cross-spectral density.)*
+X's own output. Here X is an SRW (physics library) function — `srwl_wfr_cmd` and
+`srwl_bl` are just SRW functions; `CSD` = cross-spectral density.)*
 
 ```
 > Make SRW's coherent mode decomposition (CMD) work on much larger meshes. Today
