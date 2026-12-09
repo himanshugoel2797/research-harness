@@ -75,14 +75,6 @@ truth — an existing implementation, a real tool, a test). If you don't, the
 `architect` will find or build one first. Without an oracle you're just grading
 the agent's homework.
 
-### The key idea — independent replication
-
-Reproduce the **research**, not just the artifact: give the *problem* and the
-rigor bar, **not the method**. The agent re-derives the approach; the **oracle**
-decides. Naming the method — or its building blocks (the cost form, the free
-parameter, the scheme) — hands over part of the answer, so state the *problem*
-plus the acceptance bar and let the agent re-derive the rest.
-
 Oracle = the reference (correctness) **plus** property checks:
 
 - **correctness** — reproduce the trusted reference within tolerance; the solver
@@ -93,8 +85,20 @@ Oracle = the reference (correctness) **plus** property checks:
 - **bias** — a stochastic scheme must converge to truth under repetition and buy
   accuracy at equal cost.
 
-The method *name* is not the oracle; matching ground truth + the property checks
-is. `architect` writes this spec; `implementer` derives; `oracle` builds the
+### Don't leak the method
+
+The oracle only tests what the solver didn't already know. So give the *problem*
+and the acceptance bar, **not the method** — let the agent derive; the **oracle**
+decides. Naming the method, or its building blocks (the cost form, the free
+parameter, the scheme), hands over part of the answer.
+
+When the trusted reference is prior art, this is an **independent replication** —
+the agent re-derives a known result and the oracle checks it. That is a *test*,
+not the definition of research: it is how you know the *derivation*, not just the
+code, is right. The method *name* is not the oracle; matching ground truth + the
+property checks is.
+
+`architect` writes this spec; `implementer` derives; `oracle` builds the
 grounded checks; `physics-critic` demands an independent cross-check; `verifier`
 judges.
 
@@ -111,8 +115,8 @@ the problem and the fixture but not the method:
 ```
 
 Here the oracle is the reference plus the memory/coverage/bias checks above; the
-*name* of the method is never given. This is one domain — the same recipe applies
-to any task with a trusted reference.
+*name* of the method is never given — an independent replication of prior art.
+This is one domain — the same recipe applies to any task with a trusted reference.
 
 ### Example — a small task
 
