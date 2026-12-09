@@ -1,9 +1,9 @@
 # Research Harness
 
 > A plugin for OpenCode — a terminal AI coding agent — that makes it show its work:
-> instead of trusting the model's word, it forces a **spec** (a written plan), an
-> independent automated check (an **oracle**), and a separate non-editing
-> **verifier** that signs off. Installs once, globally. The core isn't physics-specific; an optional
+> instead of trusting the model's word, it drives the agent through a **spec** (a
+> written plan), an independent automated check (an **oracle**), and a separate
+> non-editing **verifier** that signs off — with hooks that keep the order. Installs once, globally. The core isn't physics-specific; an optional
 > SRW (physics) pack exists.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -53,9 +53,9 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes.
-- **A compound `shell` command** (`a && b`, `a | b`) runs without prompting by
-  default — it's `ask` (`compound_shell`), but `auto_approve` answers the ask; set
-  `auto_approve: false` to be prompted.
+- **A compound `shell` command** (`a && b`, `a | b`) is permitted by default
+  (`compound_shell: ask`, but `auto_approve` answers it); set `auto_approve: false`
+  to be prompted.
 - **Subagents are allowlisted and budgeted** (write scope is opt-in), and a
   **verifier that cannot edit** decides "done".
 - **Git setup on first harness tool use** (the `research` agent only): `git init`
@@ -123,8 +123,8 @@ in your OpenCode config — `~/.config/opencode/opencode.jsonc` on Linux/macOS:
 ```
 
 `package` is OpenCode's key for a plugin entry; a local path goes here directly
-(the `opencode plugin add` CLI installs npm/Git *packages* instead). Then select the
-**`research`** agent — pick it in the TUI, or run headless with
+(the `opencode plugin add` CLI installs npm/Git *packages* instead). Restart, and
+the **`research`** agent appears in the picker; select it — or run headless with
 `opencode run --agent research`.
 
 ## How to use it
@@ -198,7 +198,8 @@ its own `run`/`shell` writes are not confined.
 built-in, the rest ship here). Each denies all tools then allows a few, with a cap
 on tool-call steps and a per-role model. These are *intended* roles: by default any role with the
 `edit` tool may write anywhere in the project (set `role_write_roots` to enforce
-the split; writes outside the project are denied — temp/`write_roots` excepted).
+the split; `edit`/`write` outside the project are denied — temp/`write_roots`
+excepted, and `run`/`shell` can still write anywhere).
 
 | Agent | Purpose |
 |---|---|
@@ -260,7 +261,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
       "options": {
         "python": ".env/bin/python",          // else auto-detected, else python3
         "test_command": ["python", "-m", "pytest", "-q"], // else auto-detected
-        "models": { "verifier": "provider/model" }, // per-role model (provider/model id); "main" = default
+        "models": { "verifier": "provider/model" }, // per-role model id; "main" = the default model
         "subagent_steps": { "implementer": 40 }, // per-role step cap
         "write_roots": [],                     // extra writable paths outside the project
         "role_write_roots": { "checker": ["tests"] }, // pin a role's writes
