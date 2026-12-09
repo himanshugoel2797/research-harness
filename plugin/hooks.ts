@@ -1,6 +1,6 @@
 // Enforcement hooks. Everything the model cannot self-apply lives here.
 
-import { readdirSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 
 import type { ResearchConfig } from "./config"
@@ -24,8 +24,22 @@ const CONFINED_AGENTS = new Set([...RESEARCH_AGENTS].filter((a) => a !== "resear
 // These roles must not write before a spec exists (the `architect` writes it).
 const SPEC_FIRST_AGENTS = new Set(["implementer", "oracle", "drafter"])
 
-/** Is there a spec file (a `spec|plan|design|contract*.md`, or any `.md` under a `spec(s)/` dir)? */
+/**
+ * Is there a task spec? True when the architect *recorded* one (`kind:"spec"`), or
+ * there is a `*.md|txt|rst|adoc` file named `*spec*` / under a `spec(s)/` dir.
+ * Deliberately NOT any `design.md`/`plan.md` (so e.g. `docs/design-notes.md`
+ * doesn't silently open the gate).
+ */
 function hasSpec(root: string, stateDir: string, maxDepth = 3): boolean {
+  try {
+    const prov = readFileSync(join(root, stateDir, "prov", "runs.jsonl"), "utf8")
+    for (const l of prov.split("\n")) {
+      if (!l) continue
+      try {
+        if (JSON.parse(l).kind === "spec") return true
+      } catch {}
+    }
+  } catch {}
   const skip = new Set([stateDir, ".git", "node_modules", "__pycache__", ".pytest_cache", ".venv", ".env", "venv"])
   const walk = (dir: string, depth: number, inSpecDir: boolean): boolean => {
     let entries
@@ -39,7 +53,7 @@ function hasSpec(root: string, stateDir: string, maxDepth = 3): boolean {
         if (skip.has(e.name)) continue
         const spec = inSpecDir || /^specs?$/i.test(e.name)
         if (depth < maxDepth && walk(join(dir, e.name), depth + 1, spec)) return true
-      } else if (e.isFile() && (inSpecDir ? e.name.endsWith(".md") : /(spec|plan|design|contract|requirement|rfc).*\.md$/i.test(e.name))) {
+      } else if (e.isFile() && /\.(md|txt|rst|adoc)$/i.test(e.name) && (inSpecDir || /spec/i.test(e.name))) {
         return true
       }
     }

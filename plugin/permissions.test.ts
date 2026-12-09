@@ -41,7 +41,7 @@ test("no nudge when a PASS verdict is recorded", async () => {
   expect(
     (await drive([
       { session: "sub", kind: "run" },
-      { session: "ver", kind: "verdict", pass: true },
+      { session: "ver", kind: "verdict", pass: true, agent: "verifier" },
     ])).length,
   ).toBe(0)
 })

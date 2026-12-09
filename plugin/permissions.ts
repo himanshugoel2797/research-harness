@@ -74,7 +74,7 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
         // runs are done by subagents too — so judge the project, not this session.
         const recs = provRecords(cfg)
         const worked = recs.some((r) => r.kind === "run" || r.kind === "run_tests")
-        const passed = recs.some((r) => r.kind === "verdict" && r.pass === true)
+        const passed = recs.some((r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier")
         if (!worked || passed) continue
         reminded.add(sid)
         const text =

@@ -253,6 +253,13 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
       },
       execute: async (input: any, context: any) => {
         readyGit(context)
+        await ctx.permission.assert({
+          sessionID: context.sessionID,
+          agent: context.agent,
+          source: { type: "tool", messageID: context.messageID, id: context.id },
+          action: "verdict",
+          resources: ["verdict"],
+        })
         const rec = {
           ts: new Date().toISOString(),
           kind: "verdict",

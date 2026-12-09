@@ -68,6 +68,22 @@ test("spec gate: blocked before a spec exists, allowed after (architect exempt)"
   expect(after.effect).toBeUndefined()
 })
 
+test("spec gate: a docs/design-notes.md does not open it; a recorded spec does", () => {
+  const root = mkdtempSync(join(tmpdir(), "rh-spec-"))
+  mkdirSync(join(root, "docs"))
+  writeFileSync(join(root, "docs", "design-notes.md"), "x")
+  const hooks = harness(root)
+  const before = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })
+  hooks.evaluate(before)
+  expect(before.effect).toBe("deny") // design-notes.md must not count
+
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, ".research", "prov", "runs.jsonl"), JSON.stringify({ kind: "spec" }) + "\n")
+  const after = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })
+  hooks.evaluate(after)
+  expect(after.effect).toBeUndefined()
+})
+
 test("compound shell is asked; destructive run is asked", () => {
   const hooks = harness("/proj")
   const compound = ev({ agent: "research", action: "shell", resources: ["a", "b"] })
