@@ -1,6 +1,7 @@
 // Research tools: run (argv + full log), log, run_tests (throttled), record (provenance).
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { cpus, totalmem } from "node:os"
 import { dirname, join, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
@@ -38,6 +39,16 @@ function timeoutMsOf(v: unknown, defaultS: number | undefined): number | undefin
   return s && s > 0 ? Math.min(s, 86_400) * 1000 : undefined
 }
 
+/** Minimal hardware fingerprint so cost claims are comparable. */
+function hardware() {
+  return {
+    cpu: cpus()?.[0]?.model?.trim(),
+    cores: cpus()?.length,
+    mem_gb: Math.round(totalmem() / 1e9),
+    threads: process.env.OMP_NUM_THREADS ?? process.env.MKL_NUM_THREADS,
+  }
+}
+
 /** Append one provenance record; full context so a run is reproducible. */
 function appendProv(provPath: string, rec: Record<string, unknown>): void {
   try {
@@ -73,6 +84,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           cwd: { type: "string" },
           timeout_s: { type: "number", description: "Wall-clock cap (default: limits.run_gate_seconds)." },
           env: { type: "object", additionalProperties: { type: "string" } },
+          measure: { type: "boolean", description: "Also record peak RSS and a hardware fingerprint (for cost/memory claims)." },
         },
         required: ["command"],
         additionalProperties: false,
@@ -94,6 +106,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           env: input.env,
           timeoutMs,
           logDir,
+          measure: input.measure === true,
         })
         appendProv(provPath, {
           ts: new Date().toISOString(),
@@ -102,6 +115,9 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           session: context.sessionID,
           cwd,
           argv,
+          measured: input.measure === true,
+          peak_rss_kb: res.peakRssKb,
+          hardware: hardware(),
           env: input.env,
           tree_hash: treeHash(cfg.root),
           exit_code: res.code,
@@ -114,6 +130,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             exit_code: res.code,
             timed_out: res.timedOut,
             duration_s: +(res.durationMs / 1000).toFixed(2),
+            peak_rss_kb: res.peakRssKb,
             log_path: res.logPath,
             head: headLines(res.text, 15),
             tail: tailLines(res.text, 60),
@@ -246,6 +263,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         properties: {
           pass: { type: "boolean" },
           oracle_log: { type: "string", description: "log_path of the oracle run the verdict is based on." },
+          negative_control_log: { type: "string", description: "log_path of a run that FAILS on a wrong/unchanged solution (proves the oracle is discriminating)." },
           note: { type: "string" },
         },
         required: ["pass"],
@@ -267,6 +285,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           agent: context.agent,
           pass: input.pass === true,
           oracle_log: input.oracle_log,
+          negative_control_log: input.negative_control_log,
           note: input.note,
           tree_hash: treeHash(cfg.root),
         }

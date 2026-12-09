@@ -19,7 +19,10 @@ Do exactly this:
    or memory bound, an error estimate that tracks truth, an invariance, … — on the
    same fixture.
 5. **Make it discriminating** — each check must fail on a plausible wrong solution;
-   include a null-world / negative control.
+   include a null-world / negative control. Run the oracle against a *wrong* or
+   *unchanged* solution and confirm it FAILs; save that run's log as the
+   `negative_control_log`. For cost/memory claims, run with `measure: true` so the
+   peak RSS and hardware are recorded.
 
 You write **only** verification scripts (under `tests/` or `oracle/`), never the
 implementation. Run everything; report each check with its command, result, and

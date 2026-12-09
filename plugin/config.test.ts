@@ -46,3 +46,18 @@ test("subagent steps have defaults and accept overrides", () => {
   expect(cfg.limits.subagentSteps.verifier).toBe(40)
   expect(cfg.limits.subagentSteps.implementer).toBe(7)
 })
+
+test("bad options are coerced, not silently disabling limits", () => {
+  const cfg = loadConfig(
+    ctx({
+      max_test_runs_per_task: "many",
+      compound_shell: "ALLOW",
+      write_roots: "src",
+      role_write_roots: { implementer: "src" },
+    }),
+  )
+  expect(cfg.limits.maxTestRunsPerTask).toBe(6) // finite, not NaN
+  expect(cfg.limits.compoundShell).toBe("allow") // case-insensitive
+  expect(cfg.paths.writeRoots).toEqual(["src"]) // string -> [string]
+  expect(cfg.paths.roleWriteRoots).toEqual({ implementer: ["src"] })
+})

@@ -15,21 +15,25 @@ export interface ExecResult {
   logPath: string
   durationMs: number
   text: string
+  peakRssKb?: number
 }
 
 export async function execCapture(
   argv: string[],
-  opts: { cwd: string; env?: Record<string, string | undefined>; timeoutMs?: number; logDir: string },
+  opts: { cwd: string; env?: Record<string, string | undefined>; timeoutMs?: number; logDir: string; measure?: boolean },
 ): Promise<ExecResult> {
   mkdirSync(opts.logDir, { recursive: true })
   const logPath = join(opts.logDir, crypto.randomUUID().replace(/-/g, "").slice(0, 16) + ".log")
   const start = Date.now()
+  const timeBin = "/usr/bin/time"
+  const wrap = opts.measure === true && existsSync(timeBin)
+  const spawnArgv = wrap ? [timeBin, "-v", ...argv] : argv
   let code = 0
   let timedOut = false
   let out = ""
   let err = ""
   try {
-    const proc = Bun.spawn(argv, {
+    const proc = Bun.spawn(spawnArgv, {
       cwd: opts.cwd,
       env: { ...process.env, ...(opts.env ?? {}) },
       stdout: "pipe",
@@ -62,7 +66,12 @@ export async function execCapture(
   }
   const text = "$ " + argv.map(shq).join(" ") + "\n" + out + (err ? "\n--- stderr ---\n" + err : "")
   writeFileSync(logPath, text)
-  return { code: timedOut ? 124 : code, timedOut, logPath, durationMs: Date.now() - start, text }
+  let peakRssKb: number | undefined
+  if (wrap) {
+    const m = /Maximum resident set size \(kbytes\):\s*(\d+)/.exec(err)
+    if (m) peakRssKb = Number(m[1])
+  }
+  return { code: timedOut ? 124 : code, timedOut, logPath, durationMs: Date.now() - start, text, peakRssKb }
 }
 
 export function headLines(text: string, n: number): string {
@@ -99,8 +108,6 @@ export function git(root: string, args: string[]): { code: number; out: string }
   }
 }
 
-const GIT_ID = ["-c", "user.email=harness@local", "-c", "user.name=research-harness"]
-
 /** Initialise a git repo (and a small, common .gitignore) if the project has none. */
 export function ensureGitRepo(root: string, stateDir: string): void {
   if (git(root, ["rev-parse", "--git-dir"]).code !== 0) {
@@ -131,6 +138,8 @@ function ensureIgnored(root: string, stateDir: string): void {
     writeFileSync(ignore, text + sep + line + "\n")
   } catch {}
 }
+
+const GIT_ID = ["-c", "user.email=harness@local", "-c", "user.name=research-harness"]
 
 /** Commit with a guaranteed identity (independent of ambient git config). */
 export function gitCommit(root: string, message: string): { code: number; out: string } {

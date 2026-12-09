@@ -80,28 +80,56 @@ function detectTest(root: string, python: string, override?: string[]): string[]
   return [python, "-m", "pytest", "-q"]
 }
 
+/** Coerce to a finite number, else the default. */
+function num(v: unknown, def: number): number {
+  const n = Number(v)
+  return Number.isFinite(n) ? n : def
+}
+
+/** Coerce to a string[] (a single string becomes a one-element list). */
+function strArr(v: unknown): string[] {
+  if (Array.isArray(v)) return v.filter((x): x is string => typeof x === "string")
+  if (typeof v === "string") return [v]
+  return []
+}
+
+/** Coerce to Record<string, string[]>. */
+function roleRoots(v: unknown): Record<string, string[]> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {}
+  const out: Record<string, string[]> = {}
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) out[k] = strArr(val)
+  return out
+}
+
 export function loadConfig(ctx: any): ResearchConfig {
   const root: string = ctx?.location?.directory ?? process.cwd()
   const o: Record<string, any> = ctx?.options ?? {}
-  const compound = String(o.compound_shell ?? "ask")
+  const compound = String(o.compound_shell ?? "ask").toLowerCase()
   const python = detectPython(root, o.python)
+  const steps: Record<string, number> = { ...DEFAULT_STEPS }
+  if (o.subagent_steps && typeof o.subagent_steps === "object") {
+    for (const [k, v] of Object.entries(o.subagent_steps as Record<string, unknown>)) {
+      const n = Number(v)
+      if (Number.isFinite(n)) steps[k] = Math.max(1, Math.floor(n))
+    }
+  }
   return {
     root,
-    models: o.models ?? {},
+    models: o.models && typeof o.models === "object" ? o.models : {},
     limits: {
-      maxTestRunsPerTask: Number(o.max_test_runs_per_task ?? 6),
-      runGateSeconds: Number(o.run_gate_seconds ?? 600),
+      maxTestRunsPerTask: Math.max(0, Math.floor(num(o.max_test_runs_per_task, 6))),
+      runGateSeconds: Math.max(0, num(o.run_gate_seconds, 600)),
       compoundShell: compound === "allow" || compound === "deny" ? compound : "ask",
       autoApprove: o.auto_approve !== false,
       requireSpec: o.require_spec !== false,
       requireVerdict: o.require_verdict !== false,
-      subagentSteps: { ...DEFAULT_STEPS, ...(o.subagent_steps ?? {}) },
+      subagentSteps: steps,
     },
     paths: {
-      writeRoots: (o.write_roots as string[]) ?? DEFAULT_WRITE_ROOTS,
-      roleWriteRoots: (o.role_write_roots as Record<string, string[]>) ?? {},
+      writeRoots: o.write_roots === undefined ? DEFAULT_WRITE_ROOTS : strArr(o.write_roots),
+      roleWriteRoots: roleRoots(o.role_write_roots),
       stateDir: String(o.state_dir ?? ".research"),
     },
-    env: { python, test: detectTest(root, python, o.test_command as string[]) },
+    env: { python, test: detectTest(root, python, strArr(o.test_command)) },
   }
 }

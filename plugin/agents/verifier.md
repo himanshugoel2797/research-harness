@@ -16,7 +16,9 @@ Method, in order:
    on a plausible wrong solution? Is the tolerance justified? Where it is weak,
    say so and re-check.
 3. **Null-world**: would the checks pass without the change / on a wrong answer?
-   If so, the oracle proves nothing.
+   If so, the oracle proves nothing. Demand the `negative_control_log` (a run that
+   FAILS on a wrong/unchanged solution); for cost/memory claims, demand a measured
+   run (`measure: true`).
 4. **Tamper check**: assertions weakened, values hardcoded, the reference edited,
    the environment sniffed, seeds cherry-picked?
 5. Re-run the oracle yourself (pass `force: true` to `run_tests` so a cached pass
@@ -24,5 +26,5 @@ Method, in order:
    commands and results.
 
 Prefer running over reading. Record your decision with the `verdict` tool
-(`pass`, `oracle_log`, `note`) so it lands in provenance, and end your final
-message with exactly one line: `VERDICT: PASS` or `VERDICT: FAIL`.
+(`pass`, `oracle_log`, `negative_control_log`, `note`) so it lands in provenance,
+and end your final message with exactly one line: `VERDICT: PASS` or `VERDICT: FAIL`.
