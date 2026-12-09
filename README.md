@@ -12,10 +12,12 @@
 ## Concepts
 
 **OpenCode** ([opencode.ai](https://opencode.ai)) is an AI coding agent (a terminal
-CLI/TUI). It has selectable **agents** (`build`/`plan` are built in), and supports
-**subagents** (child agents an agent spawns), **skills** (process docs), **hooks**
-(runtime callbacks), and **tools** — including `run` (one program + args), `shell`
-(a shell string), and `edit`.
+CLI/TUI). You pick an **agent** per session (`build`/`plan` are built in); an agent
+can spawn **subagents** (child agents), load **skills** (process docs), register
+**hooks** (runtime callbacks), and call **tools** — including `run` (one program +
+args), `shell` (a shell string), and `edit`. OpenCode asks permission before some
+actions (`ask`, vs `allow`/`deny`) and runs shells with `pipefail` (so `a | b` fails
+if `a` does).
 
 Method words used below: **spec** = a written contract (goal, interfaces,
 definition of done); **fixture** = the concrete inputs a check runs on;
@@ -44,18 +46,18 @@ model to apply:
 - **Subagents are restricted and budgeted**, and a **verifier that cannot edit**
   decides "done".
 - **Git repo + local identity ensured on first harness tool use** (research agents
-  only) — `git init` if needed, a local commit identity set — so runs are
+  only) — `git init` if needed and a local `user.name`/`email` set — so runs are
   attributable and diffable.
 - **Provenance records** for every `run`/`run_tests` (command, cwd, exit code,
-  duration, log path, git tree hash; `shell` records command + agent).
-- **Runs are reproducible**: code hash (tree hash), params, logs, outputs.
+  duration, log path, a hash of the tracked tree; `shell` records command + agent).
+- **Runs are reproducible**: that tree hash, params, logs, outputs.
 
 ## How it works
 
 The plugin is **global** — one install in your user config serves every project — and adds a **`research` agent**
 (selectable like `build`/`plan`), restricted subagents, skills, and enforcement
-tools/hooks. `build`/`plan` are untouched, except that `pipefail` is injected into
-every shell (so `a | b` reports a failure) and the harness tools are research-only.
+tools/hooks. `build`/`plan` keep their behaviour; the only global change is
+`pipefail` in every shell (see Concepts), and the harness tools are research-only.
 
 The agent runs one loop: reconnoitre → spec + oracle → implement → falsify →
 verify → write up. There are **no slash-commands**: you switch to the agent and
@@ -68,7 +70,7 @@ describe the task; it delegates to subagents.
 - A project-local interpreter is auto-detected (`.env/bin/python`, `.venv/bin/python`,
   `venv/bin/python`, and `Scripts/` variants); otherwise `python3`. The test
   command is auto-detected per ecosystem (pytest / `npm test` / `cargo test` /
-  `go test`). For SRW work, a Python environment with `srwpy` and `pytest`.
+  `go test`). For SRW work, a Python environment with the `srwpy` package and `pytest`.
 
 ## Install
 
@@ -105,7 +107,7 @@ the agent's homework. And it must be *discriminating*: a PASS cites an oracle lo
 **and** a **negative control** — a run where it fails on a wrong or unchanged
 solution (`verdict` requires both).
 
-The oracle is the reference (correctness) **plus** property checks:
+The oracle is the reference (for correctness) **plus** property checks:
 
 - **correctness** — reproduce the trusted reference within tolerance.
 - **the changed property** — the resource the work was meant to cut (memory, cost)
@@ -115,7 +117,8 @@ The oracle is the reference (correctness) **plus** property checks:
   accuracy at equal cost.
 
 `architect` writes the spec; `implementer` derives the method from it; `checker`
-builds the oracle; `critic` demands an independent cross-check; `verifier` judges.
+builds the oracle; `critic` falsifies and demands an independent cross-check;
+`verifier` judges.
 
 *(The inputs below are illustrative, not files in this repo — the paths in them
 (`scripts/quad.py`, `specs/`) are hypothetical.)*
@@ -167,12 +170,12 @@ delegates the edits. It has no `edit` tool itself (subagents do the editing), an
 its own `run`/`shell` writes are not confined.
 
 **Subagents** (the only ones `research` may spawn — `explore` is OpenCode's
-built-in; each is deny-by-default with a step cap and a per-role model). The
-`Intended writes` column is just that — *intended*, not enforced: by default any
-role with the `edit` tool may write anywhere in the project (set
-`role_write_roots` to enforce it; writes outside the project are always denied):
+built-in; each is deny-by-default, with a cap on tool-call steps and a per-role
+model). Out of the box any role with the `edit` tool may write anywhere in the
+project — the `Writes` column is only the *intended* split (set `role_write_roots`
+to enforce it; writes outside the project are always denied):
 
-| Agent | Intended writes | Purpose |
+| Agent | Writes | Purpose |
 |---|---|---|
 | `explore` | no | built-in: fast read-only codebase exploration (recon) |
 | `architect` | specs | writes the contract: goal, interfaces, definition of done, the oracle it demands |
@@ -180,7 +183,7 @@ role with the `edit` tool may write anywhere in the project (set
 | `scout` | no | literature/web, cited summary |
 | `implementer` | source | implements the spec faithfully, proves it |
 | `verifier` | no | read-only, separate from the implementer; judges the oracle and the solution |
-| `critic` | no | adversarial falsification |
+| `critic` | no | adversarial falsification; demands an independent cross-check |
 | `drafter` | docs | internal write-up (LaTeX or Markdown) |
 
 ## Skills
@@ -216,8 +219,8 @@ default, not a sandbox. Confinement is **write-only**: reads may reach outside t
 project (a reference you "withheld" can still be opened — advisory, not enforced). Destructive/compound
 ops are `ask`, and with `auto_approve` (default on) the harness answers those asks
 for research sessions in any mode — so `ask` + `auto_approve` = allow; set
-`auto_approve: false` to be prompted. (A non-research session created *before* the
-plugin loaded may be approved once, as its classification event is missed.)
+`auto_approve: false` to be prompted. (A session started *before* the plugin loaded
+may be auto-approved once, since its agent wasn't classified.)
 
 ## Configuration
 
@@ -231,7 +234,7 @@ plugin `options` in `~/.config/opencode/opencode.jsonc`:
       "options": {
         "python": ".env/bin/python",          // else auto-detected, else python3
         "test_command": ["python", "-m", "pytest", "-q"], // else auto-detected
-        "models": { "verifier": "provider/strong-model" }, // "main" sets the default
+        "models": { "verifier": "provider/model" }, // per-role model; "main" = default
         "subagent_steps": { "implementer": 40 }, // per-role step cap
         "write_roots": [],                     // extra writable paths outside the project
         "role_write_roots": { "checker": ["tests"] }, // pin a role's writes
@@ -287,6 +290,7 @@ plugin/
   agents/research.md  the `research` primary agent (the method)
   agents/*.md     restricted subagents
   skills/*/SKILL.md
+README.md              this file
 ARCHITECTURE.md        design of record
 docs/design-notes.md   background research behind the design
 scripts/ci/validate.py CI validator
