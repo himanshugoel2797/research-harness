@@ -36,7 +36,7 @@ const DEFAULT_STEPS: Record<string, number> = {
   researcher: 20,
   implementer: 40,
   verifier: 40,
-  "physics-critic": 20,
+  critic: 20,
   drafter: 30,
 }
 

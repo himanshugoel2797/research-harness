@@ -13,7 +13,7 @@ export const RESEARCH_AGENTS = new Set([
   "researcher",
   "implementer",
   "verifier",
-  "physics-critic",
+  "critic",
   "drafter",
 ])
 

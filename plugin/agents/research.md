@@ -47,7 +47,7 @@ and justify the pick** before speccing.
    `ORACLE: PASS/FAIL`. Route the strongest applicable checks through the
    `validation` skill — analytic ground truth, convergence, invariants — as oracle
    properties.
-4. **Falsify.** Have `physics-critic` attack the result and demand the
+4. **Falsify.** Have `critic` attack the result and demand the
    **independent cross-check** (an analytic limit, or a *second* implementation —
    a same-code reference inherits shared bugs). A claim that survives an adversary
    is the only claim worth keeping.

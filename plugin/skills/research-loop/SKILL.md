@@ -64,7 +64,7 @@ skill — but only where the domain has them.
 
 ## 5. Falsify — independent cross-check
 
-Have `physics-critic` attack the result and demand the **independent cross-check**:
+Have `critic` attack the result and demand the **independent cross-check**:
 an analytic limit, or a *second* implementation (a same-code reference inherits
 shared bugs). A claim that survives an adversary is the only claim worth keeping.
 

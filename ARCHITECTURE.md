@@ -42,7 +42,7 @@ command are auto-detected. No marker, no commands.
   subagent writes outside write roots), `shell.create.before` (pipefail),
   `session.context` (hide edit tools from verifier).
 - `agents/*.md` — `architect`, `oracle`, `researcher`, `implementer`, `verifier`,
-  `physics-critic`, `drafter`, each with deny-`*`-then-allow permissions, `steps`
+  `critic`, `drafter`, each with deny-`*`-then-allow permissions, `steps`
   cap, per-role model.
 
 ## Method (why it works)
@@ -58,7 +58,7 @@ autonomous work land is the *task interface*: a **contract** and a
   something the solver did not write (the existing implementation, the real tool,
   an analytic limit).
 - `implementer` works from the spec, not the solution.
-- `physics-critic` demands the **independent cross-check** before the verifier
+- `critic` demands the **independent cross-check** before the verifier
   (a same-code reference inherits shared bugs).
 - `verifier` is read-only and runs the **oracle**, not the implementer's tests;
   it ends `VERDICT: PASS/FAIL`. A failed attempt's diagnosis feeds the next attempt.

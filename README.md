@@ -88,7 +88,7 @@ The oracle is the reference (correctness) **plus** property checks:
   accuracy at equal cost.
 
 `architect` writes the spec; `implementer` derives; `oracle` builds the grounded
-checks; `physics-critic` demands an independent cross-check; `verifier` judges.
+checks; `critic` demands an independent cross-check; `verifier` judges.
 
 *(Examples below are illustrative prompts, not files in this repo.)*
 
@@ -119,7 +119,7 @@ Same loop: `specs/quad.md` with style anchor (`scripts/fib.py`) and oracle
 
 ```
 > Use the researcher subagent to survey the prior art and cite sources.
-> Use the physics-critic subagent to attack this claim: "<claim>".
+> Use the critic subagent to attack this claim: "<claim>".
 > Use the drafter subagent to write docs/writeup.md from the recorded runs.
 ```
 
@@ -147,7 +147,7 @@ deny-`*`-then-allow permissions, a `steps` cap, and a per-role model):
 | `researcher` | no | literature/web, cited summary |
 | `implementer` | yes | implements the spec faithfully, proves it |
 | `verifier` | no | read-only, separate from the implementer; judges the oracle and the solution |
-| `physics-critic` | no | adversarial falsification |
+| `critic` | no | adversarial falsification |
 | `drafter` | docs | internal write-up (LaTeX or Markdown) |
 
 The "Writes" column is a convention, not enforced; by default any confined role
