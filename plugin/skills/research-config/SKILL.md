@@ -49,7 +49,8 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
 - `skill_packs` — skill packs to register (e.g. `["srw"]`). Unset = auto-detect
   (SRW pack on when the project looks SRW); `[]` = core only.
 - `state_dir` — logs, cache, provenance (git-ignored). Default `.research`.
-- `max_test_runs_per_task` — `run_tests` executions per session before throttling.
+- `max_test_runs_per_task` — `run_tests` executions per session before throttling
+  (`0` = unlimited).
 - `run_gate_seconds` — default `run`/`run_tests` timeout (`0` = none).
 - `compound_shell` — `allow` | `ask` | `deny` for `a && b`, `a | b`.
 - `auto_approve` — auto-answer permission asks for **research** sessions (any mode);

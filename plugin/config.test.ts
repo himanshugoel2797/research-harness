@@ -1,9 +1,17 @@
-import { expect, test } from "bun:test"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { afterAll, expect, test } from "bun:test"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { loadConfig } from "./config"
+
+const dirs: string[] = []
+const mkd = (p: string) => {
+  const d = mkdtempSync(p)
+  dirs.push(d)
+  return d
+}
+afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 const ctx = (options: any = {}, dir = "/proj") => ({ location: { directory: dir }, options })
 
@@ -22,10 +30,10 @@ test("defaults are safe and self-contained (no marker file)", () => {
 })
 
 test("test_command is auto-detected per ecosystem, and overridable", () => {
-  const rust = mkdtempSync(join(tmpdir(), "rh-"))
+  const rust = mkd(join(tmpdir(), "rh-"))
   writeFileSync(join(rust, "Cargo.toml"), "")
   expect(loadConfig(ctx({}, rust)).env.test).toEqual(["cargo", "test", "--quiet"])
-  const mk = mkdtempSync(join(tmpdir(), "rh-"))
+  const mk = mkd(join(tmpdir(), "rh-"))
   writeFileSync(join(mk, "Makefile"), "")
   expect(loadConfig(ctx({}, mk)).env.test).toEqual(["make", "test"])
   expect(loadConfig(ctx({ test_command: ["make", "check"] })).env.test).toEqual(["make", "check"])
@@ -60,4 +68,10 @@ test("bad options are coerced, not silently disabling limits", () => {
   expect(cfg.limits.compoundShell).toBe("allow") // case-insensitive
   expect(cfg.paths.writeRoots).toEqual(["src"]) // string -> [string]
   expect(cfg.paths.roleWriteRoots).toEqual({ implementer: ["src"] })
+})
+
+test("state_dir is normalised so git-ignore works", () => {
+  expect(loadConfig(ctx({ state_dir: "./.research" })).paths.stateDir).toBe(".research")
+  expect(loadConfig(ctx({ state_dir: "./state" })).paths.stateDir).toBe("state")
+  expect(loadConfig(ctx({ state_dir: ".." })).paths.stateDir).toBe(".research")
 })

@@ -67,7 +67,15 @@ export function isWithinWriteRoots(
   const insideRoot = rel === "" || (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel))
   if (insideRoot) {
     if (writeRoots.length === 0) return true
-    const relRoots = writeRoots.filter((r) => !isAbsolute(r)).map(norm)
+    // Relative entries are in-root prefixes; absolute entries under the root are
+    // folded to their relative form (external ones handled below).
+    const relRoots = writeRoots
+      .map((r) => {
+        if (!isAbsolute(r)) return norm(r)
+        const rr = relative(R, realpathLongest(r))
+        return rr === ".." || rr.startsWith(".." + sep) ? null : norm(rr)
+      })
+      .filter((r): r is string => r !== null)
     if (rel === "") return true
     if (rel.split(sep).length === 1) return relRoots.includes(".") || relRoots.includes(rel) // root-level file, or the root itself
     if (relRoots.length === 0) return false // only external roots -> no in-root

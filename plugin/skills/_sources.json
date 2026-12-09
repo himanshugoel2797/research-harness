@@ -50,6 +50,12 @@
       "source": "https://github.com/himanshugoel2797/srw_pp_agent",
       "files": ["srw-tuning/SKILL.md"],
       "derived_from": ["resources/tuning_heuristics.md", "resources/diagnostic_patterns.md", "resources/idealization_guide.md", "analysis/estimator.py", "simulation/convergence.py"]
+    },
+    {
+      "id": "skill-maintenance",
+      "source": "this repo",
+      "files": ["skill-maintenance/SKILL.md"],
+      "derived_from": ["plugin/skills/_sources.json", "plugin/skills/srw-*/SKILL.md"]
     }
   ]
 }

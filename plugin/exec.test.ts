@@ -1,12 +1,20 @@
-import { expect, test } from "bun:test"
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { afterAll, expect, test } from "bun:test"
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { ensureGitRepo, execCapture, git, treeHash } from "./exec"
 
+const dirs: string[] = []
+const mkd = (p: string) => {
+  const d = mkdtempSync(p)
+  dirs.push(d)
+  return d
+}
+afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
+
 test("ensureGitRepo appends the state dir to an existing .gitignore (idempotent)", () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-ign-"))
+  const root = mkd(join(tmpdir(), "rh-ign-"))
   writeFileSync(join(root, ".gitignore"), "node_modules/\n")
   ensureGitRepo(root, ".research")
   const text = readFileSync(join(root, ".gitignore"), "utf8")
@@ -18,7 +26,7 @@ test("ensureGitRepo appends the state dir to an existing .gitignore (idempotent)
 })
 
 test("treeHash changes when an untracked file's content changes", () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-hash-"))
+  const root = mkd(join(tmpdir(), "rh-hash-"))
   const g = (a: string) => Bun.spawnSync(["git", "-C", root, ...a.split(" ")])
   g("init -q")
   g("config user.email a@b")
@@ -38,7 +46,7 @@ test("treeHash changes when an untracked file's content changes", () => {
 })
 
 test("treeHash handles an untracked file with a space in its name", () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-hash2-"))
+  const root = mkd(join(tmpdir(), "rh-hash2-"))
   const g = (a: string) => Bun.spawnSync(["git", "-C", root, ...a.split(" ")])
   g("init -q")
   g("config user.email a@b")
@@ -54,7 +62,7 @@ test("treeHash handles an untracked file with a space in its name", () => {
 })
 
 test("execCapture timeout kills the process group (grandchild holding pipes)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "rh-to-"))
+  const dir = mkd(join(tmpdir(), "rh-to-"))
   const t = Date.now()
   const res = await execCapture(["bash", "-c", "sleep 10 & wait"], {
     cwd: dir,
@@ -67,7 +75,7 @@ test("execCapture timeout kills the process group (grandchild holding pipes)", a
 })
 
 test("git() treats a signal-killed child as failure, not success", () => {
-  const bin = mkdtempSync(join(tmpdir(), "rh-bin-"))
+  const bin = mkd(join(tmpdir(), "rh-bin-"))
   const shim = join(bin, "git")
   writeFileSync(shim, "#!/bin/sh\nkill -TERM $$\n")
   chmodSync(shim, 0o755)

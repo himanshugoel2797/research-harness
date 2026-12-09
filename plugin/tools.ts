@@ -280,7 +280,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           claim: { type: "string", enum: ["supported", "refuted", "inconclusive"], description: "Status of the spec's hypothesis (independent of evidence validity)." },
           oracle_log: { type: "string", description: "log_path of the oracle run the verdict is based on." },
           negative_control_log: { type: "string", description: "log_path of a run that FAILS on a wrong/unchanged solution (proves the oracle is discriminating)." },
-          cross_check: { type: "object", description: "Independent cross-check (analytic limit / second implementation / external tool)." },
+          cross_check: { description: "Independent cross-check (analytic limit / second implementation / external tool) — object or string." },
           note: { type: "string" },
         },
         required: ["pass", "claim"],

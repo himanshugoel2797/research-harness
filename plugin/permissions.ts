@@ -147,6 +147,7 @@ export function registerAutoApprover(ctx: any, cfg: ResearchConfig) {
   const research = new Set<string>()
   const nonResearch = new Set<string>()
   const child = new Set<string>()
+  const parentOf = new Map<string, string>()
   const pending = new Map<string, string[]>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
@@ -179,6 +180,9 @@ export function registerAutoApprover(ctx: any, cfg: ResearchConfig) {
     child.delete(sid)
     pending.delete(sid)
     clearTimer(sid)
+    // A child approved on the "parent not classified yet" assumption must follow
+    // its parent if the parent turns out to be non-research.
+    for (const c of [...child]) if (parentOf.get(c) === sid) leaveToUser(c)
   }
   const classify = (sid: string, agent: string | undefined, foreign: boolean, parentID?: string) => {
     if (!sid) return
@@ -199,6 +203,7 @@ export function registerAutoApprover(ctx: any, cfg: ResearchConfig) {
         leaveToUser(sid)
       } else {
         child.add(sid) // parent not classified yet -> approve (avoid hang)
+        parentOf.set(sid, parentID)
       }
       return
     }

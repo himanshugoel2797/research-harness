@@ -1,11 +1,19 @@
-import { expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { afterAll, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { registerAutoApprover, registerCompletionGate } from "./permissions"
 import { statePaths } from "./tools"
+
+const dirs: string[] = []
+const mkd = (p: string) => {
+  const d = mkdtempSync(p)
+  dirs.push(d)
+  return d
+}
+afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 const cfg = (root: string) =>
   ({
@@ -15,7 +23,7 @@ const cfg = (root: string) =>
   }) as unknown as ResearchConfig
 
 async function drive(provLines: any[]) {
-  const root = mkdtempSync(join(tmpdir(), "rh-gate-"))
+  const root = mkd(join(tmpdir(), "rh-gate-"))
   const sp = statePaths(cfg(root))
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
   writeFileSync(sp.provPath, provLines.map((l) => JSON.stringify(l)).join("\n") + "\n")
@@ -56,7 +64,7 @@ test("gate requires a verifier-authored verdict", async () => {
 })
 
 test("gate tolerates the legacy properties/info.agent envelope", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-leg-"))
+  const root = mkd(join(tmpdir(), "rh-leg-"))
   const sp = statePaths(cfg(root))
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
   writeFileSync(sp.provPath, JSON.stringify({ session: "s", kind: "run" }) + "\n")
@@ -75,7 +83,7 @@ test("gate tolerates the legacy properties/info.agent envelope", async () => {
 })
 
 test("auto-approver approves research+unknown, leaves build and foreign projects", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-aa-"))
+  const root = mkd(join(tmpdir(), "rh-aa-"))
   const replied: string[] = []
   const events = [
     { type: "session.created", data: { sessionID: "b", agent: "build", location: { directory: root } } },

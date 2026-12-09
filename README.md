@@ -31,7 +31,9 @@ apply:
 The plugin is **global** and always available — no marker file, no per-project
 setup. It adds a **`research` primary agent** you select like `build`/`plan` (in
 the TUI, or `--agent research`), plus restricted subagents, skills, and enforcement
-tools/hooks. `build`/`plan` and ordinary OpenCode use are unaffected.
+tools/hooks. `build`/`plan` and ordinary OpenCode use are unaffected — except that
+`pipefail` is injected into every shell (so `a | b` reports a failure), and
+harness tools are research-only.
 
 There are **no commands**. You switch to the `research` agent and describe the
 task; it runs the method (reconnoitre → spec → implement → validate → falsify →

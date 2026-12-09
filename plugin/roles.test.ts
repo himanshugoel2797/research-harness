@@ -1,9 +1,17 @@
-import { expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync } from "node:fs"
+import { afterAll, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { DOMAIN_SKILLS, looksLikeSrw, permissionsFor } from "./roles"
+
+const dirs: string[] = []
+const mkd = (p: string) => {
+  const d = mkdtempSync(p)
+  dirs.push(d)
+  return d
+}
+afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 test("permissions deny by default, allow external_directory, and scope subagent", () => {
   const rules = permissionsFor("research")
@@ -22,7 +30,7 @@ test("verifier has no edit; research has no edit", () => {
 })
 
 test("SRW pack is domain; detection finds a srwpy dir", () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-xyz-")) // prefix must not contain "srw"
+  const root = mkd(join(tmpdir(), "rh-xyz-")) // prefix must not contain "srw"
   expect(looksLikeSrw(root)).toBe(false)
   mkdirSync(join(root, "srwpy"))
   expect(looksLikeSrw(root)).toBe(true)

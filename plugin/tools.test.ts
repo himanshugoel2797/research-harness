@@ -1,10 +1,18 @@
-import { expect, test } from "bun:test"
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { afterAll, expect, test } from "bun:test"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { registerTools, statePaths } from "./tools"
+
+const dirs: string[] = []
+const mkd = (p: string) => {
+  const d = mkdtempSync(p)
+  dirs.push(d)
+  return d
+}
+afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 function setup(root: string) {
   const tools: Record<string, any> = {}
@@ -25,7 +33,7 @@ function setup(root: string) {
 const c = (agent = "verifier") => ({ sessionID: "ses_test", agent, messageID: "m", id: "i" })
 
 test("record and verdict append provenance with a tree_hash", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-tools-"))
+  const root = mkd(join(tmpdir(), "rh-tools-"))
   const { tools, cfg } = setup(root)
   await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"] }, c("architect"))
   writeFileSync(join(root, "o.log"), "ORACLE: PASS")
@@ -43,7 +51,7 @@ test("record and verdict append provenance with a tree_hash", async () => {
 })
 
 test("log reads a captured file", async () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-log-"))
+  const root = mkd(join(tmpdir(), "rh-log-"))
   const { tools, cfg } = setup(root)
   await tools.record.execute({ kind: "note", note: "hello" }, c())
   const out = await tools.log.execute({ path: statePaths(cfg).provPath, grep: "hello" })

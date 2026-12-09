@@ -1,10 +1,18 @@
-import { expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { afterAll, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { registerHooks } from "./hooks"
+
+const dirs: string[] = []
+const mkd = (p: string) => {
+  const d = mkdtempSync(p)
+  dirs.push(d)
+  return d
+}
+afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
 function harness(root: string, over: Record<string, any> = {}, pathsOver: Record<string, any> = {}) {
   const hooks: Record<string, Function> = {}
@@ -42,7 +50,7 @@ test("research is unconfined", () => {
 })
 
 test("spec gate: blocked before a spec exists, allowed after (architect exempt)", () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-hook-"))
+  const root = mkd(join(tmpdir(), "rh-hook-"))
   const hooks = harness(root)
 
   const before = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })
@@ -77,7 +85,7 @@ test("spec gate: blocked before a spec exists, allowed after (architect exempt)"
 })
 
 test("spec gate: a docs/design-notes.md does not open it; a recorded spec does", () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-spec-"))
+  const root = mkd(join(tmpdir(), "rh-spec-"))
   mkdirSync(join(root, "docs"))
   writeFileSync(join(root, "docs", "design-notes.md"), "x")
   const hooks = harness(root)
@@ -103,7 +111,7 @@ test("compound shell is asked; destructive run is asked", () => {
 })
 
 test("role_write_roots restricts a role to named top-level dirs", () => {
-  const root = mkdtempSync(join(tmpdir(), "rh-role-"))
+  const root = mkd(join(tmpdir(), "rh-role-"))
   mkdirSync(join(root, "specs"))
   writeFileSync(join(root, "specs", "t.md"), "# spec")
   const hooks = harness(root, {}, { roleWriteRoots: { implementer: ["src"] } })
