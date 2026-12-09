@@ -23,9 +23,9 @@ actions (`ask` = prompt, or `allow`/`deny`) and runs shells with `pipefail` (so
 Terms used below: **harness** = this plugin (its tools, hooks, gates, and state);
 **spec** = a written contract (goal, interfaces,
 definition of done); **fixture** = the concrete inputs a check runs on;
-**reference** = the trusted computation to compare against; **oracle** = the
-machine-checkable check (the reference plus **property checks** — a bound, an
-invariance, an error that tracks truth — anything beyond a literal match);
+**reference** = the trusted computation the check compares against; **oracle** =
+the machine-checkable check itself — the reference comparison **plus property
+checks** (a bound, an invariance, an error that tracks truth);
 **negative control** = a run that must fail; **verdict** = the verifier's
 structured PASS/FAIL; **provenance** = the append-only run log; **SRW** =
 Synchrotron Radiation Workshop, the physical-optics library the optional pack
@@ -39,16 +39,16 @@ LLM agents ignore discipline that is only written in a prompt. This plugin moves
 that discipline into the harness — hooks, tools, and gates you cannot rely on the
 model to apply. It's a strong default, not a sandbox (see Honest scope):
 
-- **Tests are throttled and cached** by content hash — no wasteful re-runs.
+- **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
   compound `shell` command (`a && b`, `a | b`) is flagged (`compound_shell`); by
   default `auto_approve` answers it, so it proceeds (see Honest scope).
-- **Subagents are restricted and budgeted**, and a **verifier that cannot edit**
+- **Subagents are allowlisted and budgeted**, and a **verifier that cannot edit**
   decides "done".
 - **Git repo + local identity ensured on first harness tool use** (the `research`
   agent only) — `git init` if needed, and a local git identity (`research-harness
-  <harness@local>`) set — so runs are attributable and diffable.
+  <harness@local>`) set *if none exists* — so runs are attributable and diffable.
 - **Provenance records** for every `run`/`run_tests` (command, cwd, exit code,
   duration, log path, a hash of the tracked tree; `shell` records command + agent).
 - **Runs are reproducible**: that tree hash, params, logs, outputs.
@@ -57,8 +57,9 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 
 The plugin is **global** — one install in your user config serves every project — and adds a **`research` agent**
 (selectable like `build`/`plan`), restricted subagents, skills, and enforcement
-tools/hooks. `build`/`plan` keep their behaviour, except one global change: every
-shell gets `pipefail` (see Concepts). The harness tools are research-only.
+tools/hooks. **One global side effect:** every shell gets `pipefail` (so `a | b`
+fails if `a` does) — including `build`/`plan`. Otherwise they are untouched, and the
+harness tools are research-only.
 
 The agent runs one loop: reconnoitre → spec + oracle → implement → falsify →
 verify → write up. There are **no slash-commands**: you switch to the agent and
@@ -103,13 +104,13 @@ Only a recorded PASS is the completion signal (a gate nudges a session that goes
 idle without one).
 
 **The one thing to get right: the oracle** — a machine-checkable check the solver
-(`implementer`) did not write: an external reference (an existing implementation, a
-real tool, an analytic limit) plus property checks. Without one you're just grading
+(`implementer`) did not write. It compares against an external reference (an
+existing implementation, a real tool, an analytic limit) and adds property checks. Without one you're just grading
 the agent's homework. And it must be *discriminating*: a PASS cites an oracle log
 **and** a **negative control** — a run where it fails on a wrong or unchanged
 solution (`verdict` requires both).
 
-The oracle is the reference (for correctness) **plus** property checks:
+The oracle covers correctness (via the reference) **plus** property checks:
 
 - **correctness** — reproduce the trusted reference within tolerance.
 - **the changed property** — the resource the work was meant to cut (memory, cost)
