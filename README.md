@@ -3,7 +3,8 @@
 > A plugin for OpenCode — a terminal AI coding agent — that makes it show its work:
 > instead of trusting the model's word, it drives the agent through a **spec** (a
 > written plan), an independent automated check (an **oracle**), and a separate
-> non-editing **verifier** that signs off — with hooks that keep the order. Installs once, globally. The core isn't physics-specific; an optional
+> non-editing **verifier** that signs off — with **hooks** (callbacks) that keep the
+> order. Installs once, globally. The core isn't physics-specific; an optional
 > SRW (physics) pack exists.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -15,10 +16,10 @@
 **OpenCode** ([opencode.ai](https://opencode.ai)) is an AI coding agent (a terminal
 CLI/TUI) — install it separately; this plugin extends it. You pick an **agent** per
 session (a session is a conversation; `build`/`plan` are OpenCode's built-in
-coding agents); an agent can spawn **subagents** (child agents), load **skills** (process
-docs), register **hooks** (runtime callbacks), and call **tools** (`shell`, `edit`,
-`write`). OpenCode asks permission before some actions (`ask` = prompt, or
-`allow`/`deny`).
+coding agents); an agent can spawn **subagents** (child agents), load **skills**
+(process docs), and call **tools** (`shell`, `edit`, `write`); the plugin registers
+**hooks** (runtime callbacks). OpenCode asks permission before some actions (`ask` =
+prompt, or `allow`/`deny`).
 
 **This plugin** adds a `research` agent, the subagents (see Agents), skills, and the
 `run` tool + gates; it injects `pipefail` into shells (so `a | b` fails if `a` does).
@@ -115,16 +116,17 @@ Two things reach outside `research`: it `git init`s your project if it isn't a r
 ## Install
 
 Clone `https://github.com/himanshugoel2797/research-harness` anywhere (e.g.
-`~/src/research-harness`), then add its `plugin/` directory to the `plugins` array
+`~/src/research-harness`), then add its `plugin/` directory to the `plugins` list
 in your OpenCode config — `~/.config/opencode/opencode.jsonc` on Linux/macOS:
 
 ```jsonc
 { "plugins": [ { "package": "/path/to/research-harness/plugin" } ] }
 ```
 
-`package` is OpenCode's key for a plugin entry; a local path goes here directly
-(the `opencode plugin add` CLI installs npm/Git *packages* instead). Restart, and
-the **`research`** agent appears in the picker; select it — or run headless with
+Here `plugins` is OpenCode's plugin list and `package` is the entry's path field (a
+bare path string works instead of the object; use the object to pass options). The
+`opencode plugin add` CLI installs npm/Git *packages* instead. Restart, and the
+**`research`** agent appears in the picker; select it — or run headless with
 `opencode run --agent research`.
 
 ## How to use it
