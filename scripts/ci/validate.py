@@ -51,6 +51,24 @@ for ts in sorted((ROOT / "plugin").glob("*.ts")):
     if not ts.read_text().strip():
         errors.append(f"plugin/{ts.name}: empty")
 
+# Every shipped (non-test) module must be in package.json "files".
+pkg = ROOT / "plugin" / "package.json"
+try:
+    files = set(json.loads(pkg.read_text()).get("files", []))
+    for ts in sorted((ROOT / "plugin").glob("*.ts")):
+        if ts.name.endswith(".test.ts"):
+            continue
+        if ts.name not in files:
+            errors.append(f"plugin/{ts.name}: not listed in plugin/package.json 'files'")
+except (OSError, json.JSONDecodeError) as exc:
+    errors.append(f"plugin/package.json: {exc}")
+
+# Domain skills must be registered in roles.ts DOMAIN_SKILLS.
+roles_src = (ROOT / "plugin" / "roles.ts").read_text()
+for d in sorted(p for p in skills_dir.iterdir() if p.is_dir()):
+    if d.name.startswith("srw-") and f'"{d.name}"' not in roles_src:
+        errors.append(f"skill {d.name}: srw-* but not in roles.ts DOMAIN_SKILLS")
+
 if errors:
     print("FAIL:")
     for e in errors:
