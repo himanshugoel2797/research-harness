@@ -1,8 +1,9 @@
 # Architecture
 
 A global OpenCode v2 plugin that gives a project a disciplined set of subagents
-and skills for producing *verifiable* results. It is domain-agnostic; the shipped
-`srw-*` skills are a physical-optics pack. This document is the design of record.
+and skills for producing *verifiable* results. It is domain-agnostic; it also
+ships an optional `srw-*` physical-optics pack. This document is the design of
+record.
 
 ## Principles
 
