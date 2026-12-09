@@ -85,8 +85,8 @@ autonomous work land is the *task interface*: a **contract** and a
 - **Destructive/long ops**: `permission.evaluate` sets `ask`.
 - **Verifier integrity**: no edit permission, and edit tools are removed from its
   context; the `research-loop` skill has the main agent stop on `VERDICT: PASS`.
-- **Completion gate**: a research session that goes idle with work recorded but no
-  PASS verdict is nudged once (`limits.require_verdict`).
+- **Completion gate**: a research-agent session that goes idle with work recorded
+  but no PASS verdict is nudged once (`limits.require_verdict`).
 - **Spec gate**: `implementer`/`oracle`/`drafter` cannot write until a spec exists.
 
 ## Restriction mechanisms

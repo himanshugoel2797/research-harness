@@ -27,10 +27,13 @@ pick before speccing.
 ## 1. Spec first (the contract)
 
 The spec (default `specs/<task>.md`, or the path the task names), via the
-`architect`, must contain: **Goal**; **Contract** (interfaces, files, a **style
-anchor** — "follow `<existing file>`"); **Constraints**; **Definition of done**;
-**Fixture** (the concrete inputs); **Reference** (the trusted ground truth, not
-written by the solver); **Properties**; **Tolerances**.
+`architect`, must contain: **Goal**; **Task class** (`numeric | refactor | security
+| ui | data | proof | literature` — selects the validation recipe); **Hypothesis**;
+**Falsification criterion**; **Contract** (interfaces, files, a **style anchor** —
+"follow `<existing file>`"); **Constraints**; **Definition of done** (the oracle
+command); **Fixture** (the concrete inputs); **Reference** (the trusted ground
+truth, not written by the solver; name its path and any withheld solution path);
+**Properties**; **Tolerances** (with rationale).
 
 ## 2. How to tell if something is correct
 
@@ -50,10 +53,10 @@ narrowest check; keep the passing attempt with a one-line rationale.
 ## 4. Oracle — grounded numbers
 
 Delegate to `oracle` (independent; writes only verification scripts). It builds the
-fixture + reference + comparison + property checks and reports `ORACLE: PASS/FAIL`
-with commands and numbers. Route the strongest applicable checks through the
-`validation` skill (analytic ground truth, convergence, invariants, cost) as oracle
-properties — but only where the domain has them.
+fixture + reference + comparison + property checks, a **negative control** (a run
+that FAILS on a wrong/unchanged solution), and reports `ORACLE: PASS/FAIL` with
+commands and numbers. Route the strongest applicable checks through the `validation`
+skill — but only where the domain has them.
 
 ## 5. Falsify — independent cross-check
 

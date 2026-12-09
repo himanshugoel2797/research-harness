@@ -18,3 +18,15 @@ domain — a web app uses unit/e2e/contract/security checks, not convergence):
 
 Report curves (observable vs the refinement knob) where meaningful, not single
 numbers. State the tolerance and why it is acceptable.
+
+## By task class (pick the recipe; not every task is numeric)
+
+- **numeric** — the tiers above (analytic limit, exact-vs-approx, convergence, UQ).
+- **refactor** — parity on small cases **plus** unchanged API surface and a diff
+  limited to the spec's files; the new method's *advantage* needs a structural check.
+- **security** — a PoC that fails **after** and passes **before**; the reference
+  may share the bug, so parity is not enough.
+- **ui** — rendered/DOM assertions against a mock or snapshot, not just unit tests.
+- **data** — schema invariants, reconciliation, determinism, fixture hashes.
+- **proof** — a checker exit code; exact, no tolerance.
+- **literature** — resolve every citation (DOI/arXiv/URL); a survey has no numeric oracle.

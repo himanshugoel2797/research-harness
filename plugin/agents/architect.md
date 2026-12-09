@@ -11,18 +11,22 @@ Given a goal and the repo:
    name the file explicitly — the style anchor.
 2. Write the spec (default `specs/<task>.md`, or the path the task names) with:
    - **Goal** — one sentence.
+   - **Task class** — `numeric | refactor | security | ui | data | proof | literature`
+     (picks the validation recipe; see the `validation` skill).
+   - **Hypothesis** — the expected result and its rough magnitude (from recon).
+   - **Falsification criterion** — what would prove the main claim wrong.
    - **Contract** — exact interfaces/signatures, files to touch, style anchor
      (`follow <file>`).
    - **Constraints** — what must not change.
-   - **Definition of done** — the exact command.
+   - **Definition of done** — the exact command (the oracle script).
    - **Fixture** — the concrete inputs correctness is judged on: real
      parameters/settings, sizes, how the data is produced, and fixed seeds.
    - **Reference** — the trusted ground truth for that fixture (the existing
      implementation / an analytic limit / a measurement); it must not be written
-     by the solver.
+     by the solver. Name its path and any **withheld** solution path.
    - **Properties** — claims to check numerically beyond matching the reference
      (a cost or memory bound, an error estimate, an invariance, …).
-   - **Tolerances** — the numeric bounds for each comparison.
+   - **Tolerances** — the numeric bounds for each comparison, with a rationale.
    - **Decomposition** — ordered sub-goals.
 3. Be concrete: exact names, paths, settings, seeds, command. "Follow X" beats
    prose; a fixture beats "the function".

@@ -218,9 +218,11 @@ No config file. Defaults are built in; override globally via plugin `options` in
 ## Provenance & logs
 
 Every `run`/`run_tests` appends a record to `.research/prov/runs.jsonl`
-(command, cwd, exit code, timeout flag, duration, log path) and writes a full log
-under `.research/logs/`. The test cache lives in `.research/cache.json`. The
-default `.research/` is git-ignored (a custom `state_dir` is your responsibility).
+(command, cwd, exit code, timeout flag, duration, log path; `run` also records a
+tree hash, and with `measure: true` a peak-RSS + hardware fingerprint), and `shell`
+commands are recorded too. Full logs go under `.research/logs/`. The test cache
+lives in `.research/cache.json`. The default `.research/` is git-ignored (a custom
+`state_dir` is your responsibility).
 
 A confined subagent may edit **any path inside the project** (no directory layout
 is assumed); writes outside the project are denied unless they fall under the temp
