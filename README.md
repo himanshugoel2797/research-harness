@@ -15,14 +15,14 @@
 **OpenCode** ([opencode.ai](https://opencode.ai)) is an AI coding agent (a terminal
 CLI/TUI). You pick an **agent** per session (`build`/`plan` are built in); an agent
 can spawn **subagents** (child agents), load **skills** (process docs), register
-**hooks** (runtime callbacks), and call **tools** — including `run` (one program +
-args), `shell` (a shell string), `edit`, and `write`. OpenCode asks permission
-before some actions (`ask` = prompt, or `allow`/`deny`) and runs shells with
-`pipefail` (so `a | b` fails if `a` does).
+**hooks** (runtime callbacks), and call **tools** — OpenCode's `shell` (a shell
+string), `edit`, `write`, plus the harness's `run` (one program + args). OpenCode
+asks permission before some actions (`ask` = prompt, or `allow`/`deny`). The
+harness injects `pipefail` into shells (so `a | b` fails if `a` does).
 
-Terms used below: **the harness** = the plugin at runtime (its tools, hooks, gates, state);
-**gate** = a hook that blocks or nudges an action (e.g. no code before a spec);
-**spec** = a written contract (goal, interfaces,
+Terms used below: **the harness** = the plugin at runtime (its tools, hooks, gates,
+state); **gate** = a hook that blocks or nudges an action (e.g. no code before a
+spec); **spec** = a written contract (goal, interfaces,
 definition of done); **fixture** = the concrete inputs a check runs on;
 **reference** = the trusted computation the check compares against; **oracle** =
 the machine-checkable check itself — the reference comparison **plus property
@@ -31,7 +31,8 @@ checks** (a bound, an invariance, an error that tracks truth);
 **cross-check** = a second, independent method confirming a result; **verdict** =
 the verifier's structured PASS/FAIL; **provenance** = the append-only run log;
 **SRW** = Synchrotron Radiation Workshop, a physics library; **pack** = an optional
-bundle of skills (the SRW one).
+bundle of skills (the SRW one); **style anchor** = an existing file to mirror for
+style.
 
 **Roles** (subagents the agent delegates to): `architect` (writes the spec),
 `checker` (builds the oracle), `implementer` (writes the code), `critic` (attacks
@@ -50,16 +51,16 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
   compound `shell` command (`a && b`, `a | b`) is gated by `compound_shell` (default
-  `ask`); `auto_approve` answers permission asks by default, so it proceeds — set
+  `ask`); but `auto_approve` (below) answers asks by default, so it proceeds — set
   `auto_approve: false` to actually be asked.
-- **Subagents are allowlisted and budgeted**, and a **verifier that cannot edit**
-  decides "done".
+- **Subagents are allowlisted and budgeted** (write scope is opt-in), and a
+  **verifier that cannot edit** decides "done".
 - **Git setup on first harness tool use** (the `research` agent only): `git init`
   if the project isn't a repo, and a local git identity (`research-harness
   <harness@local>`) if none exists — so runs are attributable and diffable.
 - **Provenance records** for every `run`/`run_tests` (command, cwd, exit code,
   duration, log path, a hash of the tracked tree; `shell` records command + agent).
-- **Runs are reproducible**: that tree hash, params, logs, outputs.
+- **Runs are recorded**: that tree hash, params, logs, outputs.
 
 ## How it works
 
