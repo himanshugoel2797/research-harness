@@ -13,7 +13,8 @@
 ## Concepts
 
 **OpenCode** ([opencode.ai](https://opencode.ai)) is an AI coding agent (a terminal
-CLI/TUI). You pick an **agent** per session (`build`/`plan` are OpenCode's built-in
+CLI/TUI) — install it separately; this plugin extends it. You pick an **agent** per
+session (`build`/`plan` are OpenCode's built-in
 coding agents); an agent can spawn **subagents** (child agents), load **skills**
 (process docs), register **hooks** (runtime callbacks), and call **tools** (`shell`,
 `edit`, `write`). OpenCode asks permission before some actions (`ask` = prompt, or
@@ -95,13 +96,17 @@ The oracle covers correctness (via the reference) **plus** property checks:
 builds the oracle; `critic` falsifies and demands an independent cross-check;
 `verifier` judges. (Roles, including `scout` and `drafter`, are listed under Agents.)
 
-**Two things touch outside `research`:** it `git init`s your project if it isn't a
-repo (with a local identity), and it adds `pipefail` to every shell. See Why.
+### Side effects
+
+Two things reach outside `research`: it `git init`s your project if it isn't a repo
+(with a local identity), and it adds `pipefail` to every shell — including
+`build`/`plan`.
 
 ## Requirements
 
 - **OpenCode v2** (v2.3 or newer — the plugin API it targets).
-- **Bun** to run the harness's own tests (`bun test plugin`); OpenCode runs on it.
+- **Bun** (the JS runtime OpenCode runs on) — only to run the harness's *own* tests
+  (`bun test plugin`); not needed to use the plugin.
 - A project-local interpreter is auto-detected (`.env/bin/python`, `.venv/bin/python`,
   `venv/bin/python`, and `Scripts/` variants); otherwise `python3`. The test
   command is auto-detected per ecosystem (pytest / `npm test` / `cargo test` /
