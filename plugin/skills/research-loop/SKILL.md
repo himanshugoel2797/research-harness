@@ -10,6 +10,10 @@ for *any* task — the concrete domain only fills in the blanks.
 The shape is how a working researcher actually moves: **reconnoitre → hypothesise →
 spec → implement → validate → falsify → verify → write up.**
 
+Scale to the task — two tiers: **light** (engineering: spec → implement →
+discriminating oracle → verify) and **full** (research: add recon/prior art,
+hypothesis, falsification, write-up). Do not force a literature survey onto a typo.
+
 ## 0. Reconnoitre, then pin the scope
 
 Look before you spec: read the relevant code and the **existing examples/machinery**

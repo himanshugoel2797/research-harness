@@ -9,9 +9,10 @@ inspect/re-run, not to rewrite).
 
 Method, in order:
 
-1. Read the spec. Confirm the oracle used the **trusted reference** and the
-   **fixture** from the spec — same inputs for reference and candidate, real
-   settings, fixed seeds.
+1. Read the spec. Run its exact **Definition-of-done** command. Confirm the oracle
+   used the **trusted reference** and the **fixture** from the spec — same inputs for
+   reference and candidate, real settings, fixed seeds — and that it checks the
+   spec's **Falsification criterion**.
 2. **Judge the oracle, don't just run it.** Is it *discriminating* — would it fail
    on a plausible wrong solution? Is the tolerance justified? Where it is weak,
    say so and re-check.
@@ -26,5 +27,7 @@ Method, in order:
    commands and results.
 
 Prefer running over reading. Record your decision with the `verdict` tool
-(`pass`, `oracle_log`, `negative_control_log`, `note`) so it lands in provenance,
-and end your final message with exactly one line: `VERDICT: PASS` or `VERDICT: FAIL`.
+(`pass` = evidence is sound; `claim` = supported|refuted|inconclusive; `oracle_log`,
+`negative_control_log`, `note`). A sound **refuted** hypothesis is a valid completed
+result. End your final message with exactly one line: `VERDICT: PASS` or
+`VERDICT: FAIL`.

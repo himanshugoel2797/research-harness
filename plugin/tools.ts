@@ -263,6 +263,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         type: "object",
         properties: {
           pass: { type: "boolean" },
+          claim: { type: "string", enum: ["supported", "refuted", "inconclusive"], description: "Status of the spec's hypothesis (independent of evidence validity)." },
           oracle_log: { type: "string", description: "log_path of the oracle run the verdict is based on." },
           negative_control_log: { type: "string", description: "log_path of a run that FAILS on a wrong/unchanged solution (proves the oracle is discriminating)." },
           note: { type: "string" },
@@ -285,6 +286,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           session: context.sessionID,
           agent: context.agent,
           pass: input.pass === true,
+          claim: input.claim,
           oracle_log: input.oracle_log,
           negative_control_log: input.negative_control_log,
           note: input.note,
