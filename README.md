@@ -1,10 +1,10 @@
 # Research Harness
 
-> A **global plugin for OpenCode v2.3+** that makes an AI agent work like a careful
-> researcher: write a spec, build an independent machine check, implement, and have
-> a separate read-only agent sign off — so every result is *verifiable*, not just
-> the model's say-so. The core is subject-agnostic; it ships an optional pack for a
-> physics library (SRW).
+> A plugin that makes an AI coding agent (OpenCode) work like a careful researcher:
+> write a spec, build an independent machine check, implement, and have a separate
+> read-only agent sign off — so every result is *verifiable*, not just the model's
+> say-so. Installs once, globally; the core is subject-agnostic (an optional physics
+> pack exists).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2](https://img.shields.io/badge/opencode-v2-blue)
@@ -45,8 +45,9 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
-  compound `shell` command (`a && b`, `a | b`) is `ask` (`compound_shell`);
-  `auto_approve` answers it by default, so it proceeds (see Honest scope).
+  compound `shell` command (`a && b`, `a | b`) is gated by `compound_shell` (default
+  `ask`); `auto_approve` answers permission asks by default, so it proceeds — set
+  `auto_approve: false` to actually be asked.
 - **Subagents are allowlisted and budgeted**, and a **verifier that cannot edit**
   decides "done".
 - **Git repo + local identity ensured on first harness tool use** (the `research`
@@ -127,8 +128,8 @@ The oracle covers correctness (via the reference) **plus** property checks:
 builds the oracle; `critic` falsifies and demands an independent cross-check;
 `verifier` judges. (Roles, including `scout` and `drafter`, are listed under Agents.)
 
-*(The inputs below are illustrative — this repo ships no sample project; the paths
-(`scripts/quad.py`, `specs/`) are hypothetical.)*
+*(The first prompt acts on the sample in `examples/quad` — run the agent there;
+`scripts/quad.py` etc. are real files. The SRW prompt is illustrative.)*
 
 ### Example — a small task
 
@@ -303,6 +304,7 @@ plugin/
   skills/*/SKILL.md
 README.md              this file
 ARCHITECTURE.md        design of record
+examples/quad/         tiny sample project (used by the example)
 docs/design-notes.md   background research behind the design
 scripts/ci/validate.py CI validator
 .github/workflows/ci.yml  CI (tests + validator)
