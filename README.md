@@ -1,9 +1,9 @@
 # Research Harness
 
 > A plugin for OpenCode — a terminal AI coding agent — that makes it show its work:
-> instead of trusting the model's word, it forces a **spec**, an independent
-> automated check (an **oracle**), and a separate non-editing **verifier** that
-> signs off. Installs once, globally. The core isn't physics-specific; an optional
+> instead of trusting the model's word, it forces a **spec** (a written plan), an
+> independent automated check (an **oracle**), and a separate non-editing
+> **verifier** that signs off. Installs once, globally. The core isn't physics-specific; an optional
 > SRW (physics) pack exists.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -14,10 +14,10 @@
 
 **OpenCode** ([opencode.ai](https://opencode.ai)) is an AI coding agent (a terminal
 CLI/TUI) — install it separately; this plugin extends it. You pick an **agent** per
-session (`build`/`plan` are OpenCode's built-in
-coding agents); an agent can spawn **subagents** (child agents), load **skills**
-(process docs), register **hooks** (runtime callbacks), and call **tools** (`shell`,
-`edit`, `write`). OpenCode asks permission before some actions (`ask` = prompt, or
+session (a session is one run; `build`/`plan` are OpenCode's built-in coding
+agents); an agent can spawn **subagents** (child agents), load **skills** (process
+docs), register **hooks** (runtime callbacks), and call **tools** (`shell`, `edit`,
+`write`). OpenCode asks permission before some actions (`ask` = prompt, or
 `allow`/`deny`).
 
 **This plugin** adds a `research` agent, the subagents (see Agents), skills, and the
@@ -73,8 +73,8 @@ tools/hooks. The harness tools are research-only and `build`/`plan` are otherwis
 untouched — but two side effects reach outside `research` (below).
 
 The agent runs one loop: reconnoitre → spec + oracle → implement → falsify →
-verify → write up. There are **no slash-commands**: you switch to the agent and
-describe the task; it delegates to subagents.
+verify → write up. There are **no slash-commands** to learn (OpenCode's `/`
+commands): you switch to the agent and describe the task; it delegates to subagents.
 
 **The one thing to get right: the oracle** — and the `implementer` must not have
 written it. It compares against an external reference (an existing implementation,
@@ -116,7 +116,8 @@ Two things reach outside `research`: it `git init`s your project if it isn't a r
 
 Clone `https://github.com/himanshugoel2797/research-harness` anywhere (e.g.
 `~/src/research-harness`), then add its `plugin/`
-directory to the `plugins` key in `~/.config/opencode/opencode.jsonc`. (The
+directory to the `plugins` key in `~/.config/opencode/opencode.jsonc` (JSON with
+comments). (The
 `opencode plugin add` CLI installs npm/Git *packages*; a local path is configured
 directly.) The bare string is enough; use the object form (see Configuration) to
 pass options:
