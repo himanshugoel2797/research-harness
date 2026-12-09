@@ -153,9 +153,9 @@ deny-`*`-then-allow permissions, a `steps` cap, and a per-role model):
 | `physics-critic` | no | adversarial falsification |
 | `drafter` | docs | internal write-up (LaTeX or Markdown) |
 
-The "Writes" column is the convention; by default every confined role may edit any
-in-project path. Set `role_write_roots` to enforce a split (e.g. hold `oracle` to
-`tests/`).
+The "Writes" column is the convention; by default every confined role *with the
+edit tool* may edit any in-project path. Set `role_write_roots` to enforce a split
+(e.g. hold `oracle` to `tests/`).
 
 ## Skills
 
@@ -176,7 +176,8 @@ writing outside the project → deny; spec-before-code gate for
 `implementer`/`oracle`/`drafter`; a completion gate that nudges a research session
 idling without a recorded PASS; `pipefail` injection; edit tools hidden from the
 verifier. A `permission.asked` auto-approver keeps **research** sessions unblocked
-(`limits.auto_approve`, default on), scoped so `build`/`plan` is untouched.
+(`limits.auto_approve`, default on) — any non-research primary (`build`/`plan` or a
+custom agent) is left to you.
 `run`/`run_tests` are capped by `limits.run_gate_seconds` (override with
 `timeout_s`), so a hung command cannot hang the task.
 

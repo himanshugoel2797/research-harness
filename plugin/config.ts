@@ -73,7 +73,8 @@ function detectTest(root: string, python: string, override?: string[]): string[]
   const has = (f: string) => existsSync(join(root, f))
   if (has("Cargo.toml")) return ["cargo", "test", "--quiet"]
   if (has("go.mod")) return ["go", "test", "./..."]
-  if (has("package.json")) return ["npm", "test", "--silent", "--"]
+  // Python markers before package.json: a Python repo may carry a package.json for
+  // tooling but should still run pytest.
   if (
     has("pyproject.toml") ||
     has("setup.py") ||
@@ -82,6 +83,7 @@ function detectTest(root: string, python: string, override?: string[]): string[]
     has("tox.ini")
   )
     return [python, "-m", "pytest", "-q"]
+  if (has("package.json")) return ["npm", "test", "--silent", "--"]
   if (has("Makefile")) return ["make", "test"]
   return [python, "-m", "pytest", "-q"]
 }

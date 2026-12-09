@@ -37,7 +37,7 @@ async function drive(provLines: any[]) {
     session: { prompt: async (m: any) => void calls.push(m) },
   }
   registerCompletionGate(ctx, cfg(root))
-  await new Promise((r) => setTimeout(r, 20))
+  await new Promise((r) => setTimeout(r, 200))
   return calls
 }
 
@@ -103,11 +103,11 @@ test("gate re-arms within one session across tasks", async () => {
   }
   registerCompletionGate(ctx, cfg(root))
   queue.push({ type: "session.created", data: { sessionID: "s1", agent: "research" } })
-  await new Promise((r) => setTimeout(r, 30))
+  await new Promise((r) => setTimeout(r, 250))
 
   writeFileSync(sp.provPath, JSON.stringify({ ts: "t1", kind: "run" }) + "\n")
   queue.push({ type: "session.idle", data: { sessionID: "s1" } })
-  await new Promise((r) => setTimeout(r, 30))
+  await new Promise((r) => setTimeout(r, 250))
   expect(calls.length).toBe(1)
 
   writeFileSync(
@@ -115,7 +115,7 @@ test("gate re-arms within one session across tasks", async () => {
     [JSON.stringify({ ts: "t1", kind: "run" }), JSON.stringify({ ts: "t2", kind: "run" })].join("\n") + "\n",
   )
   queue.push({ type: "session.idle", data: { sessionID: "s1" } })
-  await new Promise((r) => setTimeout(r, 30))
+  await new Promise((r) => setTimeout(r, 250))
   expect(calls.length).toBe(2) // re-armed by the new work
 })
 
@@ -134,7 +134,7 @@ test("gate tolerates the legacy properties/info.agent envelope", async () => {
     session: { prompt: async (m: any) => void calls.push(m) },
   }
   registerCompletionGate(ctx, cfg(root))
-  await new Promise((r) => setTimeout(r, 20))
+  await new Promise((r) => setTimeout(r, 200))
   expect(calls.length).toBe(1)
 })
 

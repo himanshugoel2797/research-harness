@@ -43,8 +43,9 @@ function eventOf(ev: any): { type: string; data: any } {
 const agentOf = (d: any): string | undefined => d?.agent ?? d?.info?.agent
 
 function locationOf(d: any): string | undefined {
-  const loc = d?.location
-  return typeof loc === "string" ? loc : loc?.directory
+  const loc = d?.location ?? d?.info?.location
+  if (typeof loc === "string") return loc
+  return loc?.directory ?? d?.info?.directory
 }
 
 /** True when `child` is `parent` or under it (both absolute). */
@@ -63,9 +64,8 @@ interface SessionMeta {
   foreign: boolean
 }
 
-// Non-research *primary* agents whose asks are left to the user. Everything else
-// (harness subagents, `explore`, unknown agents) is approvable so nothing hangs.
-const NON_RESEARCH_PRIMARIES = new Set(["build", "plan"])
+// Only harness (research) sessions and their subagents are auto-approved; any
+// non-research primary (build/plan or a custom agent) is left to the user.
 
 /** Track per-session metadata from session events (agent switches omit parent/location). */
 function tracker(cfg: ResearchConfig) {
@@ -74,7 +74,7 @@ function tracker(cfg: ResearchConfig) {
     update(type: string, d: any): SessionMeta | undefined {
       const sid = d.sessionID
       if (!sid) return undefined
-      if (type === "session.created") meta.set(sid, { parentID: d.parentID, foreign: isForeign(cfg, d) })
+      if (type === "session.created") meta.set(sid, { parentID: d.parentID ?? d.info?.parentID, foreign: isForeign(cfg, d) })
       return meta.get(sid)
     },
   }
@@ -117,11 +117,11 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
           .map((r) => String(r.ts ?? ""))
           .sort()
         const worked = workTs.length > 0
-        const current = treeHash(cfg.root)
+        const current = worked ? treeHash(cfg.root) : ""
         // Task-scoped: only a PASS after the last spec counts, so a prior task's
         // PASS doesn't silence this one.
         const lastSpec = recs
-          .filter((r) => r.kind === "spec" && r.agent === "architect")
+          .filter((r) => r.kind === "spec")
           .map((r) => String(r.ts ?? ""))
           .sort()
           .at(-1) ?? ""
@@ -222,16 +222,7 @@ export function registerAutoApprover(ctx: any, cfg: ResearchConfig) {
       }
       return
     }
-    if (agent) {
-      // Only known non-research primaries (build/plan) are left to the user; other
-      // primaries (custom agents, `explore`) are approved so nothing hangs.
-      if (NON_RESEARCH_PRIMARIES.has(agent)) leaveToUser(sid)
-      else {
-        research.add(sid)
-        nonResearch.delete(sid)
-        approvePending(sid)
-      }
-    }
+    if (agent) return leaveToUser(sid) // any non-research primary -> leave to the user
     // else: no agent yet -> leave unclassified (deferred)
   }
 

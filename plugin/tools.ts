@@ -2,7 +2,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { cpus, totalmem } from "node:os"
-import { dirname, join, relative, resolve } from "node:path"
+import { basename, dirname, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, git, headLines, readLog, tailLines, treeHash } from "./exec"
@@ -344,27 +344,29 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
               }
             })
             .filter(Boolean)
-          const spec = recs.filter((r) => r.kind === "spec" && r.agent === "architect").at(-1)
-          const files = spec?.params?.files
-          if (Array.isArray(files) && files.length) {
-            const norm = (s: string) => relative(cfg.root, resolve(cfg.root, String(s))).replace(/^\.\//, "")
-            const inFiles = (p: string) =>
-              files.some((f) => {
-                const n = norm(f)
-                return p === n || p.startsWith(n.replace(/\/$/, "") + "/")
-              })
-            const state = cfg.paths.stateDir.replace(/\/$/, "")
-            outOfScope = changedPaths(cfg.root, spec?.base_ref).filter(
-              (p) =>
-                !inFiles(p) &&
-                !/(^|\/)specs?(\/|$)/i.test(p) &&
-                !/(^|\/)tests?(\/|$)/i.test(p) &&
-                !/(^|\/)oracle(\/|$)/i.test(p) &&
-                !/\.log$/i.test(p) &&
-                p !== state &&
-                !p.startsWith(state + "/"),
-            )
-          }
+          const spec = recs.filter((r) => r.kind === "spec").at(-1)
+          const files: string[] = Array.isArray(spec?.params?.files) ? spec.params.files : []
+          const norm = (s: string) => relative(cfg.root, resolve(cfg.root, String(s))).replace(/^\.\//, "")
+          const inFiles = (p: string) =>
+            files.some((f) => {
+              const n = norm(f)
+              return p === n || p.startsWith(n.replace(/\/$/, "") + "/")
+            })
+          const state = cfg.paths.stateDir.replace(/\/$/, "")
+          const specLike = (p: string) =>
+            /\.(md|txt|rst|adoc)$/i.test(p) && /(^|[^a-z])spec(s|ification)?([^a-z]|$)|[a-z]spec(s|ification)?([^a-z]|$)/i.test(basename(p))
+          outOfScope = changedPaths(cfg.root, spec?.base_ref).filter(
+            (p) =>
+              !inFiles(p) &&
+              !specLike(p) &&
+              !/(^|\/)specs?(\/|$)/i.test(p) &&
+              !/(^|\/)tests?(\/|$)/i.test(p) &&
+              !/(^|\/)oracle(\/|$)/i.test(p) &&
+              !/^(test|oracle)[_.-]/i.test(basename(p)) &&
+              !/\.log$/i.test(p) &&
+              p !== state &&
+              !p.startsWith(state + "/"),
+          )
         } catch {}
         const rec = {
           ts: new Date().toISOString(),
@@ -388,7 +390,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
 
     editor.add({
       name: "record",
-      description: "Append a provenance record for a run, build, test, or analysis.",
+      description: "Append a provenance record. Reserved kinds: `spec` (pins the base commit for diff-scope), `oracle` (record scripts+seed). Prefer the `verdict` tool for verdicts.",
       input: {
         type: "object",
         properties: {
@@ -410,8 +412,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           agent: context.agent,
           tree_hash: treeHash(cfg.root),
           // A spec pins the base commit so diff-scope works after later commits.
-          base_ref: input.kind === "spec" ? git(cfg.root, ["rev-parse", "HEAD"]).out.trim() || undefined : undefined,
-          kind: input.kind,
+          base_ref:
+            String(input.kind ?? "").toLowerCase() === "spec"
+              ? git(cfg.root, ["rev-parse", "--verify", "--quiet", "HEAD"]).out.trim() || undefined
+              : undefined,
+          kind: String(input.kind ?? "").toLowerCase(),
           params: input.params,
           metrics: input.metrics,
           outputs: input.outputs,

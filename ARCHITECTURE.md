@@ -105,7 +105,8 @@ tools, the permissions/auto-approver, and tree hashing; CI runs it plus a
 
 ## Roadmap
 
-- **Now**: subagents, skills, tools, hooks (this slice) — incl. spec-before-code
-  gate, completion gate, structured verdict, state-dir integrity.
-- **Next**: freeze spec/oracle hashes; OS-sandbox `run` so write-scope holds
-  against arbitrary code; worktree isolation for parallel writers.
+- **Now**: subagents, skills, tools, hooks — incl. spec-before-code gate,
+  task-scoped completion gate, spec freeze, structured verdict, diff-scope,
+  state-dir integrity.
+- **Next**: OS-sandbox `run` so write-scope holds against arbitrary code; worktree
+  isolation for parallel writers.

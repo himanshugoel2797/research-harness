@@ -56,7 +56,7 @@ function hasCurrentSpec(root: string, stateDir: string): boolean {
   const recs = readProv(root, stateDir)
   const lastPass = lastTs(recs, (r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier")
   if (!lastPass) return hasSpec(root, stateDir)
-  return lastTs(recs, (r) => r.kind === "spec" && r.agent === "architect") >= lastPass
+  return lastTs(recs, (r) => r.kind === "spec") >= lastPass
 }
 
 /** The spec gate: the drafter may write with any spec (it runs after verify). */
@@ -72,7 +72,7 @@ function specOk(agent: string, root: string, stateDir: string): boolean {
  */
 function hasSpec(root: string, stateDir: string, maxDepth = 3): boolean {
   for (const r of readProv(root, stateDir)) {
-    if (r.kind === "spec" && r.agent === "architect") return true // trusted
+    if (r.kind === "spec") return true // trusted
   }
   const skip = new Set([stateDir, ".git", "node_modules", "__pycache__", ".pytest_cache", ".venv", ".env", "venv"])
   const walk = (dir: string, depth: number, inSpecDir: boolean): boolean => {
