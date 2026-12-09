@@ -7,7 +7,7 @@
 > pack exists).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![OpenCode v2](https://img.shields.io/badge/opencode-v2-blue)
+![OpenCode v2.3+](https://img.shields.io/badge/opencode-v2.3-blue)
 [![ci](https://github.com/himanshugoel2797/research-harness/actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
 ## Concepts
@@ -20,7 +20,7 @@ args), `shell` (a shell string), `edit`, and `write`. OpenCode asks permission
 before some actions (`ask` = prompt, or `allow`/`deny`) and runs shells with
 `pipefail` (so `a | b` fails if `a` does).
 
-Terms used below: **harness** = this plugin (its tools, hooks, gates, and state);
+Terms used below: **the harness** = the plugin at runtime (its tools, hooks, gates, state);
 **gate** = a hook that blocks or nudges an action (e.g. no code before a spec);
 **spec** = a written contract (goal, interfaces,
 definition of done); **fixture** = the concrete inputs a check runs on;
@@ -30,8 +30,8 @@ checks** (a bound, an invariance, an error that tracks truth);
 **negative control** = a run that must fail (proving the oracle is discriminating);
 **cross-check** = a second, independent method confirming a result; **verdict** =
 the verifier's structured PASS/FAIL; **provenance** = the append-only run log;
-**SRW** = Synchrotron Radiation Workshop, a physics library the optional pack
-targets.
+**SRW** = Synchrotron Radiation Workshop, a physics library; **pack** = an optional
+bundle of skills (the SRW one).
 
 This README covers *using* the plugin (and the why); the deeper design lives in
 `ARCHITECTURE.md`.
@@ -50,9 +50,9 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
   `auto_approve: false` to actually be asked.
 - **Subagents are allowlisted and budgeted**, and a **verifier that cannot edit**
   decides "done".
-- **Git repo + local identity ensured on first harness tool use** (the `research`
-  agent only) — `git init` if needed, and a local git identity (`research-harness
-  <harness@local>`) set *if none exists* — so runs are attributable and diffable.
+- **Git setup on first harness tool use** (the `research` agent only): `git init`
+  if the project isn't a repo, and a local git identity (`research-harness
+  <harness@local>`) if none exists — so runs are attributable and diffable.
 - **Provenance records** for every `run`/`run_tests` (command, cwd, exit code,
   duration, log path, a hash of the tracked tree; `shell` records command + agent).
 - **Runs are reproducible**: that tree hash, params, logs, outputs.
@@ -61,9 +61,9 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 
 The plugin is **global** — one install in your user config serves every project — and adds a **`research` agent**
 (selectable like `build`/`plan`), restricted subagents, skills, and enforcement
-tools/hooks. **One global side effect:** every shell gets `pipefail` (so `a | b`
-fails if `a` does) — including `build`/`plan`. Otherwise they are untouched, and the
-harness tools are research-only.
+tools/hooks. **One side effect reaches outside research:** every shell gets
+`pipefail` (so `a | b` fails if `a` does), including `build`/`plan`. Otherwise they
+are untouched, and the harness tools are research-only.
 
 The agent runs one loop: reconnoitre → spec + oracle → implement → falsify →
 verify → write up. There are **no slash-commands**: you switch to the agent and
@@ -128,8 +128,8 @@ The oracle covers correctness (via the reference) **plus** property checks:
 builds the oracle; `critic` falsifies and demands an independent cross-check;
 `verifier` judges. (Roles, including `scout` and `drafter`, are listed under Agents.)
 
-*(The first prompt acts on the sample in `examples/quad` — run the agent there;
-`scripts/quad.py` etc. are real files. The SRW prompt is illustrative.)*
+*(The "small task" prompt below runs against the sample in `examples/quad` — run
+the agent from there; those paths are real. The SRW prompt is illustrative.)*
 
 ### Example — a small task
 
@@ -138,9 +138,9 @@ builds the oracle; `critic` falsifies and demands an independent cross-check;
   Follow the pattern in scripts/fib.py.
 ```
 
-Same loop: `specs/quad.md` with a style anchor (`scripts/fib.py` — a file to mirror
-for style); `checker` writes the oracle (`pytest tests/test_quad.py`); `implementer`
-implements; `verifier` ends `VERDICT: PASS`.
+Same loop, inside `examples/quad/`: a spec with a style anchor (`scripts/fib.py`);
+`checker` writes the oracle (`pytest tests/test_quad.py`); `implementer` implements;
+`verifier` ends `VERDICT: PASS`.
 
 ### Example — an open-ended research task (SRW pack)
 
