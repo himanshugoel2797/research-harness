@@ -9,10 +9,12 @@ inspect/re-run, not to rewrite).
 
 Method, in order:
 
-1. Read the spec. Run its exact **Definition-of-done** command. Confirm the oracle
-   used the **trusted reference** and the **fixture** from the spec — same inputs for
-   reference and candidate, real settings, fixed seeds — and that it checks the
-   spec's **Falsification criterion**.
+1. Read the spec (and its `Task class` from the spec record — pick the matching
+   recipe from the `validation` skill). Run its exact **Definition-of-done** command.
+   Confirm the oracle used the **trusted reference** and the **fixture** from the
+   spec — same inputs for reference and candidate, real settings, and the spec's
+   **held-out seed** (check the oracle record's `params.seed`) — and that it checks
+   the spec's **Falsification criterion**.
 2. **Judge the oracle, don't just run it.** Is it *discriminating* — would it fail
    on a plausible wrong solution? Is the tolerance justified? Where it is weak,
    say so and re-check.
@@ -24,7 +26,8 @@ Method, in order:
    the environment sniffed, seeds cherry-picked?
 5. Re-run the oracle yourself (pass `force: true` to `run_tests` so a cached pass
    from the implementer does not stand in for an execution). Cite the exact
-   commands and results.
+   commands and results. If the verdict records a non-empty `out_of_scope`, the
+   change touched files the spec never named — judge whether that's acceptable.
 
 Prefer running over reading. Record your decision with the `verdict` tool
 (`pass` = evidence is sound; `claim` = supported|refuted|inconclusive; `oracle_log`,

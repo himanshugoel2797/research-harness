@@ -151,6 +151,17 @@ export function ensureGitIdentity(root: string, stateDir: string): void {
   git(root, ["config", "user.name", "research-harness"])
 }
 
+/** Paths changed vs HEAD (tracked, staged, untracked), for diff-scope checks. */
+export function changedPaths(root: string): string[] {
+  const tracked = git(root, ["diff", "--name-only"]).out
+  const staged = git(root, ["diff", "--name-only", "--cached"]).out
+  const untracked = git(root, ["status", "--porcelain", "--untracked-files=all"])
+    .out.split("\n")
+    .filter((l) => l.startsWith("?? "))
+    .map((l) => l.slice(3))
+  return [...new Set([...tracked.split("\n"), ...staged.split("\n"), ...untracked].filter(Boolean))]
+}
+
 export function treeHash(root: string, paths?: string[]): string {
   const h = createHash("sha256")
   h.update(git(root, ["rev-parse", "HEAD"]).out)

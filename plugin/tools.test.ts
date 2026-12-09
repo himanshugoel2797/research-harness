@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -38,16 +38,17 @@ test("record and verdict append provenance with a tree_hash", async () => {
   await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"] }, c("architect"))
   writeFileSync(join(root, "o.log"), "ORACLE: PASS")
   writeFileSync(join(root, "n.log"), "ORACLE: FAIL")
+  // a produced run log that the verdict will cite
+  appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
   await tools.verdict.execute(
     { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log"), note: "ok" },
     c(),
   )
   const lines = readFileSync(statePaths(cfg).provPath, "utf8").trim().split("\n").map((l) => JSON.parse(l))
-  expect(lines.length).toBe(2)
-  expect(lines[0].kind).toBe("spec")
-  expect(lines[0].tree_hash).toBeDefined()
-  expect(lines[1].kind).toBe("verdict")
-  expect(lines[1].pass).toBe(true)
+  expect(lines.find((l) => l.kind === "spec")?.tree_hash).toBeDefined()
+  const v = lines.find((l) => l.kind === "verdict")
+  expect(v?.pass).toBe(true)
+  expect(v?.tree_hash).toBeDefined()
 })
 
 test("log reads a captured file", async () => {

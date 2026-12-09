@@ -47,6 +47,8 @@ test("write_roots restricts in-root nested writes; '.' allows root files", () =>
   expect(ok("README.md", ["src"])).toBe(false) // root-level is scoped too
   expect(ok("README.md", ["src", "."])).toBe(true) // explicit "." allows root files
   expect(ok("packages/app/x.ts", ["packages/app"])).toBe(true) // multi-segment prefix
+  expect(ok("topk-redo/tests/x.py", ["tests"])).toBe(true) // single-segment matches in a subdir task
+  expect(ok("topk-redo/vendor/x.py", ["tests"])).toBe(false)
   expect(ok("/opt/pkg/x.py", ["/opt/pkg"])).toBe(true) // absolute external tree
   expect(ok("/proj/src/a.py", ["/proj/src"])).toBe(true) // absolute path inside the root
   expect(ok("src/a.py", ["/opt/pkg"])).toBe(false) // only external -> no in-root

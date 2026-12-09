@@ -5,7 +5,7 @@ import { cpus, totalmem } from "node:os"
 import { dirname, join, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
-import { ensureGitIdentity, execCapture, headLines, readLog, tailLines, treeHash } from "./exec"
+import { changedPaths, ensureGitIdentity, execCapture, headLines, readLog, tailLines, treeHash } from "./exec"
 import { RESEARCH_AGENTS } from "./hooks"
 
 interface CacheEntry {
@@ -305,7 +305,51 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (!nc || !existsSync(resolve(cfg.root, nc))) {
             throw new Error("verdict pass requires an existing `negative_control_log`")
           }
+          if (resolve(cfg.root, nc) === resolve(cfg.root, ol)) {
+            throw new Error("negative_control_log must differ from oracle_log")
+          }
+          // The cited log must have been produced by a recorded run.
+          let produced = false
+          try {
+            produced = readFileSync(provPath, "utf8")
+              .split("\n")
+              .filter(Boolean)
+              .some((l) => {
+                try {
+                  const r = JSON.parse(l)
+                  return r.log_path && resolve(cfg.root, String(r.log_path)) === resolve(cfg.root, ol)
+                } catch {
+                  return false
+                }
+              })
+          } catch {}
+          if (!produced) throw new Error("verdict pass requires oracle_log to be a produced run log")
         }
+        let outOfScope: string[] = []
+        try {
+          const recs = readFileSync(provPath, "utf8")
+            .split("\n")
+            .filter(Boolean)
+            .map((l) => {
+              try {
+                return JSON.parse(l)
+              } catch {
+                return null
+              }
+            })
+            .filter(Boolean)
+          const spec = recs.filter((r) => r.kind === "spec" && r.agent === "architect").at(-1)
+          const files = spec?.params?.files
+          if (Array.isArray(files) && files.length) {
+            outOfScope = changedPaths(cfg.root).filter(
+              (p) =>
+                !files.some((f) => p === f || p.startsWith(String(f).replace(/\/$/, "") + "/")) &&
+                !/(^|\/)specs?\//.test(p) &&
+                !/(^|\/)tests?\//.test(p) &&
+                !p.startsWith(cfg.paths.stateDir),
+            )
+          }
+        } catch {}
         const rec = {
           ts: new Date().toISOString(),
           kind: "verdict",
@@ -317,6 +361,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           negative_control_log: input.negative_control_log,
           cross_check: input.cross_check,
           note: input.note,
+          out_of_scope: outOfScope,
           tree_hash: treeHash(cfg.root),
         }
         mkdirSync(dirname(provPath), { recursive: true })

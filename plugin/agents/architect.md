@@ -33,4 +33,4 @@ Given a goal and the repo:
    prose; a fixture beats "the function".
 
 Return the spec path and a one-paragraph summary. Record it for provenance:
-`record({ kind: "spec", outputs: [<spec path>] })`.
+`record({ kind: "spec", outputs: [<spec path>], params: { task_class, files: [<files to touch>] } })`.
