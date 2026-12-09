@@ -137,7 +137,12 @@ export function loadConfig(ctx: any): ResearchConfig {
   if (!stateDir || stateDir === "." || stateDir === ".." || stateDir.startsWith("../") || isAbsolute(stateDir)) {
     stateDir = ".research"
   }
-  const testOverride = typeof o.test_command === "string" ? o.test_command.trim().split(/\s+/) : strArr(o.test_command)
+  const testOverride =
+    typeof o.test_command === "string"
+      ? o.test_command.trim()
+        ? o.test_command.trim().split(/\s+/)
+        : []
+      : strArr(o.test_command)
   return {
     root,
     models,

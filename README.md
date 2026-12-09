@@ -68,7 +68,7 @@ write up.**
 
 Subagents run as **visible child sessions** and report back. The `verifier` cannot
 edit files (no edit tools), records a `verdict`, and ends with `VERDICT: PASS/FAIL`;
-only a recorded PASS is done.
+only a recorded PASS is the bar (the gate nudges, it does not hard-block).
 
 **The one thing to get right:** name the **oracle** (the machine-checkable ground
 truth — an existing implementation, a real tool, a test). If you don't, the
@@ -266,10 +266,10 @@ scripts/ci/validate.py CI validator
 Add a skill by creating `plugin/skills/<id>/SKILL.md` (frontmatter `name` +
 `description`); it registers automatically (add it to `DOMAIN_SKILLS` in
 `plugin/roles.ts` if it is domain-specific). Add a subagent with
-`plugin/agents/<id>.md` and register its id in **four** places: `ALLOW` and
-`SPAWNABLE` (`plugin/roles.ts`), `RESEARCH_AGENTS` (`plugin/hooks.ts`), and
-`DEFAULT_STEPS` (`plugin/config.ts`). Run the harness's own tests with
-`bun test plugin`.
+`plugin/agents/<id>.md` and register its id in **five** places: `ALLOW` and
+`SPAWNABLE` (`plugin/roles.ts`), `RESEARCH_AGENTS` and `SPEC_FIRST_AGENTS`
+(`plugin/hooks.ts`), and `DEFAULT_STEPS` (`plugin/config.ts`). Run the harness's own
+tests with `bun test plugin`.
 
 ## License
 

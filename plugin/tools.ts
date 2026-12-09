@@ -5,7 +5,7 @@ import { cpus, totalmem } from "node:os"
 import { dirname, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
-import { changedPaths, ensureGitIdentity, execCapture, headLines, readLog, tailLines, treeHash } from "./exec"
+import { changedPaths, ensureGitIdentity, execCapture, git, headLines, readLog, tailLines, treeHash } from "./exec"
 import { RESEARCH_AGENTS } from "./hooks"
 
 interface CacheEntry {
@@ -308,22 +308,28 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (resolve(cfg.root, nc) === resolve(cfg.root, ol)) {
             throw new Error("negative_control_log must differ from oracle_log")
           }
-          // The cited log must have been produced by a recorded run.
-          let produced = false
+          // Both cited logs must have been produced by a recorded run.
+          let producedLogs = new Set<string>()
           try {
-            produced = readFileSync(provPath, "utf8")
-              .split("\n")
-              .filter(Boolean)
-              .some((l) => {
-                try {
-                  const r = JSON.parse(l)
-                  return r.log_path && resolve(cfg.root, String(r.log_path)) === resolve(cfg.root, ol)
-                } catch {
-                  return false
-                }
-              })
+            producedLogs = new Set(
+              readFileSync(provPath, "utf8")
+                .split("\n")
+                .filter(Boolean)
+                .flatMap((l) => {
+                  try {
+                    const r = JSON.parse(l)
+                    return r.log_path ? [resolve(cfg.root, String(r.log_path))] : []
+                  } catch {
+                    return []
+                  }
+                }),
+            )
           } catch {}
-          if (!produced) throw new Error("verdict pass requires oracle_log to be a produced run log")
+          for (const [name, log] of [["oracle_log", ol], ["negative_control_log", nc]] as const) {
+            if (!producedLogs.has(resolve(cfg.root, log))) {
+              throw new Error(`verdict pass requires ${name} to be a produced run log`)
+            }
+          }
         }
         let outOfScope: string[] = []
         try {
@@ -348,12 +354,13 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
                 return p === n || p.startsWith(n.replace(/\/$/, "") + "/")
               })
             const state = cfg.paths.stateDir.replace(/\/$/, "")
-            outOfScope = changedPaths(cfg.root).filter(
+            outOfScope = changedPaths(cfg.root, spec?.base_ref).filter(
               (p) =>
                 !inFiles(p) &&
                 !/(^|\/)specs?(\/|$)/i.test(p) &&
                 !/(^|\/)tests?(\/|$)/i.test(p) &&
                 !/(^|\/)oracle(\/|$)/i.test(p) &&
+                !/\.log$/i.test(p) &&
                 p !== state &&
                 !p.startsWith(state + "/"),
             )
@@ -402,6 +409,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           session: context.sessionID,
           agent: context.agent,
           tree_hash: treeHash(cfg.root),
+          // A spec pins the base commit so diff-scope works after later commits.
+          base_ref: input.kind === "spec" ? git(cfg.root, ["rev-parse", "HEAD"]).out.trim() || undefined : undefined,
           kind: input.kind,
           params: input.params,
           metrics: input.metrics,

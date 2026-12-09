@@ -24,8 +24,8 @@ const CONFINED_AGENTS = new Set([...RESEARCH_AGENTS].filter((a) => a !== "resear
 // These roles must not write before a spec exists (the `architect` writes it).
 const SPEC_FIRST_AGENTS = new Set(["implementer", "oracle", "drafter"])
 
-/** A filename that looks like a task spec: a `spec` token (incl. camelCase). */
-const SPEC_NAME = /(^|[^a-z])spec([^a-z]|$)|[a-z]spec([^a-z]|$)/i
+/** A filename that looks like a task spec: a `spec`/`specs`/`specification` token. */
+const SPEC_NAME = /(^|[^a-z])spec(s|ification)?([^a-z]|$)|[a-z]spec(s|ification)?([^a-z]|$)/i
 
 /** Read provenance records (best-effort). */
 function readProv(root: string, stateDir: string): any[] {

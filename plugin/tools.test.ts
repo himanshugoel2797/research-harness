@@ -38,8 +38,9 @@ test("record and verdict append provenance with a tree_hash", async () => {
   await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"] }, c("architect"))
   writeFileSync(join(root, "o.log"), "ORACLE: PASS")
   writeFileSync(join(root, "n.log"), "ORACLE: FAIL")
-  // a produced run log that the verdict will cite
+  // produced run logs that the verdict will cite
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
+  appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log") }) + "\n")
   await tools.verdict.execute(
     { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log"), note: "ok" },
     c(),
@@ -68,6 +69,35 @@ test("verdict rejects nc===ol and a non-produced log", async () => {
       c(),
     ),
   ).rejects.toThrow(/produced/)
+})
+
+test("verdict records out_of_scope vs the spec base (works after a commit)", async () => {
+  const root = mkd(join(tmpdir(), "rh-oos-"))
+  const { tools, cfg } = setup(root)
+  const g = (a: string) => Bun.spawnSync(["git", "-C", root, ...a.split(" ")])
+  g("init -q")
+  g("config user.email a@b")
+  g("config user.name t")
+  writeFileSync(join(root, "base.py"), "1")
+  g("add -A")
+  g("commit -qm x")
+  await tools.record.execute({ kind: "spec", agent: "architect", params: { files: ["base.py"] } }, c("architect"))
+  writeFileSync(join(root, "base.py"), "2") // in scope
+  writeFileSync(join(root, "evil.py"), "1") // out of scope
+  g("add -A")
+  g("commit -qm y")
+  writeFileSync(join(root, "o.log"), "ORACLE: PASS")
+  writeFileSync(join(root, "n.log"), "FAIL")
+  appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
+  appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log") }) + "\n")
+  await tools.verdict.execute(
+    { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") },
+    c(),
+  )
+  const v = readFileSync(statePaths(cfg).provPath, "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((l) => l.kind === "verdict")
+  expect(v.out_of_scope).toContain("evil.py")
+  expect(v.out_of_scope).not.toContain("base.py")
+  expect(v.out_of_scope).not.toContain("o.log")
 })
 
 test("log reads a captured file", async () => {  const root = mkd(join(tmpdir(), "rh-log-"))

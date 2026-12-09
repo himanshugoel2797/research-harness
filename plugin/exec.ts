@@ -89,8 +89,8 @@ export function readLog(
 ): string {
   if (!existsSync(path)) return `(missing log: ${path})`
   let text = readFileSync(path, "utf8")
-  if (opts.head) text = headLines(text, opts.head)
-  else if (opts.tail) text = tailLines(text, opts.tail)
+  if (opts.head != null) text = headLines(text, opts.head)
+  else if (opts.tail != null) text = tailLines(text, opts.tail)
   if (opts.grep) {
     const hits = text.split("\n").filter((l) => l.includes(opts.grep as string))
     text = hits.length ? hits.join("\n") : `(no lines matching ${JSON.stringify(opts.grep)})`
@@ -156,18 +156,19 @@ function rootPrefix(root: string): string {
   return git(root, ["rev-parse", "--show-prefix"]).out.trim()
 }
 
-/** Paths changed vs HEAD (tracked, staged, untracked), root-relative, for diff-scope. */
-export function changedPaths(root: string): string[] {
+/** Paths changed (vs `base` if given, else vs HEAD incl. staged), root-relative. */
+export function changedPaths(root: string, base?: string): string[] {
   const prefix = rootPrefix(root)
   const strip = (p: string) => (prefix && p.startsWith(prefix) ? p.slice(prefix.length) : p)
-  const diffZ = (args: string[]) => git(root, args).out.split("\0").filter(Boolean).map(strip)
-  const tracked = diffZ(["diff", "--name-only", "-z"])
-  const staged = diffZ(["diff", "--name-only", "--cached", "-z"])
+  const z = (args: string[]) => git(root, args).out.split("\0").filter(Boolean).map(strip)
+  const tracked = base
+    ? z(["diff", base, "--name-only", "-z"])
+    : [...z(["diff", "--name-only", "-z"]), ...z(["diff", "--cached", "--name-only", "-z"])]
   const untracked = git(root, ["status", "--porcelain", "--untracked-files=all", "-z"]).out
     .split("\0")
     .filter((r) => r.startsWith("?? "))
     .map((r) => strip(r.slice(3)))
-  return [...new Set([...tracked, ...staged, ...untracked].filter(Boolean))]
+  return [...new Set([...tracked, ...untracked].filter(Boolean))]
 }
 
 export function treeHash(root: string, paths?: string[]): string {
