@@ -12,7 +12,7 @@ import { Plugin } from "@opencode/plugin"
 import { loadConfig } from "./config"
 import { registerHooks } from "./hooks"
 import { registerAutoApprover, registerCompletionGate } from "./permissions"
-import { permissionsFor } from "./roles"
+import { permissionsFor, DOMAIN_SKILLS, looksLikeSrw } from "./roles"
 import { registerTools } from "./tools"
 
 const HERE = import.meta.dir
@@ -33,11 +33,13 @@ function parseFrontmatter(text: string): { data: Record<string, string>; body: s
   return { data, body: text.slice(end + 4).trim() }
 }
 
-async function registerSkills(ctx: any) {
+async function registerSkills(ctx: any, cfg: any) {
   const skillsDir = join(HERE, "skills")
   if (!existsSync(skillsDir)) return
+  const includeDomain = cfg.skillPacks.includes("srw") || looksLikeSrw(cfg.root)
   await ctx.skill.transform((editor: any) => {
     for (const dir of readdirSync(skillsDir)) {
+      if (DOMAIN_SKILLS.has(dir) && !includeDomain) continue
       const skillFile = join(skillsDir, dir, "SKILL.md")
       if (!existsSync(skillFile)) continue
       const { data, body } = parseFrontmatter(readFileSync(skillFile, "utf8"))
@@ -83,7 +85,7 @@ export default Plugin.define({
   id: "research-harness",
   async setup(ctx: any) {
     const cfg = loadConfig(ctx)
-    await registerSkills(ctx)
+    await registerSkills(ctx, cfg)
     registerTools(ctx, cfg)
     registerHooks(ctx, cfg)
     registerAutoApprover(ctx, cfg)

@@ -157,10 +157,11 @@ in-project path. Set `role_write_roots` to enforce a split (e.g. hold `oracle` t
 
 ## Skills
 
-`research-loop`, `validation`, `paper-drafting`, `literature`, `research-config`,
-`skill-maintenance`, and SRW guides `srw-api`, `srw-scripting`, `srw-conventions`,
-`srw-build`, `srw-propagation`, `srw-tuning`, `srw-analysis`, `run-diff`.
-Skills are advertised globally and load on demand.
+**Core** (always): `research-loop`, `validation`, `paper-drafting`, `literature`,
+`research-config`. **SRW pack** (registered only when the project looks SRW — a
+`srwpy/` dir — or `skill_packs: ["srw"]`): `srw-api`, `srw-scripting`,
+`srw-conventions`, `srw-build`, `srw-propagation`, `srw-tuning`, `srw-analysis`,
+`run-diff`, `skill-maintenance`. Skills are advertised and load on demand.
 
 ## Enforcement
 
@@ -201,6 +202,7 @@ No config file. Defaults are built in; override globally via plugin `options` in
         "subagent_steps": { "implementer": 40 },
         "write_roots": [],                     // [] = any path in the project
         "role_write_roots": { "oracle": ["tests"] },
+        "skill_packs": ["srw"],                // else auto-detected
         "state_dir": ".research",
         "max_test_runs_per_task": 6,
         "run_gate_seconds": 600,
@@ -238,13 +240,14 @@ the MIT-licensed [diffman](https://github.com/himanshugoel2797/diffman).
 ```
 plugin/
   index.ts        global setup; registers the `research` agent + subagents + skills + tools/hooks
-  config.ts       defaults (+ plugin options); interpreter auto-detect
+  config.ts       defaults (+ plugin options); interpreter/test auto-detect
   exec.ts         argv exec with full-log capture; git/tree-hash helpers
-  paths.ts        write-scope predicate (write_roots enforcement)
+  paths.ts        write-scope predicate
+  roles.ts        per-role tool allowlist + permission ruleset
   tools.ts        run, log, run_tests (cached), record, verdict
   hooks.ts        permission/tool/shell hooks (the enforcement)
-  permissions.ts  auto-approver for non-interactive research sessions
-  *.test.ts       bun tests for config, write-scope, hooks, and tree hashing
+  permissions.ts  auto-approver + completion gate
+  *.test.ts       bun tests (config, paths, hooks, exec, tools, permissions, roles)
   agents/research.md  the `research` primary agent (the method)
   agents/*.md     restricted subagents
   skills/*/SKILL.md
@@ -256,8 +259,8 @@ scripts/ci/validate.py CI validator
 
 Add a skill by creating `plugin/skills/<id>/SKILL.md` (frontmatter `name` +
 `description`); it registers automatically. Add a subagent with
-`plugin/agents/<id>.md` and an entry in `ALLOW` in `index.ts`. Run the harness's
-own tests with `bun test plugin`.
+`plugin/agents/<id>.md` and an entry in `ALLOW` in `plugin/roles.ts`. Run the
+harness's own tests with `bun test plugin`.
 
 ## License
 

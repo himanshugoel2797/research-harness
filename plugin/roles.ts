@@ -1,6 +1,38 @@
 // Role → tool allowlist and permission ruleset. No @opencode/plugin import, so it
 // is unit-testable without the plugin runtime.
 
+import { readdirSync } from "node:fs"
+import { join } from "node:path"
+
+// Domain skills (the SRW/physical-optics pack): registered only when the project
+// looks like it uses them, so a generic project isn't flooded with SRW guides.
+export const DOMAIN_SKILLS = new Set([
+  "srw-api", "srw-scripting", "srw-conventions", "srw-build",
+  "srw-propagation", "srw-tuning", "srw-analysis", "run-diff", "skill-maintenance",
+])
+
+/** Heuristic: does the project look like it uses SRW (so its skill pack applies)? */
+export function looksLikeSrw(root: string, maxDepth = 3): boolean {
+  if (/srw/i.test(root)) return true
+  const skip = new Set([".git", "node_modules", ".research", ".venv", ".env", "__pycache__", ".pytest_cache"])
+  const walk = (dir: string, depth: number): boolean => {
+    let entries
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return false
+    }
+    for (const e of entries) {
+      if (e.isDirectory()) {
+        if (e.name === "srwpy") return true
+        if (depth < maxDepth && !skip.has(e.name) && walk(join(dir, e.name), depth + 1)) return true
+      } else if (/srwpy/i.test(e.name)) return true
+    }
+    return false
+  }
+  return walk(root, 0)
+}
+
 export const ALLOW: Record<string, string[]> = {
   // The orchestrator delegates; it does not implement directly (no `edit`).
   research: [

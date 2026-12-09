@@ -20,6 +20,7 @@ export interface ResearchConfig {
     subagentSteps: Record<string, number>
   }
   paths: { writeRoots: string[]; roleWriteRoots: Record<string, string[]>; stateDir: string }
+  skillPacks: string[]
   env: { python: string; test: string[] }
 }
 
@@ -130,6 +131,7 @@ export function loadConfig(ctx: any): ResearchConfig {
       roleWriteRoots: roleRoots(o.role_write_roots),
       stateDir: String(o.state_dir ?? ".research"),
     },
+    skillPacks: strArr(o.skill_packs),
     env: { python, test: detectTest(root, python, strArr(o.test_command)) },
   }
 }

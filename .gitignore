@@ -1,11 +1,9 @@
-# environments (kept for SRW itself — Python + srwpy)
+# harness runtime state
+.research/
+
+# python env + caches
 .env/
 .venv/
-
-# harness runtime state
-.srw-research/
-
-# python
 __pycache__/
 *.py[cod]
 .pytest_cache/
@@ -13,4 +11,3 @@ __pycache__/
 # editor / os
 .DS_Store
 *.swp
-.research/
