@@ -24,6 +24,7 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
         "compound_shell": "ask",
         "auto_approve": true,
         "require_spec": true,
+        "freeze_spec": true,
         "require_verdict": true
       } }
   ]
@@ -57,6 +58,7 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
   `build`/`plan` are left to you.
 - `require_spec` — deny `implementer`/`oracle`/`drafter` writes until a spec exists
   (the spec-before-code gate).
+- `freeze_spec` — once a spec exists, only the architect may revise it.
 - `require_verdict` — nudge a research session that goes idle with work done but no
   recorded PASS `verdict`.
 

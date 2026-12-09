@@ -26,7 +26,7 @@ async function drive(provLines: any[]) {
   const root = mkd(join(tmpdir(), "rh-gate-"))
   const sp = statePaths(cfg(root))
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
-  writeFileSync(sp.provPath, provLines.map((l) => JSON.stringify(l)).join("\n") + "\n")
+  writeFileSync(sp.provPath, provLines.map((l, i) => JSON.stringify({ ts: `2026-01-01T00:00:0${i}Z`, ...l })).join("\n") + "\n")
   const calls: any[] = []
   const events = [
     { type: "session.created", data: { sessionID: "s1", agent: "research" } },
@@ -63,8 +63,26 @@ test("gate requires a verifier-authored verdict", async () => {
   expect((await drive([{ kind: "run" }, { kind: "verdict", pass: true, agent: "implementer" }])).length).toBe(1)
 })
 
-test("gate tolerates the legacy properties/info.agent envelope", async () => {
-  const root = mkd(join(tmpdir(), "rh-leg-"))
+test("gate is task-scoped: a later spec or later work re-arms it", async () => {
+  // spec -> run -> PASS  => passed (no nudge)
+  expect(
+    (await drive([
+      { kind: "spec", agent: "architect" },
+      { kind: "run" },
+      { kind: "verdict", pass: true, agent: "verifier" },
+    ])).length,
+  ).toBe(0)
+  // spec -> PASS -> new work => re-nudge
+  expect(
+    (await drive([
+      { kind: "spec", agent: "architect" },
+      { kind: "verdict", pass: true, agent: "verifier" },
+      { kind: "run" },
+    ])).length,
+  ).toBe(1)
+})
+
+test("gate tolerates the legacy properties/info.agent envelope", async () => {  const root = mkd(join(tmpdir(), "rh-leg-"))
   const sp = statePaths(cfg(root))
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
   writeFileSync(sp.provPath, JSON.stringify({ session: "s", kind: "run" }) + "\n")

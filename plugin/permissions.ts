@@ -122,9 +122,13 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
         const treeMatch = recs.some(
           (r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier" && r.tree_hash === current,
         )
+        // Task-scoped: the latest verifier PASS must be after the last spec (so a
+        // prior task's PASS doesn't silence this one) and after the last work.
+        const lastSpec = recs.filter((r) => r.kind === "spec").map((r) => String(r.ts ?? "")).sort().at(-1) ?? ""
+        const lastPass = passTs.at(-1) ?? ""
         const passed =
           treeMatch ||
-          (passTs.length > 0 && (workTs.length === 0 || passTs[passTs.length - 1] >= workTs[workTs.length - 1]))
+          (lastPass > lastSpec && (workTs.length === 0 || lastPass >= workTs[workTs.length - 1]))
         if (!worked || passed) continue
         reminded.add(sid)
         const text =

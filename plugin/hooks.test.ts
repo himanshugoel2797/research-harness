@@ -100,6 +100,19 @@ test("spec gate: a docs/design-notes.md does not open it; a recorded spec does",
   expect(after.effect).toBeUndefined()
 })
 
+test("spec gate: a recorded spec freezes it against non-architect edits", () => {
+  const root = mkd(join(tmpdir(), "rh-frz-"))
+  mkdirSync(join(root, "specs"))
+  writeFileSync(join(root, "specs", "t.md"), "# spec")
+  const hooks = harness(root)
+  const impl = ev({ agent: "implementer", action: "edit", resources: ["specs/t.md"] })
+  hooks.evaluate(impl)
+  expect(impl.effect).toBe("deny") // frozen — only the architect may revise
+  const arch = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
+  hooks.evaluate(arch)
+  expect(arch.effect).toBeUndefined()
+})
+
 test("compound shell is asked; destructive run is asked", () => {
   const hooks = harness("/proj")
   const compound = ev({ agent: "research", action: "shell", resources: ["a", "b"] })

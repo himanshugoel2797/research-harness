@@ -24,6 +24,38 @@ const CONFINED_AGENTS = new Set([...RESEARCH_AGENTS].filter((a) => a !== "resear
 // These roles must not write before a spec exists (the `architect` writes it).
 const SPEC_FIRST_AGENTS = new Set(["implementer", "oracle", "drafter"])
 
+/** Read provenance records (best-effort). */
+function readProv(root: string, stateDir: string): any[] {
+  try {
+    return readFileSync(join(root, stateDir, "prov", "runs.jsonl"), "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => {
+        try {
+          return JSON.parse(l)
+        } catch {
+          return null
+        }
+      })
+      .filter(Boolean)
+  } catch {
+    return []
+  }
+}
+const lastTs = (recs: any[], pred: (r: any) => boolean) =>
+  recs.filter(pred).map((r) => String(r.ts ?? "")).sort().at(-1) ?? ""
+
+/**
+ * Is there a spec for the *current* task? True when a spec was recorded at/after
+ * the last PASS verdict (a task reset), or — for a first task — a spec file exists.
+ */
+function hasCurrentSpec(root: string, stateDir: string): boolean {
+  const recs = readProv(root, stateDir)
+  const lastPass = lastTs(recs, (r) => r.kind === "verdict" && r.pass === true)
+  if (!lastPass) return hasSpec(root, stateDir)
+  return lastTs(recs, (r) => r.kind === "spec" && r.agent === "architect") > lastPass
+}
+
 /**
  * Is there a task spec? True when the architect *recorded* one (`kind:"spec"`), or
  * there is a `*.md|txt|rst|adoc` file named `*spec*` / under a `spec(s)/` dir.
@@ -31,16 +63,9 @@ const SPEC_FIRST_AGENTS = new Set(["implementer", "oracle", "drafter"])
  * doesn't silently open the gate).
  */
 function hasSpec(root: string, stateDir: string, maxDepth = 3): boolean {
-  try {
-    const prov = readFileSync(join(root, stateDir, "prov", "runs.jsonl"), "utf8")
-    for (const l of prov.split("\n")) {
-      if (!l) continue
-      try {
-        const r = JSON.parse(l)
-        if (r.kind === "spec" && r.agent === "architect") return true // trusted
-      } catch {}
-    }
-  } catch {}
+  for (const r of readProv(root, stateDir)) {
+    if (r.kind === "spec" && r.agent === "architect") return true // trusted
+  }
   const skip = new Set([stateDir, ".git", "node_modules", "__pycache__", ".pytest_cache", ".venv", ".env", "venv"])
   const walk = (dir: string, depth: number, inSpecDir: boolean): boolean => {
     let entries
@@ -98,12 +123,24 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
         event.message = `write outside the project: ${bad.join(", ")} (${writeScopeHint(roots)})`
         return
       }
-      // Spec before code: an implementer/oracle/drafter may not write until a spec
-      // exists — except a spec file itself (bootstrap when they are the primary).
+      // Spec frozen: once a spec exists, only the architect may revise it (so the
+      // implementer can't move the goalposts). It re-records after any revision.
+      if (
+        cfg.limits.freezeSpec !== false &&
+        SPEC_FIRST_AGENTS.has(agent) &&
+        hasSpec(cfg.root, cfg.paths.stateDir) &&
+        resources.some(looksLikeSpecPath)
+      ) {
+        event.effect = "deny"
+        event.message = "spec is frozen — have the architect revise + re-record it (freeze_spec=false to skip)"
+        return
+      }
+      // Spec before code: an implementer/oracle/drafter may not write until a
+      // *current* spec exists — except a spec file itself (bootstrap).
       if (
         cfg.limits.requireSpec &&
         SPEC_FIRST_AGENTS.has(agent) &&
-        !hasSpec(cfg.root, cfg.paths.stateDir) &&
+        !hasCurrentSpec(cfg.root, cfg.paths.stateDir) &&
         !(resources.length > 0 && resources.every(looksLikeSpecPath))
       ) {
         event.effect = "deny"
@@ -118,7 +155,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       (event.action === "run" || event.action === "run_tests" || event.action === "shell") &&
       cfg.limits.requireSpec &&
       SPEC_FIRST_AGENTS.has(agent) &&
-      !hasSpec(cfg.root, cfg.paths.stateDir)
+      !hasCurrentSpec(cfg.root, cfg.paths.stateDir)
     ) {
       event.effect = "deny"
       event.message = "no spec found — have the architect write the spec (e.g. specs/<task>.md) first (require_spec=false to skip)"

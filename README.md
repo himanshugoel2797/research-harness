@@ -212,7 +212,8 @@ No config file. Defaults are built in; override globally via plugin `options` in
         "compound_shell": "ask",
         "auto_approve": true,
         "require_spec": true,
-        "require_verdict": true
+        "require_verdict": true,
+        "freeze_spec": true
       } }
   ]
 }

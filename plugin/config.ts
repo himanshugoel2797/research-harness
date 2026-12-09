@@ -17,6 +17,7 @@ export interface ResearchConfig {
     autoApprove: boolean
     requireSpec: boolean
     requireVerdict: boolean
+    freezeSpec: boolean
     subagentSteps: Record<string, number>
   }
   paths: { writeRoots: string[]; roleWriteRoots: Record<string, string[]>; stateDir: string }
@@ -147,6 +148,7 @@ export function loadConfig(ctx: any): ResearchConfig {
       autoApprove: bool(o.auto_approve, true),
       requireSpec: bool(o.require_spec, true),
       requireVerdict: bool(o.require_verdict, true),
+      freezeSpec: bool(o.freeze_spec, true),
       subagentSteps: steps,
     },
     paths: {
