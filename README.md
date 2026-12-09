@@ -3,18 +3,18 @@
 > A plugin for **verifiable** AI work in OpenCode. Instead of trusting the model's
 > word, it makes the agent write a plan (a **spec**), build an independent automated
 > check (an **oracle**), implement, and have a separate non-editing agent sign off.
-> Installs once, globally (no per-project setup). The core isn't physics-specific;
+> Installs once, globally (a single config entry). The core isn't physics-specific;
 > an optional SRW (physics) pack exists.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2.3+](https://img.shields.io/badge/opencode-v2.3-blue)
-[![ci](https://github.com/himanshugoel2797/research-harness/actions/workflows/ci.yml/badge.svg)](actions/workflows/ci.yml)
+[![ci](https://github.com/himanshugoel2797/research-harness/actions/workflows/ci.yml/badge.svg)](.github/workflows/ci.yml)
 
 ## Concepts
 
 **OpenCode** ([opencode.ai](https://opencode.ai)) is an AI coding agent (a terminal
-CLI/TUI). You pick an **agent** per session (`build`/`plan` are built in); an agent
-can spawn **subagents** (child agents), load **skills** (process docs), register
+CLI/TUI). You pick an **agent** per session (`build`/`plan` are OpenCode's built-in
+coding agents); an agent can spawn **subagents** (child agents), load **skills** (process docs), register
 **hooks** (runtime callbacks), and call **tools** — OpenCode's `shell` (a shell
 string), `edit`, `write`, plus the harness's `run` (one program + args). OpenCode
 asks permission before some actions (`ask` = prompt, or `allow`/`deny`). The
@@ -51,9 +51,9 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
-  compound `shell` command (`a && b`, `a | b`) is `ask` (`compound_shell`) — but
-  `auto_approve` answers asks by default, so in practice it proceeds; set
-  `auto_approve: false` to be prompted.
+  compound `shell` command (`a && b`, `a | b`) prompts (`compound_shell: ask`) —
+  except the default `auto_approve` answers the prompt, so it runs; set
+  `auto_approve: false` to actually see the prompt.
 - **Subagents are allowlisted and budgeted** (write scope is opt-in), and a
   **verifier that cannot edit** decides "done".
 - **Git setup on first harness tool use** (the `research` agent only): `git init`
@@ -135,7 +135,7 @@ Only a recorded PASS is the completion signal (a gate nudges a session that goes
 idle without one).
 
 *(The "small task" prompt below runs against the real sample in `examples/quad` —
-run the agent from there. The SRW prompt is a second, illustrative task.)*
+`cd` there and run the agent. The SRW prompt is a second, illustrative task.)*
 
 ### Example — a small task
 
