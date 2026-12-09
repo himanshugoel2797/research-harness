@@ -14,12 +14,12 @@
 ## Concepts
 
 **OpenCode** ([opencode.ai](https://opencode.ai)) is an AI coding agent (a terminal
-CLI/TUI) — install it separately; this plugin extends it. You pick an **agent** per
-session (a session is a conversation; `build`/`plan` are OpenCode's built-in
-coding agents); an agent can spawn **subagents** (child agents), load **skills**
-(process docs), and call **tools** (`shell`, `edit`, `write`); the plugin registers
-**hooks** (runtime callbacks). OpenCode asks permission before some actions (`ask` =
-prompt, or `allow`/`deny`).
+CLI and TUI) — install it separately. A **plugin** is a module it loads to add
+agents, tools, and hooks. You pick a **primary agent** per session (a conversation);
+it can spawn **subagents** (child agents), load **skills** (process docs), and call
+**tools** (`shell`, `edit`, `write`). `build`/`plan` are OpenCode's built-in primary
+agents. OpenCode asks permission before some actions (`ask` = prompt, or
+`allow`/`deny`); this plugin registers **hooks** (runtime callbacks).
 
 **This plugin** adds a `research` agent, the subagents (see Agents), skills, and the
 `run` tool + gates; it injects `pipefail` into shells (so `a | b` fails if `a` does).
@@ -49,7 +49,8 @@ Repository layout / Extending sections are for maintainers.
 
 LLM agents ignore discipline that is only written in a prompt. This plugin moves
 that discipline into the harness — hooks, tools, and gates you cannot rely on the
-model to apply. It's a strong default, not a sandbox (see Honest scope):
+model to apply (config keys are under Configuration). It's a strong default, not a
+sandbox (see Honest scope):
 
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
@@ -263,7 +264,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
       "options": {
         "python": ".env/bin/python",          // else auto-detected, else python3
         "test_command": ["python", "-m", "pytest", "-q"], // else auto-detected
-        "models": { "verifier": "provider/model" }, // per-role model id; "main" = the default model
+        "models": { "verifier": "provider/model" }, // per-role model (an OpenCode "provider/model" id); "main" = default
         "subagent_steps": { "implementer": 40 }, // per-role step cap
         "write_roots": [],                     // extra writable paths outside the project
         "role_write_roots": { "checker": ["tests"] }, // pin a role's writes
