@@ -72,49 +72,25 @@ Subagents run as **visible child sessions** and report back. The `verifier` cann
 edit files (no edit tools), records a `verdict`, and ends with `VERDICT: PASS/FAIL`;
 only a recorded PASS is the bar (the gate nudges, it does not hard-block).
 
-**The one thing to get right:** name the **oracle** (the machine-checkable ground
-truth — an existing implementation, a real tool, a test). If you don't, the
-`architect` will find or build one first. Without an oracle you're just grading
-the agent's homework.
+**The one thing to get right: name the oracle** — the machine-checkable ground
+truth (an existing implementation, a real tool, a test), written by someone other
+than the solver. Without one you're just grading the agent's homework. And it must
+be *discriminating*: a PASS cites an oracle log **and** a **negative control** — a
+run where it fails on a wrong or unchanged solution (`verdict` requires both).
 
-An oracle that passes anything proves nothing: a PASS must also cite a **negative
-control** — a produced run where the oracle *fails* on a wrong or unchanged
-solution (the `verdict` tool requires both logs).
+The oracle is the reference (correctness) **plus** property checks:
 
-Oracle = the reference (correctness) **plus** property checks:
-
-- **correctness** — reproduce the trusted reference within tolerance; the solver
-  did not write it.
+- **correctness** — reproduce the trusted reference within tolerance.
 - **the changed property** — the resource the work was meant to cut (memory, cost)
   is never materialized, or the intended improvement is otherwise measured.
 - **error bars** — any reported error tracks the true error (coverage).
 - **bias** — a stochastic scheme must converge to truth under repetition and buy
   accuracy at equal cost.
 
-### Give the problem, not the method
+`architect` writes the spec; `implementer` derives; `oracle` builds the grounded
+checks; `physics-critic` demands an independent cross-check; `verifier` judges.
 
-Research is *discovering* the method, not being handed it. So give the *problem*
-and the acceptance bar, and let the agent derive — the **verifier** decides on the
-oracle's evidence. Naming the method, or its building blocks (the cost form, the
-free parameter, the scheme), hands over part of the answer.
-
-When the solution is genuinely unknown the method gets discovered regardless; the
-"don't leak the method" requirement only bites when a *known* solution exists —
-i.e. when you *test* the harness on a problem that already has an answer. Then
-withhold the *solution*, not the prior art (the agent should read the existing
-machinery to ground the fixture). The task is an **independent replication**: the
-agent re-derives the method — which may itself be novel — and the oracle checks
-the result against the reference. Replication is a *test*, not the definition of
-research, and only one way (analytic ground truth is stronger) to know the
-derivation, not just the code, is right.
-
-The method *name* is not the oracle; matching ground truth + the property checks
-is. `architect` writes this spec; `implementer` derives; `oracle` builds the
-grounded checks; `physics-critic` demands an independent cross-check; `verifier`
-judges.
-
-**One concrete instance** — the SRW coherent-mode-decomposition case, which names
-the problem and the fixture but not the method:
+### Example — independent replication
 
 ```
 > Make SRW's coherent mode decomposition work on much larger meshes. Today
@@ -125,12 +101,7 @@ the problem and the fixture but not the method:
   Don't open the reference module until it passes.
 ```
 
-*(`CSD` = cross-spectral density; `srwl_wfr_cmd` and `srwl_bl` are SRW's own
-functions — the point is the task, not the jargon.)*
-
-Here the oracle is the reference plus the memory/coverage/bias checks above; the
-*name* of the method is never given — an independent replication of the result.
-This is one domain — the same recipe applies to any task with a trusted reference.
+*(`CSD` = cross-spectral density; `srwl_wfr_cmd`/`srwl_bl` are SRW functions.)*
 
 ### Example — a small task
 
