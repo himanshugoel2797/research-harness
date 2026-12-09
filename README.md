@@ -4,7 +4,7 @@
 > researcher: write a spec, build an independent machine check, implement, and have
 > a separate read-only agent sign off — so every result is *verifiable*, not just
 > the model's say-so. Domain-agnostic; ships an optional SRW / physical-optics
-> add-on.
+> pack.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2](https://img.shields.io/badge/opencode-v2-blue)
@@ -16,11 +16,12 @@
 CLI/TUI). You pick an **agent** per session (`build`/`plan` are built in); an agent
 can spawn **subagents** (child agents), load **skills** (process docs), register
 **hooks** (runtime callbacks), and call **tools** — including `run` (one program +
-args), `shell` (a shell string), and `edit`. OpenCode asks permission before some
-actions (`ask` = prompt, or `allow`/`deny`) and runs shells with `pipefail` (so
-`a | b` fails if `a` does).
+args), `shell` (a shell string), `edit`, and `write`. OpenCode asks permission
+before some actions (`ask` = prompt, or `allow`/`deny`) and runs shells with
+`pipefail` (so `a | b` fails if `a` does).
 
 Terms used below: **harness** = this plugin (its tools, hooks, gates, and state);
+**gate** = a hook that blocks or nudges an action (e.g. no code before a spec);
 **spec** = a written contract (goal, interfaces,
 definition of done); **fixture** = the concrete inputs a check runs on;
 **reference** = the trusted computation the check compares against; **oracle** =
@@ -103,10 +104,11 @@ re-runs the oracle itself, records a `verdict`, and ends with `VERDICT: PASS/FAI
 Only a recorded PASS is the completion signal (a gate nudges a session that goes
 idle without one).
 
-**The one thing to get right: the oracle** — a machine-checkable check the solver
-(`implementer`) did not write. It compares against an external reference (an
-existing implementation, a real tool, an analytic limit) and adds property checks. Without one you're just grading
-the agent's homework. And it must be *discriminating*: a PASS cites an oracle log
+**The one thing to get right: the oracle** — and the solver (`implementer`) must
+not have written it. It compares against an external reference (an existing
+implementation, a real tool, an analytic limit) and adds property checks; without
+one you're just grading the agent's homework. And it must be *discriminating*: a
+PASS cites an oracle log
 **and** a **negative control** — a run where it fails on a wrong or unchanged
 solution (`verdict` requires both).
 
@@ -139,8 +141,9 @@ implements; `verifier` ends `VERDICT: PASS`.
 
 ### Example — an open-ended research task (SRW pack)
 
-*(`CSD` = cross-spectral density; `srwl_wfr_cmd`/`srwl_bl` are SRW's own
-functions. The shape is generic.)*
+*(SRW is a physics library — ignore the names. The shape: speed up X without
+changing its output, checked against X's own output. `CSD` = cross-spectral
+density; `srwl_*` are SRW functions.)*
 
 ```
 > Make SRW's coherent mode decomposition (CMD) work on much larger meshes. Today
