@@ -1,9 +1,9 @@
 # Research Harness
 
 > A **global OpenCode v2 plugin** that gives any project a disciplined set of
-> **subagents and skills** for producing *verifiable* results. Domain-agnostic —
-> it ships a synchrotron-radiation / physical-optics (SRW) pack, but the process
-> is general.
+> **subagents and skills** for producing *verifiable* results. The process is
+> **domain-agnostic**; it also ships an optional synchrotron-radiation /
+> physical-optics (SRW) skill pack.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2](https://img.shields.io/badge/opencode-v2-blue)
@@ -75,11 +75,31 @@ truth — an existing implementation, a real tool, a test). If you don't, the
 `architect` will find or build one first. Without an oracle you're just grading
 the agent's homework.
 
-### Example — independent research replication (the point)
+### The key idea — independent replication
 
 Reproduce the **research**, not just the artifact: give the *problem* and the
 rigor bar, **not the method**. The agent re-derives the approach; the **oracle**
-decides.
+decides. Naming the method — or its building blocks (the cost form, the free
+parameter, the scheme) — hands over part of the answer, so state the *problem*
+plus the acceptance bar and let the agent re-derive the rest.
+
+Oracle = the reference (correctness) **plus** property checks:
+
+- **correctness** — reproduce the trusted reference within tolerance; the solver
+  did not write it.
+- **the changed property** — the resource the work was meant to cut (memory, cost)
+  is never materialized, or the intended improvement is otherwise measured.
+- **error bars** — any reported error tracks the true error (coverage).
+- **bias** — a stochastic scheme must converge to truth under repetition and buy
+  accuracy at equal cost.
+
+The method *name* is not the oracle; matching ground truth + the property checks
+is. `architect` writes this spec; `implementer` derives; `oracle` builds the
+grounded checks; `physics-critic` demands an independent cross-check; `verifier`
+judges.
+
+**One concrete instance** — the SRW coherent-mode-decomposition case, which names
+the problem and the fixture but not the method:
 
 ```
 > Make SRW's coherent mode decomposition work on much larger meshes. Today
@@ -90,24 +110,9 @@ decides.
   Don't open the reference module until it passes.
 ```
 
-**Don't leak the method.** That brief never says "Nyström", "sketch", "O(N·l)",
-"multilevel", or "error bars" — each of those would hand over part of the answer.
-Give the *problem* + the acceptance bar; make the agent re-derive the approach and
-ground it in existing machinery rather than re-implementing what SRW already has.
-
-Oracle = the reference (correctness) **plus** property checks:
-
-- **correctness** — reproduce SRW's dense CMD (eigenpairs/subspace within
-  tolerance); the solver did not write it.
-- **memory** — the dense N×N is never materialized.
-- **error bars** — the reported error tracks the true error (coverage).
-- **bias** — a stochastic scheme must converge to truth under repetition and buy
-  accuracy at equal cost.
-
-The method *name* is not the oracle; matching ground truth + the property checks
-is. `architect` writes this spec; `implementer` derives; `oracle` builds the
-grounded checks; `physics-critic` demands an independent cross-check; `verifier`
-judges.
+Here the oracle is the reference plus the memory/coverage/bias checks above; the
+*name* of the method is never given. This is one domain — the same recipe applies
+to any task with a trusted reference.
 
 ### Example — a small task
 
@@ -122,9 +127,9 @@ Same loop: `specs/quad.md` with style anchor (`scripts/fib.py`) and oracle
 ### Example — use one subagent
 
 ```
-> Use the researcher subagent to survey PSD-Nyström sketches and cite sources.
+> Use the researcher subagent to survey the prior art and cite sources.
 > Use the physics-critic subagent to attack this claim: "<claim>".
-> Use the drafter subagent to write docs/nystrom.md from runs/nystrom.npz.
+> Use the drafter subagent to write docs/writeup.md from the recorded runs.
 ```
 
 ### Steering
