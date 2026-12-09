@@ -4,8 +4,8 @@
 > instead of trusting the model's word, it drives the agent through a **spec** (a
 > written plan), an independent automated check (an **oracle**), and a separate
 > non-editing **verifier** that signs off — with **hooks** (callbacks) that keep the
-> order. Installs once, globally. The core isn't physics-specific; an optional
-> SRW (physics) pack exists.
+> order. Installs once, globally. The core is general; the examples and the optional
+> SRW pack are physics-flavored.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2.3+](https://img.shields.io/badge/opencode-v2.3-blue)
@@ -55,9 +55,9 @@ sandbox (see Honest scope):
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes.
-- **A compound `shell` command** (`a && b`, `a | b`) is permitted by default
-  (`compound_shell: ask`, but `auto_approve` answers it); set `auto_approve: false`
-  to be prompted.
+- **A compound `shell` command** (`a && b`, `a | b`) hits the `compound_shell` gate
+  (`ask`); `auto_approve` answers the prompt by default, so it runs — set
+  `auto_approve: false` to be prompted.
 - **Subagents are allowlisted and budgeted** (write scope is opt-in), and a
   **verifier that cannot edit** decides "done".
 - **Git setup on first harness tool use** (the `research` agent only): `git init`
@@ -72,7 +72,7 @@ sandbox (see Honest scope):
 The plugin is **global** — one install in your user config serves every project — and adds a **`research` agent**
 (selectable like `build`/`plan`), restricted subagents, skills, and enforcement
 tools/hooks. The harness tools are research-only and `build`/`plan` are otherwise
-untouched — but two side effects reach outside `research` (below).
+untouched.
 
 The agent runs one loop: reconnoitre → spec + oracle → implement → falsify →
 verify → write up. There are **no slash-commands** to learn (OpenCode's `/`
