@@ -40,8 +40,9 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
 - `models` — per-role `provider/model` (e.g. a strong `verifier`). Empty inherits
   the session model.
 - `write_roots` — extra edit scope for subagents. Empty (default) = any path in
-  the project (plus the temp dir). Set it to restrict to named dirs, or to allow
-  an external tree with an absolute path.
+  the project (plus the temp dir). Set it to restrict *nested* writes to named
+  top-level dirs (root-level files stay writable), or to allow an external tree
+  with an absolute path.
 - `role_write_roots` — per-role override of `write_roots` (e.g. hold the oracle to
   `tests/`). Empty (default) = every role shares the global scope.
 - `skill_packs` — extra skill packs to register (e.g. `["srw"]`). The SRW pack is

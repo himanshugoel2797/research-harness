@@ -61,9 +61,9 @@ autonomous work land is the *task interface*: a **contract** and a
   (a same-code reference inherits shared bugs).
 - `verifier` is read-only and runs the **oracle**, not the implementer's tests;
   it ends `VERDICT: PASS/FAIL`. A failed attempt's diagnosis feeds the next attempt.
-- `skills/*/SKILL.md` — `research-loop`, `validation`, `paper-drafting`,
-  `literature`, `research-config`, `skill-maintenance`, `run-diff`, and the
-  `srw-*` pack.
+- `skills/*/SKILL.md` — **core** (`research-loop`, `validation`, `paper-drafting`,
+  `literature`, `research-config`) always; the **SRW pack** (`srw-*`, `run-diff`,
+  `skill-maintenance`) only when the project looks SRW or `skill_packs:["srw"]`.
 
 ## Enforcement details
 
