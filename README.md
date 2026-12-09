@@ -55,11 +55,11 @@ sandbox (see Honest scope):
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes.
-- **A compound `shell` command** (`a && b`, `a | b`) hits the `compound_shell` gate
-  (`ask`); `auto_approve` answers the prompt by default, so it runs — set
-  `auto_approve: false` to be prompted.
-- **Subagents are allowlisted and budgeted** (write scope is opt-in), and a
-  **verifier that cannot edit** decides "done".
+- **A compound `shell` command** (`a && b`, `a | b`) is checked by `compound_shell`
+  (default `ask`); but `auto_approve` answers the prompt by default, so it runs —
+  set `auto_approve: false` to be prompted.
+- **Subagents are allowlisted and budgeted** (write *confinement* is opt-in — see
+  Agents), and a **verifier that cannot edit** decides "done".
 - **Git setup on first harness tool use** (the `research` agent only): `git init`
   if the project isn't a repo, and a local git identity (`research-harness
   <harness@local>`) if none exists — so runs are attributable and diffable.
@@ -118,7 +118,8 @@ Two things reach outside `research`: it `git init`s your project if it isn't a r
 
 Clone `https://github.com/himanshugoel2797/research-harness` anywhere (e.g.
 `~/src/research-harness`), then add its `plugin/` directory to the `plugins` list
-in your OpenCode config — `~/.config/opencode/opencode.jsonc` on Linux/macOS:
+in your OpenCode config — `~/.config/opencode/opencode.jsonc` (Linux/macOS;
+`%APPDATA%\opencode\opencode.jsonc` on Windows):
 
 ```jsonc
 { "plugins": [ { "package": "/path/to/research-harness/plugin" } ] }
@@ -126,9 +127,9 @@ in your OpenCode config — `~/.config/opencode/opencode.jsonc` on Linux/macOS:
 
 Here `plugins` is OpenCode's plugin list and `package` is the entry's path field (a
 bare path string works instead of the object; use the object to pass options). The
-`opencode plugin add` CLI installs npm/Git *packages* instead. Restart, and the
-**`research`** agent appears in the picker; select it — or run headless with
-`opencode run --agent research`.
+`opencode plugin add` CLI installs npm/Git *packages* — it doesn't take a local
+path. Restart, and the **`research`** agent appears in the agent picker; select it —
+or run headless with `opencode run --agent research`.
 
 ## How to use it
 
