@@ -13,6 +13,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path"
 import type { ResearchConfig } from "./config"
 import { treeHash } from "./exec"
 import { RESEARCH_AGENTS } from "./hooks"
+import { SPAWNABLE } from "./roles"
 import { statePaths } from "./tools"
 
 function provRecords(cfg: ResearchConfig): any[] {
@@ -222,6 +223,11 @@ export function registerAutoApprover(ctx: any, cfg: ResearchConfig) {
       }
       return
     }
+    if (agent && SPAWNABLE.includes(agent)) {
+      // A known subagent whose created event omitted parentID: approve (no hang).
+      child.add(sid)
+      return
+    }
     if (agent) return leaveToUser(sid) // any non-research primary -> leave to the user
     // else: no agent yet -> leave unclassified (deferred)
   }
@@ -237,8 +243,7 @@ export function registerAutoApprover(ctx: any, cfg: ResearchConfig) {
           const m = track.update(type, d)
           classify(d.sessionID, agentOf(d), !!m?.foreign, m?.parentID)
           continue
-        }
-        if (!d.sessionID || !d.id) continue
+        }        if (!d.sessionID || !d.id) continue
         if (research.has(d.sessionID) || child.has(d.sessionID)) {
           void reply(d.sessionID, d.id)
           continue

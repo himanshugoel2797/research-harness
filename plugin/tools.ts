@@ -344,29 +344,32 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
               }
             })
             .filter(Boolean)
-          const spec = recs.filter((r) => r.kind === "spec").at(-1)
+          const specs = recs.filter((r) => r.kind === "spec")
+          const spec = specs.filter((r) => r.base_ref).at(-1) ?? specs.at(-1)
           const files: string[] = Array.isArray(spec?.params?.files) ? spec.params.files : []
           const norm = (s: string) => relative(cfg.root, resolve(cfg.root, String(s))).replace(/^\.\//, "")
           const inFiles = (p: string) =>
             files.some((f) => {
               const n = norm(f)
-              return p === n || p.startsWith(n.replace(/\/$/, "") + "/")
+              return n === "" || p === n || p.startsWith(n.replace(/\/$/, "") + "/")
             })
           const state = cfg.paths.stateDir.replace(/\/$/, "")
           const specLike = (p: string) =>
             /\.(md|txt|rst|adoc)$/i.test(p) && /(^|[^a-z])spec(s|ification)?([^a-z]|$)|[a-z]spec(s|ification)?([^a-z]|$)/i.test(basename(p))
-          outOfScope = changedPaths(cfg.root, spec?.base_ref).filter(
-            (p) =>
-              !inFiles(p) &&
-              !specLike(p) &&
-              !/(^|\/)specs?(\/|$)/i.test(p) &&
-              !/(^|\/)tests?(\/|$)/i.test(p) &&
-              !/(^|\/)oracle(\/|$)/i.test(p) &&
-              !/^(test|oracle)[_.-]/i.test(basename(p)) &&
-              !/\.log$/i.test(p) &&
-              p !== state &&
-              !p.startsWith(state + "/"),
-          )
+          outOfScope = spec
+            ? changedPaths(cfg.root, spec.base_ref).filter(
+                (p) =>
+                  !inFiles(p) &&
+                  !specLike(p) &&
+                  !/(^|\/)specs?(\/|$)/i.test(p) &&
+                  !/(^|\/)tests?(\/|$)/i.test(p) &&
+                  !/(^|\/)oracle(\/|$)/i.test(p) &&
+                  !/^(test|oracle)[_.-]/i.test(basename(p)) &&
+                  !/\.log$/i.test(p) &&
+                  p !== state &&
+                  !p.startsWith(state + "/"),
+              )
+            : []
         } catch {}
         const rec = {
           ts: new Date().toISOString(),

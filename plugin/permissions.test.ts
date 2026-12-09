@@ -155,12 +155,14 @@ test("auto-approver approves research+unknown, leaves build and foreign projects
     { type: "permission.asked", data: { sessionID: "n", id: "p6" } },
     { type: "session.agent.selected", data: { sessionID: "s", agent: "build" } },
     { type: "permission.asked", data: { sessionID: "s", id: "p7" } }, // switched to build -> leave
+    { type: "session.created", data: { sessionID: "x", agent: "explore", location: { directory: root } } }, // subagent, no parentID
+    { type: "permission.asked", data: { sessionID: "x", id: "p8" } }, // -> approve
   ]
   const ctx = {
     event: { subscribe: () => (async function* () { for (const e of events) yield e })() },
     permission: { reply: async (r: any) => void replied.push(r.requestID) },
   }
   registerAutoApprover(ctx, cfg(root))
-  await new Promise((r) => setTimeout(r, 1700))
-  expect(replied.sort()).toEqual(["p2", "p4", "p5", "p6"])
+  await new Promise((r) => setTimeout(r, 2500))
+  expect(replied.sort()).toEqual(["p2", "p4", "p5", "p6", "p8"])
 })
