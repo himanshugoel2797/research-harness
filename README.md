@@ -162,9 +162,9 @@ anchor, `scripts/quad.py` the target, `tests/test_quad.py` the oracle.)*
 
 ### Example — an open-ended research task
 
-*(A speed-up task: make X much faster without changing its output, checked against
-X's own output. Here X is an SRW (physics library) function — `srwl_wfr_cmd` and
-`srwl_bl` are just SRW functions; `CSD` = cross-spectral density.)*
+*(An optimization task: cut X's memory or cost without changing its output, checked
+against X's own output. Here X is an SRW (physics library) function — `srwl_wfr_cmd`
+and `srwl_bl` are just SRW functions; `CSD` = cross-spectral density.)*
 
 ```
 > Make SRW's coherent mode decomposition (CMD) work on much larger meshes. Today
