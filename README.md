@@ -14,8 +14,8 @@
 
 **OpenCode** ([opencode.ai](https://opencode.ai)) is an AI coding agent (a terminal
 CLI/TUI) — install it separately; this plugin extends it. You pick an **agent** per
-session (a session is one run; `build`/`plan` are OpenCode's built-in coding
-agents); an agent can spawn **subagents** (child agents), load **skills** (process
+session (a session is a conversation; `build`/`plan` are OpenCode's built-in
+coding agents); an agent can spawn **subagents** (child agents), load **skills** (process
 docs), register **hooks** (runtime callbacks), and call **tools** (`shell`, `edit`,
 `write`). OpenCode asks permission before some actions (`ask` = prompt, or
 `allow`/`deny`).
@@ -53,9 +53,9 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
-  compound `shell` command (`a && b`, `a | b`) is `ask` (`compound_shell`) but runs
-  unprompted by default (`auto_approve` answers it); set `auto_approve: false` to
-  be prompted.
+  a compound `shell` command (`a && b`, `a | b`) runs without prompting by default
+  — it's `ask` (`compound_shell`), but `auto_approve` answers the ask; set
+  `auto_approve: false` to be prompted.
 - **Subagents are allowlisted and budgeted** (write scope is opt-in), and a
   **verifier that cannot edit** decides "done".
 - **Git setup on first harness tool use** (the `research` agent only): `git init`
@@ -123,10 +123,11 @@ directly.) The bare string is enough; use the object form (see Configuration) to
 pass options:
 
 ```jsonc
-{ "plugins": ["/path/to/research-harness/plugin"] }
+{ "plugins": [ { "package": "/path/to/research-harness/plugin" } ] }
 ```
 
-Then select the **`research`** agent — from the agent picker in the TUI, or
+(A bare path string works too; the object form is needed to pass options.) Then
+select the **`research`** agent — pick it in the TUI, or run headless with
 `opencode run --agent research`.
 
 ## How to use it
@@ -262,7 +263,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
       "options": {
         "python": ".env/bin/python",          // else auto-detected, else python3
         "test_command": ["python", "-m", "pytest", "-q"], // else auto-detected
-        "models": { "verifier": "provider/model" }, // per-role model; "main" = default
+        "models": { "verifier": "provider/model" }, // per-role model (provider/model id); "main" = default
         "subagent_steps": { "implementer": 40 }, // per-role step cap
         "write_roots": [],                     // extra writable paths outside the project
         "role_write_roots": { "checker": ["tests"] }, // pin a role's writes
