@@ -1,6 +1,6 @@
 # Research Harness
 
-> A **global plugin for OpenCode v2** that makes an AI agent work like a careful
+> A **global plugin for OpenCode v2.3+** that makes an AI agent work like a careful
 > researcher: write a spec, build an independent check (the **oracle**), implement,
 > and have a read-only **verifier** sign off — so every result is *verifiable*, not
 > just the model's say-so. Domain-agnostic; ships an optional SRW
@@ -20,7 +20,8 @@ args), `shell` (a shell string), and `edit`. OpenCode asks permission before som
 actions (`ask` = prompt, or `allow`/`deny`) and runs shells with `pipefail` (so
 `a | b` fails if `a` does).
 
-Method words used below: **spec** = a written contract (goal, interfaces,
+Terms used below: **harness** = this plugin (its tools, hooks, gates, and state);
+**spec** = a written contract (goal, interfaces,
 definition of done); **fixture** = the concrete inputs a check runs on;
 **reference** = the trusted computation to compare against; **oracle** = the
 machine-checkable check (the reference plus **property checks** — a bound, an
@@ -84,7 +85,8 @@ pass options:
 { "plugins": ["/path/to/research-harness/plugin"] }
 ```
 
-Then select the **`research`** agent (like `build`/`plan`).
+Then select the **`research`** agent — from the agent picker in the TUI, or
+`opencode run --agent research`.
 
 ## How to use it
 
@@ -118,9 +120,9 @@ The oracle is the reference (for correctness) **plus** property checks:
 
 `architect` writes the spec; `implementer` derives the method from it; `checker`
 builds the oracle; `critic` falsifies and demands an independent cross-check;
-`verifier` judges.
+`verifier` judges. (All roles are defined under Agents.)
 
-*(The inputs below are illustrative, not files in this repo — the paths in them
+*(The inputs below are illustrative — this repo ships no sample project; the paths
 (`scripts/quad.py`, `specs/`) are hypothetical.)*
 
 ### Example — a small task
@@ -171,9 +173,9 @@ functions. The shape is generic.)*
 delegates the edits. It has no `edit` tool itself (subagents do the editing), and
 its own `run`/`shell` writes are not confined.
 
-**Subagents** (the only ones `research` may spawn — `explore` is OpenCode's
-built-in). Each denies all tools then allows a few, with a cap on tool-call steps
-and a per-role model. These are *intended* roles: by default any role with the
+**Subagents** (the only ones `research` may spawn; `explore` is OpenCode's
+built-in, the rest ship here). Each denies all tools then allows a few, with a cap
+on tool-call steps and a per-role model. These are *intended* roles: by default any role with the
 `edit` tool may write anywhere in the project (set `role_write_roots` to enforce
 the split; writes outside the project are always denied).
 
@@ -214,7 +216,9 @@ custom agent) is left to you.
 `run`/`run_tests` are capped by `run_gate_seconds` (override with
 `timeout_s`), so a hung command cannot hang the task.
 
-**Honest scope:** the write-scope and spec gates check the `edit`/`write` tools
+### Honest scope
+
+The write-scope and spec gates check the `edit`/`write` tools
 (and, for the spec gate, `run`/`run_tests`/`shell`). `run`/`shell` execute arbitrary
 programs, which can write anywhere the OS allows — so the gates are a strong
 default, not a sandbox. Confinement is **write-only**: reads may reach outside the
@@ -296,6 +300,7 @@ README.md              this file
 ARCHITECTURE.md        design of record
 docs/design-notes.md   background research behind the design
 scripts/ci/validate.py CI validator
+.github/workflows/ci.yml  CI (tests + validator)
 ```
 
 ## Extending
