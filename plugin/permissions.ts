@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs"
 import { isAbsolute, relative, resolve, sep } from "node:path"
 
 import type { ResearchConfig } from "./config"
+import { treeHash } from "./exec"
 import { RESEARCH_AGENTS } from "./hooks"
 import { statePaths } from "./tools"
 
@@ -117,7 +118,13 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
           .map((r) => String(r.ts ?? ""))
           .sort()
         const worked = workTs.length > 0
-        const passed = passTs.length > 0 && (workTs.length === 0 || passTs[passTs.length - 1] >= workTs[workTs.length - 1])
+        const current = treeHash(cfg.root)
+        const treeMatch = recs.some(
+          (r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier" && r.tree_hash === current,
+        )
+        const passed =
+          treeMatch ||
+          (passTs.length > 0 && (workTs.length === 0 || passTs[passTs.length - 1] >= workTs[workTs.length - 1]))
         if (!worked || passed) continue
         reminded.add(sid)
         const text =
@@ -195,7 +202,16 @@ export function registerAutoApprover(ctx: any, cfg: ResearchConfig) {
       }
       return
     }
-    if (agent) return leaveToUser(sid) // any non-research primary
+    if (agent) {
+      // Only known non-research primaries (build/plan) are left to the user; other
+      // primaries (custom agents, `explore`) are approved so nothing hangs.
+      if (NON_RESEARCH_PRIMARIES.has(agent)) leaveToUser(sid)
+      else {
+        research.add(sid)
+        nonResearch.delete(sid)
+        approvePending(sid)
+      }
+    }
     // else: no agent yet -> leave unclassified (deferred)
   }
 

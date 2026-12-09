@@ -20,7 +20,8 @@ Given a goal and the repo:
    - **Constraints** — what must not change.
    - **Definition of done** — the exact command (the oracle script).
    - **Fixture** — the concrete inputs correctness is judged on: real
-     parameters/settings, sizes, how the data is produced, and fixed seeds.
+     parameters/settings, sizes, how the data is produced, and seeds. Give a
+     **dev seed** (the implementer may see) and a **held-out seed** (oracle only).
    - **Reference** — the trusted ground truth for that fixture (the existing
      implementation / an analytic limit / a measurement); it must not be written
      by the solver. Name its path and any **withheld** solution path.

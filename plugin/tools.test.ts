@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtempSync, readFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -28,7 +28,12 @@ test("record and verdict append provenance with a tree_hash", async () => {
   const root = mkdtempSync(join(tmpdir(), "rh-tools-"))
   const { tools, cfg } = setup(root)
   await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"] }, c("architect"))
-  await tools.verdict.execute({ pass: true, claim: "supported", note: "ok" }, c())
+  writeFileSync(join(root, "o.log"), "ORACLE: PASS")
+  writeFileSync(join(root, "n.log"), "ORACLE: FAIL")
+  await tools.verdict.execute(
+    { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log"), note: "ok" },
+    c(),
+  )
   const lines = readFileSync(statePaths(cfg).provPath, "utf8").trim().split("\n").map((l) => JSON.parse(l))
   expect(lines.length).toBe(2)
   expect(lines[0].kind).toBe("spec")

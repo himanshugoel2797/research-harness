@@ -182,8 +182,9 @@ verifier. A `permission.asked` auto-approver keeps **research** sessions unblock
 (and, for the spec gate, `run`/`run_tests`/`shell`). `run`/`shell` execute arbitrary
 programs, which can write anywhere the OS allows — so the gates are a strong
 default, not a sandbox. Confinement is **write-only**: reads may reach outside the
-project. Destructive/compound ops are `ask`, and with `auto_approve` (default on)
-the harness answers those asks for research sessions in any mode — set
+project (a "withheld" solution path is advisory, not enforced). Destructive/compound
+ops are `ask`, and with `auto_approve` (default on) the harness answers those asks
+for research sessions in any mode — so `ask` + `auto_approve` = allow; set
 `auto_approve: false` to be prompted.
 
 ## Configuration

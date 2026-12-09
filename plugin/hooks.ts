@@ -140,14 +140,13 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
     }
   })
 
-  // Real exit codes even with pipes (research agents only). The shell event has no
-  // agent, so we learn it from tool.execute.before (which does).
-  let shellAgent: string | undefined
+  // Real exit codes even with pipes. The shell event has no agent (and the stream is
+  // server-global), so pipefail is applied unconditionally; shell provenance is
+  // recorded for research agents via tool.execute.before (which does carry agent).
   try {
     ctx.tool.hook("execute.before", (event: any) => {
-      if (event.tool !== "bash" && event.tool !== "shell") return
-      shellAgent = event.agent
       if (!event.agent || !RESEARCH_AGENTS.has(event.agent)) return
+      if (event.tool !== "bash" && event.tool !== "shell") return
       try {
         const prov = join(cfg.root, cfg.paths.stateDir, "prov", "runs.jsonl")
         mkdirSync(dirname(prov), { recursive: true })
@@ -159,7 +158,6 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
     })
   } catch {}
   ctx.shell.hook("create.before", (event: any) => {
-    if (shellAgent && !RESEARCH_AGENTS.has(shellAgent)) return
     const cmd = String(event.command ?? "")
     if (/bash|zsh/.test(event.shell ?? "") && !/^\s*set\s+-o\s+pipefail\b/.test(cmd)) {
       event.command = "set -o pipefail; " + cmd

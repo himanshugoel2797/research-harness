@@ -9,23 +9,26 @@ import { realpathSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 
-/** Canonical absolute path, resolving symlinks in the longest existing prefix.
- *  Keeps `..` until after realpath, so `symlink/..` resolves like the OS does. */
+/** Canonical absolute path, resolving symlinks component by component so `..` is
+ *  applied to the *real* preceding component (Bun's `realpathSync` folds `..`
+ *  lexically against a symlink name; do not depend on that). */
 function realpathLongest(abs: string): string {
   const realpath = (realpathSync as any).native ?? realpathSync
-  let p = abs
-  const tail: string[] = []
-  for (;;) {
+  const parts = abs.split(sep).filter((p) => p !== "")
+  let cur = isAbsolute(abs) ? sep : "."
+  for (const part of parts) {
+    if (part === ".") continue
+    if (part === "..") {
+      cur = dirname(cur)
+      continue
+    }
     try {
-      const real = realpath(p)
-      return tail.length ? join(real, ...tail.slice().reverse()) : real
+      cur = realpath(join(cur, part))
     } catch {
-      const parent = dirname(p)
-      if (parent === p) return p
-      tail.push(basename(p))
-      p = parent
+      cur = join(cur, part)
     }
   }
+  return cur
 }
 
 /** True when `child` is `parent` or lies under it (both canonical/absolute). */
@@ -66,7 +69,7 @@ export function isWithinWriteRoots(
     if (writeRoots.length === 0) return true
     const relRoots = writeRoots.filter((r) => !isAbsolute(r)).map(norm)
     if (rel === "") return true
-    if (rel.split(sep).length === 1) return relRoots.includes(".") // root-level file
+    if (rel.split(sep).length === 1) return relRoots.includes(".") || relRoots.includes(rel) // root-level file, or the root itself
     if (relRoots.length === 0) return false // only external roots -> no in-root
     return relRoots.some((r) => r !== "." && (rel === r || rel.startsWith(r + sep)))
   }

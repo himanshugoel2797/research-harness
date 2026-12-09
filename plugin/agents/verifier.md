@@ -28,6 +28,6 @@ Method, in order:
 
 Prefer running over reading. Record your decision with the `verdict` tool
 (`pass` = evidence is sound; `claim` = supported|refuted|inconclusive; `oracle_log`,
-`negative_control_log`, `note`). A sound **refuted** hypothesis is a valid completed
-result. End your final message with exactly one line: `VERDICT: PASS` or
-`VERDICT: FAIL`.
+`negative_control_log`, `cross_check`, `note`). A sound **refuted** hypothesis is a
+valid completed result. End your final message with exactly one line: `VERDICT:
+PASS` or `VERDICT: FAIL`.
