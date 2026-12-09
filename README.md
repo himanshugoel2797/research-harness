@@ -19,8 +19,8 @@ coding agents); an agent can spawn **subagents** (child agents), load **skills**
 `edit`, `write`). OpenCode asks permission before some actions (`ask` = prompt, or
 `allow`/`deny`).
 
-**This plugin** adds a `research` agent, the subagents below, skills, and the `run`
-tool + gates; it injects `pipefail` into shells (so `a | b` fails if `a` does).
+**This plugin** adds a `research` agent, the subagents (see Agents), skills, and the
+`run` tool + gates; it injects `pipefail` into shells (so `a | b` fails if `a` does).
 
 Terms used below: **the harness** = the plugin at runtime (its tools, hooks, gates,
 state); **gate** = a hook that blocks or nudges an action (e.g. no code before a
@@ -52,9 +52,9 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
-  a compound `shell` command (`a && b`, `a | b`) runs without prompting by default
-  (`compound_shell: ask`, but `auto_approve` answers it); set `auto_approve: false`
-  to be prompted.
+  compound `shell` command (`a && b`, `a | b`) is `ask` (`compound_shell`) but runs
+  unprompted by default (`auto_approve` answers it); set `auto_approve: false` to
+  be prompted.
 - **Subagents are allowlisted and budgeted** (write scope is opt-in), and a
   **verifier that cannot edit** decides "done".
 - **Git setup on first harness tool use** (the `research` agent only): `git init`
@@ -68,9 +68,8 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 
 The plugin is **global** — one install in your user config serves every project — and adds a **`research` agent**
 (selectable like `build`/`plan`), restricted subagents, skills, and enforcement
-tools/hooks. **One side effect reaches outside research:** every shell gets
-`pipefail` (so `a | b` fails if `a` does), including `build`/`plan`. Otherwise they
-are untouched, and the harness tools are research-only.
+tools/hooks. The harness tools are research-only and `build`/`plan` are otherwise
+untouched — but two side effects reach outside `research` (below).
 
 The agent runs one loop: reconnoitre → spec + oracle → implement → falsify →
 verify → write up. There are **no slash-commands**: you switch to the agent and
