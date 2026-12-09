@@ -50,6 +50,11 @@ test("no nudge when nothing has run yet", async () => {
   expect((await drive([])).length).toBe(0)
 })
 
+test("gate requires a verifier-authored verdict", async () => {
+  expect((await drive([{ kind: "run" }, { kind: "verdict", pass: true, agent: "verifier" }])).length).toBe(0)
+  expect((await drive([{ kind: "run" }, { kind: "verdict", pass: true, agent: "implementer" }])).length).toBe(1)
+})
+
 test("gate tolerates the legacy properties/info.agent envelope", async () => {
   const root = mkdtempSync(join(tmpdir(), "rh-leg-"))
   const sp = statePaths(cfg(root))
@@ -79,10 +84,10 @@ test("auto-approver approves research+unknown, leaves build and foreign projects
     { type: "permission.asked", data: { sessionID: "r", id: "p2" } },
     { type: "session.created", data: { sessionID: "f", agent: "research", location: { directory: "/other" } } },
     { type: "permission.asked", data: { sessionID: "f", id: "p3" } },
-    { type: "permission.asked", data: { sessionID: "u", id: "p4" } }, // unknown -> approve
-    { type: "session.created", data: { sessionID: "e", agent: "explore", location: { directory: root } } },
-    { type: "permission.asked", data: { sessionID: "e", id: "p5" } }, // explore -> approve
-    { type: "session.created", data: { sessionID: "n" } }, // no agent -> approve
+    { type: "permission.asked", data: { sessionID: "u", id: "p4" } }, // unknown primary -> deferred, then approved
+    { type: "session.created", data: { sessionID: "e", agent: "explore", parentID: "r", location: { directory: root } } },
+    { type: "permission.asked", data: { sessionID: "e", id: "p5" } }, // subagent child -> approve
+    { type: "session.created", data: { sessionID: "n" } }, // no agent -> deferred, then approved
     { type: "permission.asked", data: { sessionID: "n", id: "p6" } },
     { type: "session.agent.selected", data: { sessionID: "s", agent: "build" } },
     { type: "permission.asked", data: { sessionID: "s", id: "p7" } }, // switched to build -> leave
@@ -92,6 +97,6 @@ test("auto-approver approves research+unknown, leaves build and foreign projects
     permission: { reply: async (r: any) => void replied.push(r.requestID) },
   }
   registerAutoApprover(ctx, cfg(root))
-  await new Promise((r) => setTimeout(r, 20))
-  expect(replied).toEqual(["p2", "p4", "p5", "p6"])
+  await new Promise((r) => setTimeout(r, 1700))
+  expect(replied.sort()).toEqual(["p2", "p4", "p5", "p6"])
 })

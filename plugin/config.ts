@@ -32,10 +32,10 @@ const DEFAULT_WRITE_ROOTS: string[] = []
 const DEFAULT_STEPS: Record<string, number> = {
   architect: 20,
   oracle: 40,
-  researcher: 12,
+  researcher: 20,
   implementer: 40,
   verifier: 40,
-  "physics-critic": 12,
+  "physics-critic": 20,
   drafter: 30,
 }
 

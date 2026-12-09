@@ -61,6 +61,14 @@ test("spec gate: blocked before a spec exists, allowed after (architect exempt)"
   hooks.evaluate(arch)
   expect(arch.effect).toBeUndefined()
 
+  // bootstrap: a spec-first agent may write a *spec* file before a spec exists
+  const boot = ev({ agent: "implementer", action: "edit", resources: ["specs/quad.md"] })
+  hooks.evaluate(boot)
+  expect(boot.effect).toBeUndefined()
+  const code = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })
+  hooks.evaluate(code)
+  expect(code.effect).toBe("deny")
+
   mkdirSync(join(root, "specs"))
   writeFileSync(join(root, "specs", "t.md"), "# spec")
   const after = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })

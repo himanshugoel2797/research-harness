@@ -1,7 +1,7 @@
 // Enforcement hooks. Everything the model cannot self-apply lives here.
 
-import { readFileSync, readdirSync } from "node:fs"
-import { join } from "node:path"
+import { appendFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs"
+import { basename, dirname, join } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { isWithinWriteRoots, writeScopeHint } from "./paths"
@@ -62,6 +62,12 @@ function hasSpec(root: string, stateDir: string, maxDepth = 3): boolean {
   return walk(root, 0, false)
 }
 
+/** Does a path look like a spec file (so it may be written before a spec exists)? */
+function looksLikeSpecPath(p: string): boolean {
+  const base = basename(p)
+  return /\.(md|txt|rst|adoc)$/i.test(base) && (/spec/i.test(base) || /(^|[\\/])specs?[\\/]/i.test(p))
+}
+
 const DESTRUCTIVE = [
   /\brm\s+-[a-z]*r/i,
   /\bgit\s+(push|reset|clean)\b/,
@@ -92,8 +98,13 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
         return
       }
       // Spec before code: an implementer/oracle/drafter may not write until a spec
-      // exists (the architect writes it).
-      if (cfg.limits.requireSpec && SPEC_FIRST_AGENTS.has(agent) && !hasSpec(cfg.root, cfg.paths.stateDir)) {
+      // exists — except a spec file itself (bootstrap when they are the primary).
+      if (
+        cfg.limits.requireSpec &&
+        SPEC_FIRST_AGENTS.has(agent) &&
+        !hasSpec(cfg.root, cfg.paths.stateDir) &&
+        !resources.some(looksLikeSpecPath)
+      ) {
         event.effect = "deny"
         event.message = "no spec found — have the architect write the spec (e.g. specs/<task>.md) first (require_spec=false to skip)"
       }
@@ -128,13 +139,19 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
     }
   })
 
-  // Real exit codes even with pipes (research agents only).
+  // Real exit codes even with pipes (research agents only); also record shell use
+  // so provenance/gates see work done via `shell` (not just the `run` tool).
   ctx.shell.hook("create.before", (event: any) => {
     if (!event.agent || !RESEARCH_AGENTS.has(event.agent)) return
     const cmd = String(event.command ?? "")
     if (/bash|zsh/.test(event.shell ?? "") && !/^\s*set\s+-o\s+pipefail\b/.test(cmd)) {
       event.command = "set -o pipefail; " + cmd
     }
+    try {
+      const prov = join(cfg.root, cfg.paths.stateDir, "prov", "runs.jsonl")
+      mkdirSync(dirname(prov), { recursive: true })
+      appendFileSync(prov, JSON.stringify({ ts: new Date().toISOString(), kind: "shell", agent: event.agent, command: cmd }) + "\n")
+    } catch {}
   })
 
   // Keep verifier honest: hide write-capable tools from it (denylist of known names).

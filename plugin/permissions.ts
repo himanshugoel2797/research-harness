@@ -6,7 +6,7 @@
 // stream is server-global, so we also filter by `data.location.directory`.
 
 import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { isAbsolute, relative, resolve, sep } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { RESEARCH_AGENTS } from "./hooks"
@@ -43,11 +43,21 @@ function locationOf(d: any): string | undefined {
   return typeof loc === "string" ? loc : loc?.directory
 }
 
+/** True when `child` is `parent` or under it (canonical-ish, both absolute). */
+function isUnder(parent: string, child: string): boolean {
+  const r = relative(resolve(parent), resolve(child))
+  return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r))
+}
+
 /** True when the event belongs to a different project directory than cfg.root. */
 function isForeign(cfg: ResearchConfig, d: any): boolean {
   const dir = locationOf(d)
-  return !!dir && !!cfg.root && resolve(dir) !== resolve(cfg.root)
+  return !!dir && !!cfg.root && !isUnder(cfg.root, dir)
 }
+
+// Non-research *primary* agents whose asks are left to the user. Everything else
+// (harness subagents, `explore`, unknown agents) is approvable so nothing hangs.
+const NON_RESEARCH_PRIMARIES = new Set(["build", "plan"])
 
 /** Nudge a research session once if it goes idle with work done but no PASS verdict. */
 export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
@@ -64,7 +74,10 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
         const { type, data: d } = eventOf(ev)
         if (type === "session.created" || type === "session.agent.selected") {
           const sid = d.sessionID
-          if (agentOf(d) === "research" && !isForeign(cfg, d)) primary.add(sid)
+          const agent = agentOf(d)
+          // Track any research-agent *primary* (no parent), so `--agent implementer`
+          // etc. are gated too; subagent sessions are not nudged.
+          if (!d.parentID && agent && RESEARCH_AGENTS.has(agent) && !isForeign(cfg, d)) primary.add(sid)
           else primary.delete(sid)
           continue
         }
@@ -73,7 +86,7 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
         // The verdict is written by the verifier *subagent* (its own session), and
         // runs are done by subagents too — so judge the project, not this session.
         const recs = provRecords(cfg)
-        const worked = recs.some((r) => r.kind === "run" || r.kind === "run_tests")
+        const worked = recs.some((r) => r.kind === "run" || r.kind === "run_tests" || r.kind === "shell")
         const passed = recs.some((r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier")
         if (!worked || passed) continue
         reminded.add(sid)
@@ -94,15 +107,55 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
   return () => controller.abort()
 }
 
-// Non-research *primary* agents whose asks are left to the user. Everything else
-// (harness subagents, `explore`, unknown agents) is approvable so nothing hangs.
-const NON_RESEARCH_PRIMARIES = new Set(["build", "plan"])
-
 export function registerAutoApprover(ctx: any, cfg: ResearchConfig) {
   if (cfg.limits.autoApprove === false) return undefined
   const controller = new AbortController()
   const research = new Set<string>()
   const nonResearch = new Set<string>()
+  const child = new Set<string>() // known subagent sessions (must never hang)
+  // Asks that arrived before their session was classified are deferred briefly, so
+  // a `build`/`plan` ask that races `session.created` is not wrongly approved.
+  const pending = new Map<string, string[]>()
+  const timers = new Map<string, ReturnType<typeof setTimeout>>()
+
+  const reply = async (sid: string, id: string) => {
+    try {
+      await ctx.permission.reply({
+        sessionID: sid,
+        requestID: id,
+        decision: "once",
+        message: "auto-approved (research harness)",
+      })
+    } catch {}
+  }
+  const clearTimer = (sid: string) => {
+    const t = timers.get(sid)
+    if (t) {
+      clearTimeout(t)
+      timers.delete(sid)
+    }
+  }
+  const approvePending = (sid: string) => {
+    const ids = pending.get(sid)
+    pending.delete(sid)
+    clearTimer(sid)
+    if (ids) for (const id of ids) void reply(sid, id)
+  }
+  const classify = (sid: string, agent: string | undefined, foreign: boolean, isChild: boolean) => {
+    if (!sid) return
+    if (isChild) child.add(sid)
+    if (agent && RESEARCH_AGENTS.has(agent) && !foreign) {
+      research.add(sid)
+      nonResearch.delete(sid)
+      approvePending(sid)
+    } else if (agent && (NON_RESEARCH_PRIMARIES.has(agent) || foreign)) {
+      nonResearch.add(sid)
+      research.delete(sid)
+      pending.delete(sid)
+      clearTimer(sid)
+    }
+  }
+
   void (async () => {
     try {
       for await (const ev of ctx.event.subscribe({
@@ -110,31 +163,30 @@ export function registerAutoApprover(ctx: any, cfg: ResearchConfig) {
         signal: controller.signal,
       })) {
         const { type, data: d } = eventOf(ev)
-        if (type === "session.created" || type === "session.agent.selected") {
-          const sid = d.sessionID
-          const agent = agentOf(d)
-          if (sid && agent && RESEARCH_AGENTS.has(agent) && !isForeign(cfg, d)) {
-            research.add(sid)
-            nonResearch.delete(sid)
-          } else if (sid && agent && (NON_RESEARCH_PRIMARIES.has(agent) || isForeign(cfg, d))) {
-            nonResearch.add(sid)
-            research.delete(sid)
-          }
-          // else: unknown/absent agent -> leave unclassified (approved)
+        if (type.startsWith("session.")) {
+          classify(d.sessionID, agentOf(d), isForeign(cfg, d), !!d.parentID)
           continue
         }
         if (!d.sessionID || !d.id) continue
-        // Approve research sessions; leave known build/plan (or other projects) to
-        // the user; approve unknown sessions so a subagent never hangs.
-        if (nonResearch.has(d.sessionID) && !research.has(d.sessionID)) continue
-        try {
-          await ctx.permission.reply({
-            sessionID: d.sessionID,
-            requestID: d.id,
-            decision: "once",
-            message: "auto-approved (research harness)",
-          })
-        } catch {}
+        if (research.has(d.sessionID) || child.has(d.sessionID)) {
+          void reply(d.sessionID, d.id)
+          continue
+        }
+        if (nonResearch.has(d.sessionID)) continue // leave to the user
+        // Unclassified primary: defer briefly; approve if still unknown.
+        const arr = pending.get(d.sessionID) ?? []
+        arr.push(d.id)
+        pending.set(d.sessionID, arr)
+        if (!timers.has(d.sessionID)) {
+          timers.set(
+            d.sessionID,
+            setTimeout(() => {
+              timers.delete(d.sessionID)
+              if (nonResearch.has(d.sessionID)) pending.delete(d.sessionID)
+              else approvePending(d.sessionID)
+            }, 1500),
+          )
+        }
       }
     } catch {}
   })()
