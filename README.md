@@ -1,10 +1,10 @@
 # Research Harness
 
-> A plugin for **verifiable** AI work in OpenCode. Instead of trusting the model's
-> word, it makes the agent write a plan (a **spec**), build an independent automated
-> check (an **oracle**), implement, and have a separate non-editing agent sign off.
-> Installs once, globally (a single config entry). The core isn't physics-specific;
-> an optional SRW (physics) pack exists.
+> An OpenCode plugin that makes an AI coding agent show its work: instead of
+> trusting the model's word, it forces a **spec**, an independent automated check
+> (an **oracle**), and a separate non-editing **verifier** that signs off. Installs
+> once, globally. The core isn't physics-specific; an optional SRW (physics) pack
+> exists.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2.3+](https://img.shields.io/badge/opencode-v2.3-blue)
@@ -14,19 +14,20 @@
 
 **OpenCode** ([opencode.ai](https://opencode.ai)) is an AI coding agent (a terminal
 CLI/TUI). You pick an **agent** per session (`build`/`plan` are OpenCode's built-in
-coding agents); an agent can spawn **subagents** (child agents), load **skills** (process docs), register
-**hooks** (runtime callbacks), and call **tools** — OpenCode's `shell` (a shell
-string), `edit`, `write`, plus the harness's `run` (one program + args). OpenCode
-asks permission before some actions (`ask` = prompt, or `allow`/`deny`). The
-harness injects `pipefail` into shells (so `a | b` fails if `a` does).
+coding agents); an agent can spawn **subagents** (child agents), load **skills**
+(process docs), register **hooks** (runtime callbacks), and call **tools** (`shell`,
+`edit`, `write`). OpenCode asks permission before some actions (`ask` = prompt, or
+`allow`/`deny`).
+
+**This plugin** adds a `research` agent, the subagents below, skills, and the `run`
+tool + gates; it injects `pipefail` into shells (so `a | b` fails if `a` does).
 
 Terms used below: **the harness** = the plugin at runtime (its tools, hooks, gates,
 state); **gate** = a hook that blocks or nudges an action (e.g. no code before a
 spec); **falsify** = attack a result to try to break it; **spec** = a written contract (goal, interfaces,
 definition of done); **fixture** = the concrete inputs a check runs on;
-**reference** = the trusted computation the check compares against; **oracle** =
-the machine-checkable check itself — the reference comparison **plus property
-checks** (a bound, an invariance, an error that tracks truth);
+**reference** = the trusted computation the check compares against; **oracle** = the machine-checkable check (testing sense: the reference comparison
+**plus property checks** — a bound, an invariance, an error that tracks truth);
 **negative control** = a run that must fail (proving the oracle is discriminating);
 **cross-check** = a second, independent method confirming a result; **verdict** =
 the verifier's structured PASS/FAIL; **provenance** = the append-only run log;
@@ -39,8 +40,8 @@ passes, so it derives independently (a request, not enforced).
 `checker` (builds the oracle), `implementer` (writes the code), `critic` (attacks
 it), `verifier` (judges), `scout` (literature), `drafter` (write-up).
 
-This README covers *using* the plugin; the deeper design is in `ARCHITECTURE.md`.
-(The Repository layout / Extending sections are for maintainers.)
+**Read this to use the plugin**; the design lives in `ARCHITECTURE.md`, and the
+Repository layout / Extending sections are for maintainers.
 
 ## Why
 
