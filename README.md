@@ -1,10 +1,10 @@
 # Research Harness
 
-> A plugin that makes an AI coding agent (OpenCode) work like a careful researcher:
-> write a spec, build an independent machine check, implement, and have a separate
-> read-only agent sign off — so every result is *verifiable*, not just the model's
-> say-so. Installs once, globally; the core is subject-agnostic (an optional physics
-> pack exists).
+> A plugin for **verifiable** AI work in OpenCode. Instead of trusting the model's
+> word, it makes the agent write a plan (a **spec**), build an independent automated
+> check (an **oracle**), implement, and have a separate read-only agent sign off.
+> Installs once, globally; the core is subject-agnostic (an optional physics pack
+> exists).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2.3+](https://img.shields.io/badge/opencode-v2.3-blue)
@@ -33,8 +33,12 @@ the verifier's structured PASS/FAIL; **provenance** = the append-only run log;
 **SRW** = Synchrotron Radiation Workshop, a physics library; **pack** = an optional
 bundle of skills (the SRW one).
 
+**Roles** (subagents the agent delegates to): `architect` (writes the spec),
+`checker` (builds the oracle), `implementer` (writes the code), `critic` (attacks
+it), `verifier` (judges), `scout` (literature), `drafter` (write-up).
+
 This README covers *using* the plugin (and the why); the deeper design lives in
-`ARCHITECTURE.md`.
+`ARCHITECTURE.md` (both listed under Repository layout).
 
 ## Why
 
