@@ -51,8 +51,26 @@ test("record and verdict append provenance with a tree_hash", async () => {
   expect(v?.tree_hash).toBeDefined()
 })
 
-test("log reads a captured file", async () => {
-  const root = mkd(join(tmpdir(), "rh-log-"))
+test("verdict rejects nc===ol and a non-produced log", async () => {
+  const root = mkd(join(tmpdir(), "rh-vj-"))
+  const { tools } = setup(root)
+  writeFileSync(join(root, "o.log"), "x")
+  await expect(
+    tools.verdict.execute(
+      { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "o.log") },
+      c(),
+    ),
+  ).rejects.toThrow(/differ/)
+  writeFileSync(join(root, "n.log"), "y")
+  await expect(
+    tools.verdict.execute(
+      { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") },
+      c(),
+    ),
+  ).rejects.toThrow(/produced/)
+})
+
+test("log reads a captured file", async () => {  const root = mkd(join(tmpdir(), "rh-log-"))
   const { tools, cfg } = setup(root)
   await tools.record.execute({ kind: "note", note: "hello" }, c())
   const out = await tools.log.execute({ path: statePaths(cfg).provPath, grep: "hello" })

@@ -25,7 +25,8 @@ Method, in order:
 4. **Tamper check**: assertions weakened, values hardcoded, the reference edited,
    the environment sniffed, seeds cherry-picked?
 5. Re-run the oracle yourself (pass `force: true` to `run_tests` so a cached pass
-   from the implementer does not stand in for an execution). Cite the exact
+   from the implementer does not stand in for an execution; the cited `oracle_log`
+   must be a `run`/`run_tests` log — `shell` is not captured). Cite the exact
    commands and results. If the verdict records a non-empty `out_of_scope`, the
    change touched files the spec never named — judge whether that's acceptable.
 

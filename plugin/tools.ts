@@ -2,7 +2,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { cpus, totalmem } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import { dirname, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, headLines, readLog, tailLines, treeHash } from "./exec"
@@ -341,12 +341,21 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const spec = recs.filter((r) => r.kind === "spec" && r.agent === "architect").at(-1)
           const files = spec?.params?.files
           if (Array.isArray(files) && files.length) {
+            const norm = (s: string) => relative(cfg.root, resolve(cfg.root, String(s))).replace(/^\.\//, "")
+            const inFiles = (p: string) =>
+              files.some((f) => {
+                const n = norm(f)
+                return p === n || p.startsWith(n.replace(/\/$/, "") + "/")
+              })
+            const state = cfg.paths.stateDir.replace(/\/$/, "")
             outOfScope = changedPaths(cfg.root).filter(
               (p) =>
-                !files.some((f) => p === f || p.startsWith(String(f).replace(/\/$/, "") + "/")) &&
-                !/(^|\/)specs?\//.test(p) &&
-                !/(^|\/)tests?\//.test(p) &&
-                !p.startsWith(cfg.paths.stateDir),
+                !inFiles(p) &&
+                !/(^|\/)specs?(\/|$)/i.test(p) &&
+                !/(^|\/)tests?(\/|$)/i.test(p) &&
+                !/(^|\/)oracle(\/|$)/i.test(p) &&
+                p !== state &&
+                !p.startsWith(state + "/"),
             )
           }
         } catch {}

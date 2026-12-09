@@ -1,9 +1,9 @@
 import { afterAll, expect, test } from "bun:test"
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { ensureGitRepo, execCapture, git, treeHash } from "./exec"
+import { ensureGitRepo, changedPaths, execCapture, git, treeHash } from "./exec"
 
 const dirs: string[] = []
 const mkd = (p: string) => {
@@ -59,6 +59,27 @@ test("treeHash handles an untracked file with a space in its name", () => {
   const h1 = treeHash(root)
   writeFileSync(join(root, "my file.txt"), "2")
   expect(treeHash(root)).not.toBe(h1) // porcelain quotes it; must read the real name
+})
+
+test("changedPaths is root-relative, handles spaces, strips a nested prefix", () => {
+  const parent = mkd(join(tmpdir(), "rh-cp-"))
+  const g = (dir: string, a: string) => Bun.spawnSync(["git", "-C", dir, ...a.split(" ")])
+  g(parent, "init -q")
+  g(parent, "config user.email a@b")
+  g(parent, "config user.name t")
+  writeFileSync(join(parent, "a.txt"), "1")
+  g(parent, "add -A")
+  g(parent, "commit -qm x")
+  writeFileSync(join(parent, "a.txt"), "2") // tracked change
+  writeFileSync(join(parent, "my file.txt"), "1") // untracked with a space
+  expect(changedPaths(parent)).toContain("a.txt")
+  expect(changedPaths(parent)).toContain("my file.txt")
+
+  // nested project: paths must be relative to the project root, not the repo root
+  const sub = join(parent, "sub")
+  mkdirSync(sub)
+  writeFileSync(join(sub, "x.py"), "1")
+  expect(changedPaths(sub)).toContain("x.py")
 })
 
 test("execCapture timeout kills the process group (grandchild holding pipes)", async () => {

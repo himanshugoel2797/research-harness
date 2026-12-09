@@ -151,15 +151,23 @@ export function ensureGitIdentity(root: string, stateDir: string): void {
   git(root, ["config", "user.name", "research-harness"])
 }
 
-/** Paths changed vs HEAD (tracked, staged, untracked), for diff-scope checks. */
+/** Prefix of `root` within its repo (e.g. "sub/" when nested), else "". */
+function rootPrefix(root: string): string {
+  return git(root, ["rev-parse", "--show-prefix"]).out.trim()
+}
+
+/** Paths changed vs HEAD (tracked, staged, untracked), root-relative, for diff-scope. */
 export function changedPaths(root: string): string[] {
-  const tracked = git(root, ["diff", "--name-only"]).out
-  const staged = git(root, ["diff", "--name-only", "--cached"]).out
-  const untracked = git(root, ["status", "--porcelain", "--untracked-files=all"])
-    .out.split("\n")
-    .filter((l) => l.startsWith("?? "))
-    .map((l) => l.slice(3))
-  return [...new Set([...tracked.split("\n"), ...staged.split("\n"), ...untracked].filter(Boolean))]
+  const prefix = rootPrefix(root)
+  const strip = (p: string) => (prefix && p.startsWith(prefix) ? p.slice(prefix.length) : p)
+  const diffZ = (args: string[]) => git(root, args).out.split("\0").filter(Boolean).map(strip)
+  const tracked = diffZ(["diff", "--name-only", "-z"])
+  const staged = diffZ(["diff", "--name-only", "--cached", "-z"])
+  const untracked = git(root, ["status", "--porcelain", "--untracked-files=all", "-z"]).out
+    .split("\0")
+    .filter((r) => r.startsWith("?? "))
+    .map((r) => strip(r.slice(3)))
+  return [...new Set([...tracked, ...staged, ...untracked].filter(Boolean))]
 }
 
 export function treeHash(root: string, paths?: string[]): string {
@@ -173,9 +181,10 @@ export function treeHash(root: string, paths?: string[]): string {
   h.update(git(root, ["diff", "--cached", ...scope]).out) // staged
   // `git diff` ignores untracked files; hash their contents too, so editing a
   // brand-new (untracked) source file invalidates the test cache.
+  const prefix = rootPrefix(root)
   for (const rec of status.split("\0")) {
     if (!rec.startsWith("?? ")) continue
-    const f = rec.slice(3)
+    const f = prefix && rec.slice(3).startsWith(prefix) ? rec.slice(3).slice(prefix.length) : rec.slice(3)
     try {
       const full = join(root, f)
       h.update(f)
