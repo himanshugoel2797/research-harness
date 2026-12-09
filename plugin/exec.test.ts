@@ -1,9 +1,9 @@
 import { afterAll, expect, test } from "bun:test"
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { ensureGitRepo, changedPaths, execCapture, git, treeHash } from "./exec"
+import { ensureGitIgnored, changedPaths, execCapture, git, treeHash } from "./exec"
 
 const dirs: string[] = []
 const mkd = (p: string) => {
@@ -13,16 +13,33 @@ const mkd = (p: string) => {
 }
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
-test("ensureGitRepo appends the state dir to an existing .gitignore (idempotent)", () => {
+test("ensureGitIgnored is a no-op outside a repo and excludes the state dir inside one (idempotent)", () => {
   const root = mkd(join(tmpdir(), "rh-ign-"))
-  writeFileSync(join(root, ".gitignore"), "node_modules/\n")
-  ensureGitRepo(root, ".research")
-  const text = readFileSync(join(root, ".gitignore"), "utf8")
-  expect(text).toContain(".research/")
-  expect(text).toContain("node_modules/")
-  ensureGitRepo(root, ".research")
-  const count = readFileSync(join(root, ".gitignore"), "utf8").split(/\r?\n/).filter((l) => l.trim() === ".research/").length
+  // No repo yet: must NOT create one.
+  ensureGitIgnored(root, ".research")
+  expect(existsSync(join(root, ".git"))).toBe(false)
+
+  git(root, ["init", "-q"])
+  ensureGitIgnored(root, ".research")
+  const exclude = readFileSync(join(root, ".git", "info", "exclude"), "utf8")
+  expect(exclude).toContain(".research/")
+  ensureGitIgnored(root, ".research")
+  const count = readFileSync(join(root, ".git", "info", "exclude"), "utf8").split(/\r?\n/).filter((l) => l.trim() === ".research/").length
   expect(count).toBe(1)
+})
+
+test("treeHash works without a repo (fs fallback), skips the state dir, tracks edits", () => {
+  const root = mkd(join(tmpdir(), "rh-norepo-"))
+  writeFileSync(join(root, "a.py"), "x=1")
+  const h0 = treeHash(root)
+  writeFileSync(join(root, "a.py"), "x=12") // different size => different hash regardless of mtime
+  expect(treeHash(root)).not.toBe(h0)
+
+  mkdirSync(join(root, ".research"))
+  writeFileSync(join(root, ".research", "cache.json"), "1")
+  const h1 = treeHash(root)
+  writeFileSync(join(root, ".research", "cache.json"), "2") // state dir changes ignored
+  expect(treeHash(root)).toBe(h1)
 })
 
 test("treeHash changes when an untracked file's content changes", () => {

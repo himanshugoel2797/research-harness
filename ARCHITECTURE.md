@@ -81,6 +81,10 @@ autonomous work land is the *task interface*: a **contract** and a
   inspects without re-running.
 - **Provenance**: every `run`/`run_tests` appends argv, cwd, exit code, timeout
   flag, duration, and log path to `state_dir/prov/runs.jsonl`.
+- **Git (opt-in)**: never `git init`s automatically — the `research` agent checks
+  and asks the user. Inside an existing repo, sets a local identity and
+  git-excludes the state dir. `treeHash` falls back to an fs walk outside a repo
+  (else the test cache would never invalidate).
 - **Test throttle**: `run_tests` keys on `git tree hash + argv`; reruns only on
   change/failure; hard per-session cap; `force` bypass.
 - **Destructive/long ops**: `permission.evaluate` sets `ask`.

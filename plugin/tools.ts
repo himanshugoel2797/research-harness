@@ -5,7 +5,7 @@ import { cpus, totalmem } from "node:os"
 import { basename, dirname, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
-import { changedPaths, ensureGitIdentity, execCapture, git, headLines, readLog, tailLines, treeHash } from "./exec"
+import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, tailLines, treeHash } from "./exec"
 import { RESEARCH_AGENTS } from "./hooks"
 
 interface CacheEntry {
@@ -60,15 +60,16 @@ function appendProv(provPath: string, rec: Record<string, unknown>): void {
 export function registerTools(ctx: any, cfg: ResearchConfig) {
   const { logDir, cachePath, provPath } = statePaths(cfg)
   const defaultTimeoutS = cfg.limits.runGateSeconds > 0 ? cfg.limits.runGateSeconds : undefined
-  // Lazily ensure a repo + identity on first tool use, so a `build`/`plan` session
-  // that never calls a harness tool does not get a git repo created for it.
-  let gitReady = false
+  // Set up git state inside an *existing* repo on first harness tool use. Never
+  // `git init` here: the research agent checks and asks the user, so running from
+  // e.g. $HOME doesn't turn the whole home dir into a repo.
+  let gitEnsured = false
   const readyGit = (context: any) => {
     if (!context?.agent || !RESEARCH_AGENTS.has(context.agent)) return
-    if (!gitReady) {
-      gitReady = true
-      ensureGitIdentity(cfg.root, cfg.paths.stateDir)
-    }
+    if (gitEnsured) return
+    if (!isGitRepo(cfg.root)) return
+    gitEnsured = true
+    ensureGitIdentity(cfg.root, cfg.paths.stateDir)
   }
 
   // Harness tools are research-agent-only (they may still be reachable via Code
@@ -128,7 +129,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           peak_rss_kb: res.peakRssKb,
           hardware: hardware(),
           env: input.env,
-          tree_hash: treeHash(cfg.root),
+          tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
           exit_code: res.code,
           timed_out: res.timedOut,
           duration_s: +(res.durationMs / 1000).toFixed(3),
@@ -201,7 +202,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         const paths = (input.paths as string[]) ?? []
         const argv = [...cfg.env.test, ...paths]
         // Hash the whole tree (paths only select which tests run, not what they import).
-        const key = treeHash(cfg.root) + "|" + JSON.stringify(argv)
+        const key = treeHash(cfg.root, { stateDir: cfg.paths.stateDir }) + "|" + JSON.stringify(argv)
         const cache = readCache(cachePath)
         const force = input.force === true
         const prior = cache[key] as CacheEntry | undefined
@@ -383,7 +384,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           cross_check: input.cross_check,
           note: input.note,
           out_of_scope: outOfScope,
-          tree_hash: treeHash(cfg.root),
+          tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
         }
         mkdirSync(dirname(provPath), { recursive: true })
         appendFileSync(provPath, JSON.stringify(rec) + "\n")
@@ -413,7 +414,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           ts: new Date().toISOString(),
           session: context.sessionID,
           agent: context.agent,
-          tree_hash: treeHash(cfg.root),
+          tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
           // A spec pins the base commit so diff-scope works after later commits.
           base_ref:
             String(input.kind ?? "").toLowerCase() === "spec"

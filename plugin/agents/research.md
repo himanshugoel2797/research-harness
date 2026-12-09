@@ -17,6 +17,13 @@ fit (delegate a fresh-context sweep to `explore`); read the prior art
 (`scout`); run a quick, dirty probe; form a rough expectation of the answer
 and its order of magnitude. This is where the fixture comes from.
 
+**Check the ground: is this a git repo?** (`git rev-parse --is-inside-work-tree`.)
+The harness never `git init`s on its own — so if it isn't a repo, ask the user
+(one `question`) whether to `git init`: it makes runs attributable/diffable and
+lets the harness git-exclude its state dir. Init only on a yes; if you cannot ask,
+init is the safe default. (This is why running from `$HOME` no longer turns the
+whole home dir into a repo unless the user agrees.)
+
 Then, if the task is open-ended ("improve X"), use the `question` tool to ask 2–4
 concrete questions and wait:
 

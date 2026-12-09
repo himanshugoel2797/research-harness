@@ -27,7 +27,7 @@ This maps directly to the requested behaviors — every one of them belongs in t
 | (3) avoid shell chaining | harness execs argv directly; PreToolUse validator |
 | (4) subagents with restrictions | spec-time tool allowlist, budget, isolation |
 | (5) verify "done" | Stop hook + independent verifier subagent |
-| (6) auto git init + checkpoints | harness git layer (Aider/Claude-style) |
+| (6) git init (agent-asked) + checkpoints | harness git layer (Aider/Claude-style) |
 | (7) context management | harness-side masking/compaction, not model judgment |
 
 ---

@@ -1,7 +1,7 @@
 // Process execution with guaranteed full-log capture. argv only; never a pipe.
 
 import { createHash } from "node:crypto"
-import { mkdirSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs"
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, existsSync } from "node:fs"
 import { join, resolve } from "node:path"
 
 export function shq(s: string): string {
@@ -122,15 +122,17 @@ function ensureLine(file: string, stateDir: string): void {
   } catch {}
 }
 
-/** Ignore the harness state dir. Uses `.git/info/exclude` so a tracked `.gitignore`
- *  is never dirtied; for a project nested in a parent repo, the parent's exclude is
- *  used (with the repo-relative prefix) rather than creating a nested repo. */
-export function ensureGitRepo(root: string, stateDir: string): void {
-  if (git(root, ["rev-parse", "--is-inside-work-tree"]).code !== 0) {
-    git(root, ["init", "-q"])
-    ensureLine(join(root, ".gitignore"), stateDir)
-    return
-  }
+/** True when `root` is inside a git work tree. Never creates one. */
+export function isGitRepo(root: string): boolean {
+  return git(root, ["rev-parse", "--is-inside-work-tree"]).code === 0
+}
+
+/** Keep the harness state dir out of git status, assuming `root` is in a repo.
+ *  Uses `.git/info/exclude` so a tracked `.gitignore` is never dirtied; for a
+ *  project nested in a parent repo, the parent's exclude is used (with the
+ *  repo-relative prefix). No-op outside a repo — we never `git init` here. */
+export function ensureGitIgnored(root: string, stateDir: string): void {
+  if (!isGitRepo(root)) return
   const prefix = git(root, ["rev-parse", "--show-prefix"]).out.trim()
   if (prefix === "") {
     const exclude = git(root, ["rev-parse", "--git-path", "info/exclude"]).out.trim()
@@ -143,9 +145,11 @@ export function ensureGitRepo(root: string, stateDir: string): void {
   ensureLine(exclude, prefix.replace(/\/$/, "/") + stateDir)
 }
 
-/** Ensure a repo + identity exist, so agent commits and diffs work. */
+/** Ensure the state dir is ignored and a commit identity exists — inside a repo
+ *  only (no `git init`; the research agent checks and asks the user). */
 export function ensureGitIdentity(root: string, stateDir: string): void {
-  ensureGitRepo(root, stateDir)
+  if (!isGitRepo(root)) return
+  ensureGitIgnored(root, stateDir)
   if (git(root, ["config", "user.email"]).out.trim()) return
   git(root, ["config", "user.email", "harness@local"])
   git(root, ["config", "user.name", "research-harness"])
@@ -171,10 +175,44 @@ export function changedPaths(root: string, base?: string): string[] {
   return [...new Set([...tracked, ...untracked].filter(Boolean))]
 }
 
-export function treeHash(root: string, paths?: string[]): string {
+const TREE_SKIP = new Set([".git", "node_modules", "__pycache__", ".pytest_cache", ".venv", ".env", "venv"])
+
+/** Working-tree hash when `root` is not a repo: relative paths + sizes + mtimes.
+ *  Symlinked directories are not followed (avoids loops and walking out of tree). */
+function fsTreeHash(root: string, stateDir: string): string {
+  const h = createHash("sha256")
+  const skip = new Set([...TREE_SKIP, stateDir.replace(/\/$/, "")])
+  const walk = (dir: string, rel: string): void => {
+    let entries
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    for (const e of entries) {
+      const child = rel ? rel + "/" + e.name : e.name
+      if (e.isDirectory()) {
+        if (!skip.has(e.name)) walk(join(dir, e.name), child)
+      } else if (e.isFile()) {
+        try {
+          const st = statSync(join(dir, e.name))
+          h.update(child + "\0" + st.size + ":" + st.mtimeMs + "\0")
+        } catch {}
+      }
+    }
+  }
+  walk(root, "")
+  return h.digest("hex")
+}
+
+export function treeHash(root: string, opts: { paths?: string[]; stateDir?: string } = {}): string {
+  // No repo (we never `git init`): fall back to a filesystem walk, else the hash
+  // would be constant and the test cache would serve stale passes forever.
+  if (!isGitRepo(root)) return fsTreeHash(root, opts.stateDir ?? ".research")
   const h = createHash("sha256")
   h.update(git(root, ["rev-parse", "HEAD"]).out)
-  const scope = paths && paths.length ? ["--", ...paths] : []
+  const scope = opts.paths && opts.paths.length ? ["--", ...opts.paths] : []
   // NUL-delimited so paths with spaces/quotes/unicode are exact.
   const status = git(root, ["status", "--porcelain", "--untracked-files=all", "-z", ...scope]).out
   h.update(status)

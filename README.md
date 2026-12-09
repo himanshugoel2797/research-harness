@@ -60,9 +60,11 @@ sandbox (see Honest scope):
   set `auto_approve: false` to be prompted.
 - **Subagents are allowlisted and budgeted** (the per-role write split is opt-in —
   see Agents), and a **verifier that cannot edit** decides "done".
-- **Git setup on first harness tool use** (the `research` agent only): `git init`
-  if the project isn't a repo, and a local git identity (`research-harness
-  <harness@local>`) if none exists — so runs are attributable and diffable.
+- **Git is opt-in** (the `research` agent only): the harness never `git init`s on
+  its own — the agent checks and asks you first (so running from `$HOME` doesn't
+  repo-ify your whole home dir). In an existing repo it adds a local identity
+  (`research-harness <harness@local>`) and git-excludes the state dir — so runs are
+  attributable and diffable.
 - **Provenance records** for every `run`/`run_tests` (command, cwd, exit code,
   duration, log path, a hash of the tracked tree; `shell` records command + agent).
   So runs are attributable, diffable, and reproducible.
@@ -100,9 +102,9 @@ builds the oracle; `critic` falsifies and demands an independent cross-check;
 
 ### Side effects
 
-Two things reach outside `research`: it `git init`s your project if it isn't a repo
-(with a local identity), and it adds `pipefail` to every shell — including
-`build`/`plan`.
+One thing reaches outside `research`: it adds `pipefail` to every shell — including
+`build`/`plan`. Git is opt-in (the agent asks before `git init`; in an existing repo
+it only adds a local identity and a state-dir exclude).
 
 ## Requirements
 
@@ -289,8 +291,8 @@ Every `run`/`run_tests` appends a record to `.research/prov/runs.jsonl`
 (command, cwd, exit code, timeout flag, duration, log path; `run` also records a
 git tree hash, and with `measure: true` a peak-memory + CPU fingerprint), and `shell`
 commands are recorded too. Full logs go under `.research/logs/`. The test cache
-lives in `.research/cache.json`. The default `.research/` is git-ignored (a custom
-`state_dir` is your responsibility).
+lives in `.research/cache.json`. In a repo, the default `.research/` is added to
+`.git/info/exclude` (a custom `state_dir` is your responsibility).
 
 A confined subagent may edit **any path inside the project** (no directory layout
 is assumed); writes outside the project are denied unless they fall under the system

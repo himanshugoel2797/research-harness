@@ -21,6 +21,10 @@ the work must fit (delegate a fresh-context sweep to `explore`); read the prior 
 (`scout`); run a quick dirty probe; form a rough expectation of the answer. The
 fixture comes from here.
 
+First check the ground: is the project a git repo? The harness never `git init`s on
+its own — so if it isn't one, ask the user whether to init (attributable/diffable
+runs; the harness then git-excludes its state dir). Init only on a yes.
+
 Then, if the task is open-ended ("improve X"), ask the user 2–4 concrete questions
 (`question` tool) before speccing: what kind of improvement? what must not change?
 what is the success criterion, and on what fixture? A well-scoped task may skip the
