@@ -83,7 +83,7 @@ grading the agent's homework. And it must be *discriminating*: a PASS cites an
 oracle log **and** a **negative control** — a run where it fails on a wrong or
 unchanged solution (`verdict` requires both).
 
-The oracle covers correctness (via the reference) **plus** property checks:
+The oracle has two parts — a reference comparison and property checks:
 
 - **correctness** — reproduce the trusted reference within tolerance.
 - **the changed property** — the resource the work was meant to cut (memory, cost)
@@ -192,7 +192,7 @@ X's own output. Here X is an SRW (physics library) function — `srwl_wfr_cmd` a
 
 ## Agents
 
-**Primary**: `research` — the mode you select; it orchestrates the loop and
+**Primary**: `research` — the agent you select; it orchestrates the loop and
 delegates the edits. It has no `edit` tool itself (subagents do the editing), and
 its own `run`/`shell` writes are not confined.
 
