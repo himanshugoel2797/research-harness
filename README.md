@@ -1,10 +1,10 @@
 # Research Harness
 
-> An OpenCode plugin that makes an AI coding agent show its work: instead of
-> trusting the model's word, it forces a **spec**, an independent automated check
-> (an **oracle**), and a separate non-editing **verifier** that signs off. Installs
-> once, globally. The core isn't physics-specific; an optional SRW (physics) pack
-> exists.
+> A plugin for OpenCode — a terminal AI coding agent — that makes it show its work:
+> instead of trusting the model's word, it forces a **spec**, an independent
+> automated check (an **oracle**), and a separate non-editing **verifier** that
+> signs off. Installs once, globally. The core isn't physics-specific; an optional
+> SRW (physics) pack exists.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2.3+](https://img.shields.io/badge/opencode-v2.3-blue)
@@ -52,9 +52,9 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
-  compound `shell` command (`a && b`, `a | b`) prompts (`compound_shell: ask`) —
-  except the default `auto_approve` answers the prompt, so it runs; set
-  `auto_approve: false` to actually see the prompt.
+  a compound `shell` command (`a && b`, `a | b`) runs without prompting by default
+  (`compound_shell: ask`, but `auto_approve` answers it); set `auto_approve: false`
+  to be prompted.
 - **Subagents are allowlisted and budgeted** (write scope is opt-in), and a
   **verifier that cannot edit** decides "done".
 - **Git setup on first harness tool use** (the `research` agent only): `git init`
@@ -95,6 +95,9 @@ The oracle covers correctness (via the reference) **plus** property checks:
 `architect` writes the spec; `implementer` derives the method from it; `checker`
 builds the oracle; `critic` falsifies and demands an independent cross-check;
 `verifier` judges. (Roles, including `scout` and `drafter`, are listed under Agents.)
+
+**Two things touch outside `research`:** it `git init`s your project if it isn't a
+repo (with a local identity), and it adds `pipefail` to every shell. See Why.
 
 ## Requirements
 
