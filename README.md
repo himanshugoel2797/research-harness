@@ -91,22 +91,25 @@ Oracle = the reference (correctness) **plus** property checks:
 - **bias** — a stochastic scheme must converge to truth under repetition and buy
   accuracy at equal cost.
 
-### Don't leak the method
+### Give the problem, not the method
 
-The oracle only tests what the solver didn't already know. So give the *problem*
-and the acceptance bar, **not the method** — let the agent derive; the
-**verifier** decides on the oracle's evidence. Naming the method, or its building
-blocks (the cost form, the free parameter, the scheme), hands over part of the
-answer.
+Research is *discovering* the method, not being handed it. So give the *problem*
+and the acceptance bar, and let the agent derive — the **verifier** decides on the
+oracle's evidence. Naming the method, or its building blocks (the cost form, the
+free parameter, the scheme), hands over part of the answer.
 
-When the trusted reference is prior art, this is an **independent replication**:
-the agent re-derives the *method* — which may itself be novel — and the oracle
-checks the *result* against the reference. Replication is a *test*, not the
-definition of research, and only one way (analytic ground truth is stronger) to
-know the derivation — not just the code — is right. The method *name* is not the
-oracle; matching ground truth + the property checks is.
+When the solution is genuinely unknown the method gets discovered regardless; the
+"don't leak the method" requirement only bites when a *known* solution exists —
+i.e. when you *test* the harness on a problem that already has an answer. Then
+withhold the *solution*, not the prior art (the agent should read the existing
+machinery to ground the fixture). The task is an **independent replication**: the
+agent re-derives the method — which may itself be novel — and the oracle checks
+the result against the reference. Replication is a *test*, not the definition of
+research, and only one way (analytic ground truth is stronger) to know the
+derivation, not just the code, is right.
 
-`architect` writes this spec; `implementer` derives; `oracle` builds the
+The method *name* is not the oracle; matching ground truth + the property checks
+is. `architect` writes this spec; `implementer` derives; `oracle` builds the
 grounded checks; `physics-critic` demands an independent cross-check; `verifier`
 judges.
 
