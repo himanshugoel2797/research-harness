@@ -3,8 +3,8 @@
 > A plugin for **verifiable** AI work in OpenCode. Instead of trusting the model's
 > word, it makes the agent write a plan (a **spec**), build an independent automated
 > check (an **oracle**), implement, and have a separate read-only agent sign off.
-> Installs once, globally; the core is subject-agnostic (an optional physics pack
-> exists).
+> Installs once (a global config entry); the core is subject-agnostic (an optional
+> physics pack exists).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2.3+](https://img.shields.io/badge/opencode-v2.3-blue)
@@ -38,8 +38,8 @@ style.
 `checker` (builds the oracle), `implementer` (writes the code), `critic` (attacks
 it), `verifier` (judges), `scout` (literature), `drafter` (write-up).
 
-This README covers *using* the plugin (and the why); the deeper design lives in
-`ARCHITECTURE.md` (both listed under Repository layout).
+This README covers *using* the plugin; the deeper design is in `ARCHITECTURE.md`,
+and Layout/Extending are for maintainers.
 
 ## Why
 
@@ -50,9 +50,9 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
-  compound `shell` command (`a && b`, `a | b`) is gated by `compound_shell` (default
-  `ask`); but `auto_approve` (below) answers asks by default, so it proceeds — set
-  `auto_approve: false` to actually be asked.
+  a compound `shell` command (`a && b`, `a | b`) is allowed by default — it's `ask`
+  (`compound_shell`) but `auto_approve` answers asks; set `auto_approve: false` to
+  be prompted.
 - **Subagents are allowlisted and budgeted** (write scope is opt-in), and a
   **verifier that cannot edit** decides "done".
 - **Git setup on first harness tool use** (the `research` agent only): `git init`
@@ -145,13 +145,14 @@ the agent from there; those paths are real. The SRW prompt is illustrative.)*
 
 Same loop, inside `examples/quad/`: a spec with a style anchor (`scripts/fib.py`);
 `checker` writes the oracle (`pytest tests/test_quad.py`); `implementer` implements;
-`verifier` ends `VERDICT: PASS`.
+`verifier` ends `VERDICT: PASS`. *(The sample is three files: `scripts/fib.py` the
+anchor, `scripts/quad.py` the target, `tests/test_quad.py` the oracle.)*
 
-### Example — an open-ended research task (SRW pack)
+### Example — an open-ended research task
 
-*(SRW is a physics library — ignore the names. The shape: speed up X without
-changing its output, checked against X's own output. `CSD` = cross-spectral
-density; `srwl_*` are SRW functions.)*
+*(A speed-up task: make X much faster without changing its output, checked against
+X's own output. Here X is an SRW (physics library) function — ignore the names;
+`CSD` = cross-spectral density.)*
 
 ```
 > Make SRW's coherent mode decomposition (CMD) work on much larger meshes. Today
