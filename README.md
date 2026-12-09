@@ -14,12 +14,14 @@
 **OpenCode** is an AI coding agent (a terminal CLI/TUI). It has selectable
 **agents** (`build`/`plan` are built in), and supports **subagents** (child agents
 an agent spawns), **skills** (process docs), **hooks** (runtime callbacks), and
-**tools** (`run`, `edit`, …).
+**tools** — including `run` (one program + args), `shell` (a shell string), and
+`edit`.
 
 Method words used below: **spec** = a written contract (goal, interfaces,
 definition of done); **oracle** = the machine-checkable check; **negative
 control** = a run that must fail; **verdict** = the verifier's structured
-PASS/FAIL; **provenance** = the append-only run log.
+PASS/FAIL; **provenance** = the append-only run log; **SRW** = Synchrotron
+Radiation Workshop, the physical-optics library the optional pack targets.
 
 ## Why
 
@@ -30,11 +32,14 @@ model to apply:
 - **Tests are throttled and cached** by content hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a bounded tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
-  a compound `shell` command (`a && b`, `a | b`) is flagged (ask/deny).
+  compound `shell` command (`a && b`, `a | b`) is gated (`compound_shell`, default
+  `ask`).
 - **Subagents are restricted and budgeted**, and a **verifier that cannot edit**
   decides "done".
-- **Git repo + identity (`user.name`/`email`) ensured on first harness tool use** (research agents only)
-  and **provenance records** for every `run`/`run_tests` (command, cwd, exit code,
+- **Git repo + local identity ensured on first harness tool use** (research agents
+  only) — `git init` if needed, a local commit identity set — so runs are
+  attributable and diffable.
+- **Provenance records** for every `run`/`run_tests` (command, cwd, exit code,
   duration, log path, git tree hash; `shell` records command + agent).
 - **Runs are reproducible**: code hash (tree hash), params, logs, outputs.
 
@@ -103,7 +108,7 @@ The oracle is the reference (correctness) **plus** property checks:
 `architect` writes the spec; `implementer` derives the method from it; `checker`
 builds the oracle; `critic` demands an independent cross-check; `verifier` judges.
 
-*(The prompts below are illustrative, not files in this repo — the paths in them
+*(The inputs below are illustrative, not files in this repo — the paths in them
 (`scripts/quad.py`, `specs/`) are hypothetical.)*
 
 ### Example — a small task
@@ -117,7 +122,10 @@ Same loop: `specs/quad.md` with a style anchor (`scripts/fib.py` — a file to m
 for style); `checker` writes the oracle (`pytest tests/test_quad.py`); `implementer`
 implements; `verifier` ends `VERDICT: PASS`.
 
-### Example — an open-ended research task (SRW)
+### Example — an open-ended research task (SRW pack)
+
+*(`CSD` = cross-spectral density; `srwl_wfr_cmd`/`srwl_bl` are SRW's own
+functions. The shape is generic.)*
 
 ```
 > Make SRW's coherent mode decomposition (CMD) work on much larger meshes. Today
@@ -127,9 +135,6 @@ implements; `verifier` ends `VERDICT: PASS`.
   Reference = SRW's dense CMD on the same CSD. Validate numerically.
   Don't open the reference module until it passes.
 ```
-
-*(SRW = the bundled physical-optics pack; `CSD` = cross-spectral density;
-`srwl_wfr_cmd`/`srwl_bl` are SRW's own functions. The shape is generic.)*
 
 ### Example — use one subagent
 
@@ -171,8 +176,9 @@ role with the `edit` tool may write anywhere in the project (set
 
 ## Skills
 
-**Core** (always): `research-loop`, `validation`, `paper-drafting`, `literature`,
-`research-config`. **SRW pack** (registered only when the project looks SRW —
+**Core** (always): `research-loop` (the loop), `validation` (how to validate),
+`paper-drafting` (the write-up), `literature` (sourcing), `research-config` (the
+options). **SRW pack** (registered only when the project looks SRW —
 `srwpy` in the files or dependencies — or `skill_packs: ["srw"]`): `srw-api`, `srw-scripting`,
 `srw-conventions`, `srw-build`, `srw-propagation`, `srw-tuning`, `srw-analysis`,
 `run-diff`, `skill-maintenance`. Skills are advertised and load on demand
@@ -282,10 +288,10 @@ scripts/ci/validate.py CI validator
 Add a skill by creating `plugin/skills/<id>/SKILL.md` (frontmatter `name` +
 `description`); it registers automatically (add it to `DOMAIN_SKILLS` in
 `plugin/roles.ts` if it is domain-specific). Add a subagent with
-`plugin/agents/<id>.md` and register its id in **five** places: `ALLOW` and
-`SPAWNABLE` (`plugin/roles.ts`), `RESEARCH_AGENTS` and `SPEC_FIRST_AGENTS`
-(`plugin/hooks.ts`), and `DEFAULT_STEPS` (`plugin/config.ts`). Run the harness's own
-tests with `bun test plugin`.
+`plugin/agents/<id>.md`, then register its id in **five** places: `ALLOW` (its
+tools) and `SPAWNABLE` (who may spawn it) in `plugin/roles.ts`; `RESEARCH_AGENTS`
+and `SPEC_FIRST_AGENTS` in `plugin/hooks.ts`; and `DEFAULT_STEPS` (its step cap) in
+`plugin/config.ts`. Run the harness's own tests with `bun test plugin`.
 
 ## License
 
