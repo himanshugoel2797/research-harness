@@ -10,7 +10,7 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
 ```jsonc
 {
   "plugins": [
-    { "package": "/path/to/srw-harness/plugin",
+    { "package": "/path/to/research-harness/plugin",
       "options": {
         "python": ".env/bin/python",          // else auto-detected, else python3
         "test_command": ["python", "-m", "pytest", "-q"], // else auto-detected
@@ -64,6 +64,7 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
 
 ## Notes
 
-- Options are read when the plugin loads (restart to pick up changes).
+- Options reload when the config is saved; a changed local dependency may still
+  need a restart.
 - Nothing is required: with no options the defaults above apply and the harness
   just works.

@@ -7,7 +7,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2](https://img.shields.io/badge/opencode-v2-blue)
-[![ci](https://github.com/himanshugoel2797/srw-harness/actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![ci](https://github.com/himanshugoel2797/research-harness/actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
 ## Why
 
@@ -22,9 +22,9 @@ apply:
 - **Subagents are restricted and budgeted**, and a **verifier that cannot edit**
   decides "done".
 - **Git repo/identity ensured on first harness tool use** (research agents only)
-  and **provenance records** for every run (command, cwd, exit code, duration, log
-  path, tree hash).
-- **Everything is reproducible**: code hash (tree hash), params, logs, outputs.
+  and **provenance records** for every `run`/`run_tests` (command, cwd, exit code,
+  duration, log path, tree hash; `shell` records command + agent).
+- **Runs are reproducible**: code hash (tree hash), params, logs, outputs.
 
 ## How it works
 
@@ -41,7 +41,7 @@ verify) and delegates to subagents.
 
 ## Requirements
 
-- **OpenCode v2** (v2.3+). Not compatible with V1.
+- **OpenCode v2** (known-good on v2.3+). Not compatible with V1.
 - A project-local interpreter is auto-detected (`.env/bin/python`, `.venv/bin/python`,
   `venv/bin/python`, and `Scripts/` variants); otherwise `python3`. The test
   command is auto-detected per ecosystem (pytest / `npm test` / `cargo test` /
@@ -49,9 +49,11 @@ verify) and delegates to subagents.
 
 ## Install
 
-```sh
-opencode plugin add /path/to/srw-harness/plugin
-#   …or add "/path/to/srw-harness/plugin" to `plugins` in ~/.config/opencode/opencode.jsonc
+Add the plugin directory to `plugins` in `~/.config/opencode/opencode.jsonc`
+(`plugin add` installs *packages*; a local path is configured directly):
+
+```jsonc
+{ "plugins": ["/path/to/research-harness/plugin"] }
 ```
 
 Then select the **Research** agent (like `build`/`plan`). That's it.
@@ -75,6 +77,10 @@ truth — an existing implementation, a real tool, a test). If you don't, the
 `architect` will find or build one first. Without an oracle you're just grading
 the agent's homework.
 
+An oracle that passes anything proves nothing: a PASS must also cite a **negative
+control** — a produced run where the oracle *fails* on a wrong or unchanged
+solution (the `verdict` tool requires both logs).
+
 Oracle = the reference (correctness) **plus** property checks:
 
 - **correctness** — reproduce the trusted reference within tolerance; the solver
@@ -88,15 +94,17 @@ Oracle = the reference (correctness) **plus** property checks:
 ### Don't leak the method
 
 The oracle only tests what the solver didn't already know. So give the *problem*
-and the acceptance bar, **not the method** — let the agent derive; the **oracle**
-decides. Naming the method, or its building blocks (the cost form, the free
-parameter, the scheme), hands over part of the answer.
+and the acceptance bar, **not the method** — let the agent derive; the
+**verifier** decides on the oracle's evidence. Naming the method, or its building
+blocks (the cost form, the free parameter, the scheme), hands over part of the
+answer.
 
-When the trusted reference is prior art, this is an **independent replication** —
-the agent re-derives a known result and the oracle checks it. That is a *test*,
-not the definition of research: it is how you know the *derivation*, not just the
-code, is right. The method *name* is not the oracle; matching ground truth + the
-property checks is.
+When the trusted reference is prior art, this is an **independent replication**:
+the agent re-derives the *method* — which may itself be novel — and the oracle
+checks the *result* against the reference. Replication is a *test*, not the
+definition of research, and only one way (analytic ground truth is stronger) to
+know the derivation — not just the code — is right. The method *name* is not the
+oracle; matching ground truth + the property checks is.
 
 `architect` writes this spec; `implementer` derives; `oracle` builds the
 grounded checks; `physics-critic` demands an independent cross-check; `verifier`
@@ -114,8 +122,11 @@ the problem and the fixture but not the method:
   Don't open the reference module until it passes.
 ```
 
+*(`CSD` = cross-spectral density; `srwl_wfr_cmd` and `srwl_bl` are SRW's own
+functions — the point is the task, not the jargon.)*
+
 Here the oracle is the reference plus the memory/coverage/bias checks above; the
-*name* of the method is never given — an independent replication of prior art.
+*name* of the method is never given — an independent replication of the result.
 This is one domain — the same recipe applies to any task with a trusted reference.
 
 ### Example — a small task
@@ -169,10 +180,11 @@ edit tool* may edit any in-project path. Set `role_write_roots` to enforce a spl
 ## Skills
 
 **Core** (always): `research-loop`, `validation`, `paper-drafting`, `literature`,
-`research-config`. **SRW pack** (registered only when the project looks SRW — a
-`srwpy/` dir — or `skill_packs: ["srw"]`): `srw-api`, `srw-scripting`,
+`research-config`. **SRW pack** (registered only when the project looks SRW —
+`srwpy` in the tree or the deps — or `skill_packs: ["srw"]`): `srw-api`, `srw-scripting`,
 `srw-conventions`, `srw-build`, `srw-propagation`, `srw-tuning`, `srw-analysis`,
-`run-diff`, `skill-maintenance`. Skills are advertised and load on demand.
+`run-diff`, `skill-maintenance`. Skills are advertised and load on demand (the
+two method skills auto-invoke).
 
 ## Enforcement
 
@@ -208,7 +220,7 @@ No config file. Defaults are built in; override globally via plugin `options` in
 ```jsonc
 {
   "plugins": [
-    { "package": "/path/to/srw-harness/plugin",
+    { "package": "/path/to/research-harness/plugin",
       "options": {
         "python": ".env/bin/python",          // else auto-detected, else python3
         "test_command": ["python", "-m", "pytest", "-q"], // else auto-detected
@@ -268,6 +280,7 @@ plugin/
   agents/research.md  the `research` primary agent (the method)
   agents/*.md     restricted subagents
   skills/*/SKILL.md
+ARCHITECTURE.md        design of record
 docs/design-notes.md   background research behind the design
 scripts/ci/validate.py CI validator
 ```
