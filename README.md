@@ -30,10 +30,10 @@ model to apply:
 - **Tests are throttled and cached** by content hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a bounded tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
-  compound `shell` command is flagged (ask/deny).
+  a compound `shell` command (`a && b`, `a | b`) is flagged (ask/deny).
 - **Subagents are restricted and budgeted**, and a **verifier that cannot edit**
   decides "done".
-- **Git repo/identity ensured on first harness tool use** (research agents only)
+- **Git repo + identity (`user.name`/`email`) ensured on first harness tool use** (research agents only)
   and **provenance records** for every `run`/`run_tests` (command, cwd, exit code,
   duration, log path, git tree hash; `shell` records command + agent).
 - **Runs are reproducible**: code hash (tree hash), params, logs, outputs.
@@ -79,7 +79,7 @@ few scope questions — answer them. (In non-interactive mode — `opencode run`
 questions are auto-cancelled and it states its assumptions instead.) Then it runs
 the loop and delegates to subagents.
 
-Subagents run as **visible child sessions** and report back. The `verifier` cannot
+Subagents run as **visible child sessions** (nested agent runs) and report back. The `verifier` cannot
 edit files (no edit tools), records a `verdict`, and ends with `VERDICT: PASS/FAIL`;
 only a recorded PASS counts as done (a gate nudges a session that goes idle without
 one).
@@ -109,13 +109,13 @@ builds the oracle; `critic` demands an independent cross-check; `verifier` judge
 ### Example — a small task
 
 ```
-> Add roots(a,b,c) in scripts/quad.py returning the two real roots, plus a test.
+> Add roots(a,b,c) in scripts/quad.py returning the two real roots.
   Follow the pattern in scripts/fib.py.
 ```
 
 Same loop: `specs/quad.md` with a style anchor (`scripts/fib.py` — a file to mirror
-for style) and an oracle (`pytest tests/test_quad.py`); `implementer`; `verifier`
-ends `VERDICT: PASS`.
+for style); `checker` writes the oracle (`pytest tests/test_quad.py`); `implementer`
+implements; `verifier` ends `VERDICT: PASS`.
 
 ### Example — an open-ended research task (SRW)
 
@@ -128,7 +128,8 @@ ends `VERDICT: PASS`.
   Don't open the reference module until it passes.
 ```
 
-*(`CSD` = cross-spectral density; `srwl_wfr_cmd`/`srwl_bl` are SRW functions.)*
+*(SRW = the bundled physical-optics pack; `CSD` = cross-spectral density;
+`srwl_wfr_cmd`/`srwl_bl` are SRW's own functions. The shape is generic.)*
 
 ### Example — use one subagent
 
@@ -148,16 +149,16 @@ ends `VERDICT: PASS`.
 ## Agents
 
 **Primary**: `research` — the mode you select; it orchestrates the loop and
-delegates the edits. It has no `edit` tool itself and (unlike the subagents) is not
-write-confined.
+delegates the edits. It has no `edit` tool itself (subagents do the editing), and
+its own `run`/`shell` writes are not confined.
 
 **Subagents** (the only ones `research` may spawn — `explore` is OpenCode's
-built-in; each has deny-all-then-allow permissions, a `steps` cap, and a per-role
-model). The `Writes` column is *intended* scope: by default any role with the
-`edit` tool may write anywhere in the project — set `role_write_roots` to enforce
-it (writes outside the project are always denied):
+built-in; each is deny-by-default with a step cap and a per-role model). The
+`Intended writes` column is just that — *intended*, not enforced: by default any
+role with the `edit` tool may write anywhere in the project (set
+`role_write_roots` to enforce it; writes outside the project are always denied):
 
-| Agent | Writes | Purpose |
+| Agent | Intended writes | Purpose |
 |---|---|---|
 | `explore` | no | built-in: fast read-only codebase exploration (recon) |
 | `architect` | specs | writes the contract: goal, interfaces, definition of done, the oracle it demands |
@@ -175,7 +176,7 @@ it (writes outside the project are always denied):
 `srwpy` in the files or dependencies — or `skill_packs: ["srw"]`): `srw-api`, `srw-scripting`,
 `srw-conventions`, `srw-build`, `srw-propagation`, `srw-tuning`, `srw-analysis`,
 `run-diff`, `skill-maintenance`. Skills are advertised and load on demand
-(`research-loop` and `validation` auto-invoke).
+(`research-loop` and `validation` load automatically).
 
 ## Enforcement
 
@@ -187,10 +188,10 @@ PASS/FAIL, recorded).
 writing outside the project → deny; spec-before-code gate for
 `implementer`/`checker`/`drafter`; a completion gate that nudges a research session
 idling without a recorded PASS; `pipefail` injection; edit tools hidden from the
-verifier. A `permission.asked` auto-approver keeps **research** sessions unblocked
-(`limits.auto_approve`, default on) — any non-research primary (`build`/`plan` or a
+verifier. An auto-approver for permission prompts keeps **research** sessions unblocked
+(`auto_approve`, default on) — any non-research primary (`build`/`plan` or a
 custom agent) is left to you.
-`run`/`run_tests` are capped by `limits.run_gate_seconds` (override with
+`run`/`run_tests` are capped by `run_gate_seconds` (override with
 `timeout_s`), so a hung command cannot hang the task.
 
 **Honest scope:** the write-scope and spec gates check the `edit`/`write` tools
