@@ -52,9 +52,9 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
-- **`run` takes one program + args** (no shell string) — real exit codes; a
-  a compound `shell` command (`a && b`, `a | b`) runs without prompting by default
-  — it's `ask` (`compound_shell`), but `auto_approve` answers the ask; set
+- **`run` takes one program + args** (no shell string) — real exit codes.
+- **A compound `shell` command** (`a && b`, `a | b`) runs without prompting by
+  default — it's `ask` (`compound_shell`), but `auto_approve` answers the ask; set
   `auto_approve: false` to be prompted.
 - **Subagents are allowlisted and budgeted** (write scope is opt-in), and a
   **verifier that cannot edit** decides "done".
@@ -94,7 +94,7 @@ The oracle has two parts — a reference comparison and property checks:
 
 `architect` writes the spec; `implementer` derives the method from it; `checker`
 builds the oracle; `critic` falsifies and demands an independent cross-check;
-`verifier` judges. (Roles, including `scout` and `drafter`, are listed under Agents.)
+`verifier` judges. (Roles are a convention, not enforced — see Agents.)
 
 ### Side effects
 
@@ -115,19 +115,16 @@ Two things reach outside `research`: it `git init`s your project if it isn't a r
 ## Install
 
 Clone `https://github.com/himanshugoel2797/research-harness` anywhere (e.g.
-`~/src/research-harness`), then add its `plugin/`
-directory to the `plugins` key in `~/.config/opencode/opencode.jsonc` (JSON with
-comments). (The
-`opencode plugin add` CLI installs npm/Git *packages*; a local path is configured
-directly.) The bare string is enough; use the object form (see Configuration) to
-pass options:
+`~/src/research-harness`), then add its `plugin/` directory to the `plugins` array
+in your OpenCode config — `~/.config/opencode/opencode.jsonc` on Linux/macOS:
 
 ```jsonc
 { "plugins": [ { "package": "/path/to/research-harness/plugin" } ] }
 ```
 
-(A bare path string works too; the object form is needed to pass options.) Then
-select the **`research`** agent — pick it in the TUI, or run headless with
+`package` is OpenCode's key for a plugin entry; a local path goes here directly
+(the `opencode plugin add` CLI installs npm/Git *packages* instead). Then select the
+**`research`** agent — pick it in the TUI, or run headless with
 `opencode run --agent research`.
 
 ## How to use it
