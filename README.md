@@ -1,13 +1,25 @@
 # Research Harness
 
-> A **global plugin for OpenCode v2** (an AI coding agent) that gives any project a
-> disciplined set of **subagents and skills** for producing *verifiable* results.
-> Domain-agnostic, with an optional SRW (Synchrotron Radiation Workshop) /
-> physical-optics skill pack.
+> A **global plugin for OpenCode v2** that gives any project a disciplined set of
+> **subagents and skills** for producing *verifiable* results. Domain-agnostic,
+> with an optional SRW (Synchrotron Radiation Workshop) / physical-optics skill
+> pack.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2](https://img.shields.io/badge/opencode-v2-blue)
 [![ci](https://github.com/himanshugoel2797/research-harness/actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+
+## Concepts
+
+**OpenCode** is an AI coding agent (a terminal CLI/TUI). It has selectable
+**agents** (`build`/`plan` are built in), and supports **subagents** (child agents
+an agent spawns), **skills** (process docs), **hooks** (runtime callbacks), and
+**tools** (`run`, `edit`, …).
+
+Method words used below: **spec** = a written contract (goal, interfaces,
+definition of done); **oracle** = the machine-checkable check; **negative
+control** = a run that must fail; **verdict** = the verifier's structured
+PASS/FAIL; **provenance** = the append-only run log.
 
 ## Why
 
@@ -28,21 +40,18 @@ model to apply:
 
 ## How it works
 
-OpenCode is an AI coding agent; this plugin adds a **`research` primary agent** to
-it, selected like the built-in `build`/`plan` agents. It is global (no per-project
-setup) and adds restricted **subagents** (child agents it delegates to), **skills**
-(process docs it loads on demand), and enforcement tools/hooks. `build`/`plan` are
-untouched, except that `pipefail` is injected into every shell (so `a | b` reports
-a failure) and the harness tools are research-only.
+The plugin is **global** (no per-project setup) and adds a **`research` agent**
+(selectable like `build`/`plan`), restricted subagents, skills, and enforcement
+tools/hooks. `build`/`plan` are untouched, except that `pipefail` is injected into
+every shell (so `a | b` reports a failure) and the harness tools are research-only.
 
-It runs one loop: reconnoitre → **spec** (a written contract: goal, interfaces,
-definition of done) + **oracle** (a machine-checkable check) → implement → falsify
-→ verify → write up. There are **no slash-commands**: you switch to the agent and
+The agent runs one loop: reconnoitre → spec + oracle → implement → falsify →
+verify → write up. There are **no slash-commands**: you switch to the agent and
 describe the task; it delegates to subagents.
 
 ## Requirements
 
-- **OpenCode v2** (known-good on v2.3+); not the older V1.
+- **OpenCode v2** (v2.3 or newer).
 - A project-local interpreter is auto-detected (`.env/bin/python`, `.venv/bin/python`,
   `venv/bin/python`, and `Scripts/` variants); otherwise `python3`. The test
   command is auto-detected per ecosystem (pytest / `npm test` / `cargo test` /
@@ -86,13 +95,13 @@ The oracle is the reference (correctness) **plus** property checks:
 - **the changed property** — the resource the work was meant to cut (memory, cost)
   is never materialized, or the intended improvement is otherwise measured.
 - **error bars** — any reported error tracks the true error (coverage).
-- **bias** — a stochastic scheme must converge to truth under repetition and buy
+- **bias** — a randomized method must converge to truth under repetition and buy
   accuracy at equal cost.
 
 `architect` writes the spec; `implementer` derives; `oracle` builds the grounded
 checks; `critic` demands an independent cross-check; `verifier` judges.
 
-*(These are illustrative prompts, not files in this repo — the paths in them
+*(The prompts below are illustrative, not files in this repo — the paths in them
 (`scripts/quad.py`, `specs/`) are hypothetical.)*
 
 ### Example — an open-ended research task
@@ -139,8 +148,11 @@ Same loop: `specs/quad.md` with style anchor (`scripts/fib.py`) and oracle
 delegates the edits. It has no `edit` tool itself and (unlike the subagents) is not
 write-confined.
 
-**Subagents** (the only ones `research` may spawn; the harness ones each have
-deny-`*`-then-allow permissions, a `steps` cap, and a per-role model):
+**Subagents** (the only ones `research` may spawn; each has deny-all-then-allow
+permissions, a `steps` cap, and a per-role model). Writes are confined to the
+project, but the `Writes` column is a *convention* unless you enforce it — by
+default any role with the `edit` tool may write anywhere in the project (set
+`role_write_roots` to pin a role, e.g. hold `oracle` to `tests/`):
 
 | Agent | Writes | Purpose |
 |---|---|---|
@@ -152,10 +164,6 @@ deny-`*`-then-allow permissions, a `steps` cap, and a per-role model):
 | `verifier` | no | read-only, separate from the implementer; judges the oracle and the solution |
 | `critic` | no | adversarial falsification |
 | `drafter` | docs | internal write-up (LaTeX or Markdown) |
-
-Writes are confined to the project, but the column above is a *convention* unless
-you enforce it: by default any role with the `edit` tool may write anywhere in the
-project. Set `role_write_roots` to pin a role (e.g. hold `oracle` to `tests/`).
 
 ## Skills
 
