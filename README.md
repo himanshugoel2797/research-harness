@@ -1,9 +1,9 @@
 # Research Harness
 
-> A **global OpenCode v2 plugin** that gives any project a disciplined set of
-> **subagents and skills** for producing *verifiable* results. The process is
-> **domain-agnostic**; it also ships an optional synchrotron-radiation /
-> physical-optics (SRW) skill pack.
+> A **global plugin for OpenCode v2** (an AI coding agent) that gives any project a
+> disciplined set of **subagents and skills** for producing *verifiable* results.
+> Domain-agnostic, with an optional SRW (Synchrotron Radiation Workshop) /
+> physical-optics skill pack.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2](https://img.shields.io/badge/opencode-v2-blue)
@@ -28,20 +28,20 @@ apply:
 
 ## How it works
 
-The plugin is **global** and always available — no marker file, no per-project
-setup. It adds a **`research` primary agent** you select like `build`/`plan` (in
-the TUI, or `--agent research`), plus restricted subagents, skills, and enforcement
-tools/hooks. `build`/`plan` and ordinary OpenCode use are unaffected — except that
-`pipefail` is injected into every shell (so `a | b` reports a failure), and
-harness tools are research-only.
+The plugin is **global** and always available — no per-project setup. It adds a
+**`research` primary agent**, selected like OpenCode's built-in `build`/`plan`
+agents (in the TUI, or `--agent research`), plus restricted subagents, skills, and
+enforcement tools/hooks. `build`/`plan` are untouched, except that `pipefail` is
+injected into every shell (so `a | b` reports a failure) and the harness tools are
+research-only.
 
-There are **no commands**. You switch to the `research` agent and describe the
-task; it runs the method (reconnoitre → spec → implement → validate → falsify →
-verify) and delegates to subagents.
+There are **no slash-commands**. You switch to the `research` agent and describe
+the task; it runs the method (reconnoitre → spec + oracle → implement → falsify →
+verify → write up) and delegates to subagents.
 
 ## Requirements
 
-- **OpenCode v2** (known-good on v2.3+). Not compatible with V1.
+- **OpenCode v2** (known-good on v2.3+); not the older V1.
 - A project-local interpreter is auto-detected (`.env/bin/python`, `.venv/bin/python`,
   `venv/bin/python`, and `Scripts/` variants); otherwise `python3`. The test
   command is auto-detected per ecosystem (pytest / `npm test` / `cargo test` /
@@ -56,27 +56,27 @@ Add the plugin directory to `plugins` in `~/.config/opencode/opencode.jsonc`
 { "plugins": ["/path/to/research-harness/plugin"] }
 ```
 
-Then select the **Research** agent (like `build`/`plan`). That's it.
+Then select the **`research`** agent (like `build`/`plan`).
 
 ## How to use it
 
 Switch to the **`research` agent**, then describe the task. It reconnoitres first
-(reads the code and examples), and for an open-ended task ("improve X") it will
-**ask a few scope questions** — answer them; it won't guess. (In a non-interactive
-`opencode run` the questions are auto-cancelled and it states its assumptions
-instead.) Then it runs the method and delegates: **spec + fixture + trusted
-reference → independent implement → oracle (grounded numbers) → falsify → verify →
-write up.**
+(reads the code and examples), and for an open-ended task ("improve X") it asks a
+few scope questions — answer them. (In a non-interactive `opencode run` the
+questions are auto-cancelled and it states its assumptions instead.) Then it runs
+the method and delegates to subagents.
 
 Subagents run as **visible child sessions** and report back. The `verifier` cannot
 edit files (no edit tools), records a `verdict`, and ends with `VERDICT: PASS/FAIL`;
-only a recorded PASS is the bar (the gate nudges, it does not hard-block).
+only a recorded PASS counts as done (a gate nudges a session that goes idle without
+one).
 
-**The one thing to get right: name the oracle** — the machine-checkable ground
-truth (an existing implementation, a real tool, a test), written by someone other
-than the solver. Without one you're just grading the agent's homework. And it must
-be *discriminating*: a PASS cites an oracle log **and** a **negative control** — a
-run where it fails on a wrong or unchanged solution (`verdict` requires both).
+**The one thing to get right: the oracle** — a machine-checkable check the solver
+(`implementer`) did not write: an external reference (an existing implementation, a
+real tool, an analytic limit) plus property checks. Without one you're just grading
+the agent's homework. And it must be *discriminating*: a PASS cites an oracle log
+**and** a **negative control** — a run where it fails on a wrong or unchanged
+solution (`verdict` requires both).
 
 The oracle is the reference (correctness) **plus** property checks:
 
@@ -90,10 +90,12 @@ The oracle is the reference (correctness) **plus** property checks:
 `architect` writes the spec; `implementer` derives; `oracle` builds the grounded
 checks; `physics-critic` demands an independent cross-check; `verifier` judges.
 
-### Example — independent replication
+*(Examples below are illustrative prompts, not files in this repo.)*
+
+### Example — an open-ended research task
 
 ```
-> Make SRW's coherent mode decomposition work on much larger meshes. Today
+> Make SRW's coherent mode decomposition (CMD) work on much larger meshes. Today
   srwl_wfr_cmd is handed a dense N×N CSD, so memory is O(N²); cut that down hard,
   without changing its behaviour or public interface. Ground the fixture with
   SRW's own machinery (the CMD example, srwl_bl) — don't hand-roll it.
@@ -131,7 +133,8 @@ Same loop: `specs/quad.md` with style anchor (`scripts/fib.py`) and oracle
 ## Agents
 
 **Primary**: `research` — the mode you select; it orchestrates the method and
-delegates (no direct edits).
+delegates. It has no `edit` tool (so it can't touch files directly), but its write
+scope is not confined.
 
 **Subagents** (the only ones `research` may spawn; the harness ones each have
 deny-`*`-then-allow permissions, a `steps` cap, and a per-role model):
@@ -143,13 +146,13 @@ deny-`*`-then-allow permissions, a `steps` cap, and a per-role model):
 | `oracle` | tests | builds the grounded verification (fixture → reference → comparison + properties) |
 | `researcher` | no | literature/web, cited summary |
 | `implementer` | yes | implements the spec faithfully, proves it |
-| `verifier` | no | independent, read-only; judges the oracle and the solution |
+| `verifier` | no | read-only, separate from the implementer; judges the oracle and the solution |
 | `physics-critic` | no | adversarial falsification |
 | `drafter` | docs | internal write-up (LaTeX or Markdown) |
 
-The "Writes" column is the convention; by default every confined role *with the
-edit tool* may edit any in-project path. Set `role_write_roots` to enforce a split
-(e.g. hold `oracle` to `tests/`).
+The "Writes" column is a convention, not enforced; by default any confined role
+with the `edit` tool may write anywhere in the project. Set `role_write_roots` to
+enforce a split (e.g. hold `oracle` to `tests/`).
 
 ## Skills
 
@@ -157,8 +160,8 @@ edit tool* may edit any in-project path. Set `role_write_roots` to enforce a spl
 `research-config`. **SRW pack** (registered only when the project looks SRW —
 `srwpy` in the tree or the deps — or `skill_packs: ["srw"]`): `srw-api`, `srw-scripting`,
 `srw-conventions`, `srw-build`, `srw-propagation`, `srw-tuning`, `srw-analysis`,
-`run-diff`, `skill-maintenance`. Skills are advertised and load on demand (the
-two method skills auto-invoke).
+`run-diff`, `skill-maintenance`. Skills are advertised and load on demand
+(`research-loop` and `validation` auto-invoke).
 
 ## Enforcement
 
@@ -180,7 +183,7 @@ custom agent) is left to you.
 (and, for the spec gate, `run`/`run_tests`/`shell`). `run`/`shell` execute arbitrary
 programs, which can write anywhere the OS allows — so the gates are a strong
 default, not a sandbox. Confinement is **write-only**: reads may reach outside the
-project (a "withheld" solution path is advisory, not enforced). Destructive/compound
+project (a reference you "withheld" can still be opened — advisory, not enforced). Destructive/compound
 ops are `ask`, and with `auto_approve` (default on) the harness answers those asks
 for research sessions in any mode — so `ask` + `auto_approve` = allow; set
 `auto_approve: false` to be prompted. (A non-research session created *before* the
