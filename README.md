@@ -34,20 +34,20 @@ This README covers *using* the plugin; the design lives in `ARCHITECTURE.md`.
 
 ## Why
 
-LLM agents ignore discipline that is only written in a prompt. This plugin puts
-that discipline in **enforcement** instead — the parts you cannot rely on the
-model to apply:
+LLM agents ignore discipline that is only written in a prompt. This plugin moves
+that discipline into the harness — hooks, tools, and gates you cannot rely on the
+model to apply. It's a strong default, not a sandbox (see Honest scope):
 
 - **Tests are throttled and cached** by content hash — no wasteful re-runs.
-- **Logs are never lost** — full stdout/stderr to disk; the model sees a bounded tail.
+- **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
-  compound `shell` command (`a && b`, `a | b`) is gated (`compound_shell`, default
-  `ask` — auto-answered by default, see Honest scope).
+  compound `shell` command (`a && b`, `a | b`) is flagged (`compound_shell`); by
+  default `auto_approve` answers it, so it proceeds (see Honest scope).
 - **Subagents are restricted and budgeted**, and a **verifier that cannot edit**
   decides "done".
 - **Git repo + local identity ensured on first harness tool use** (research agents
-  only) — `git init` if needed and a local `user.name`/`email` set — so runs are
-  attributable and diffable.
+  only) — `git init` if needed, and a local git identity (`research-harness
+  <harness@local>`) set — so runs are attributable and diffable.
 - **Provenance records** for every `run`/`run_tests` (command, cwd, exit code,
   duration, log path, a hash of the tracked tree; `shell` records command + agent).
 - **Runs are reproducible**: that tree hash, params, logs, outputs.
@@ -56,8 +56,8 @@ model to apply:
 
 The plugin is **global** — one install in your user config serves every project — and adds a **`research` agent**
 (selectable like `build`/`plan`), restricted subagents, skills, and enforcement
-tools/hooks. `build`/`plan` keep their behaviour; the only global change is
-`pipefail` in every shell (see Concepts), and the harness tools are research-only.
+tools/hooks. `build`/`plan` keep their behaviour, except one global change: every
+shell gets `pipefail` (see Concepts). The harness tools are research-only.
 
 The agent runs one loop: reconnoitre → spec + oracle → implement → falsify →
 verify → write up. There are **no slash-commands**: you switch to the agent and
@@ -97,8 +97,8 @@ the loop and delegates to subagents.
 Subagents run as **visible child sessions** (nested agent runs) and report back. The
 `verifier` cannot edit files (no `edit` tool) but *can* `run`/`run_tests`: it
 re-runs the oracle itself, records a `verdict`, and ends with `VERDICT: PASS/FAIL`.
-Only a recorded PASS counts as done (a gate nudges a session that goes idle without
-one).
+Only a recorded PASS is the completion signal (a gate nudges a session that goes
+idle without one).
 
 **The one thing to get right: the oracle** — a machine-checkable check the solver
 (`implementer`) did not write: an external reference (an existing implementation, a
@@ -148,6 +148,8 @@ functions. The shape is generic.)*
   Don't open the reference module until it passes.
 ```
 
+*(That last line is advice to the agent — reads aren't confined, so it's advisory.)*
+
 ### Example — use one subagent
 
 ```
@@ -170,21 +172,21 @@ delegates the edits. It has no `edit` tool itself (subagents do the editing), an
 its own `run`/`shell` writes are not confined.
 
 **Subagents** (the only ones `research` may spawn — `explore` is OpenCode's
-built-in; each is deny-by-default, with a cap on tool-call steps and a per-role
-model). Out of the box any role with the `edit` tool may write anywhere in the
-project — the `Writes` column is only the *intended* split (set `role_write_roots`
-to enforce it; writes outside the project are always denied):
+built-in). Each denies all tools then allows a few, with a cap on tool-call steps
+and a per-role model. These are *intended* roles: by default any role with the
+`edit` tool may write anywhere in the project (set `role_write_roots` to enforce
+the split; writes outside the project are always denied).
 
-| Agent | Writes (intended) | Purpose |
-|---|---|---|
-| `explore` | no | built-in: fast read-only codebase exploration (recon) |
-| `architect` | specs | writes the contract: goal, interfaces, definition of done, the oracle it demands |
-| `checker` | tests | builds and runs the oracle the spec demands (fixture → reference → comparison + properties) |
-| `scout` | no | literature/web, cited summary |
-| `implementer` | source | implements the spec faithfully, proves it |
-| `verifier` | no | read-only, separate from the implementer; judges the oracle and the solution |
-| `critic` | no | adversarial falsification; demands an independent cross-check |
-| `drafter` | docs | internal write-up (LaTeX or Markdown) |
+| Agent | Purpose |
+|---|---|
+| `explore` | built-in: fast read-only codebase exploration (recon) |
+| `architect` | writes the spec: goal, interfaces, definition of done, the oracle it demands |
+| `checker` | writes and runs the oracle the spec demands (fixture → reference → comparison + properties) |
+| `scout` | literature/web, cited summary (no writes) |
+| `implementer` | implements the spec faithfully, proves it |
+| `verifier` | read-only, separate from the implementer; judges the oracle and the solution |
+| `critic` | adversarial falsification; demands an independent cross-check |
+| `drafter` | writes the internal write-up (LaTeX or Markdown) |
 
 ## Skills
 
@@ -256,14 +258,14 @@ Every setting has a built-in default. Override any of them via plugin `options` 
 
 Every `run`/`run_tests` appends a record to `.research/prov/runs.jsonl`
 (command, cwd, exit code, timeout flag, duration, log path; `run` also records a
-git tree hash, and with `measure: true` a peak-memory + hardware fingerprint), and `shell`
+git tree hash, and with `measure: true` a peak-memory + CPU fingerprint), and `shell`
 commands are recorded too. Full logs go under `.research/logs/`. The test cache
 lives in `.research/cache.json`. The default `.research/` is git-ignored (a custom
 `state_dir` is your responsibility).
 
 A confined subagent may edit **any path inside the project** (no directory layout
-is assumed); writes outside the project are denied unless they fall under the temp
-dir or an absolute `write_roots` entry. The harness state dir is **excluded** — the
+is assumed); writes outside the project are denied unless they fall under the system
+temp dir or an absolute `write_roots` entry. The harness state dir is **excluded** — the
 harness owns it, so an agent cannot quietly rewrite the cache or provenance. The
 orchestrating `research` agent is unconstrained.
 
