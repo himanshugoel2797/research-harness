@@ -1,9 +1,10 @@
 # Research Harness
 
-> A **global plugin for OpenCode v2** that gives any project a disciplined set of
-> **subagents and skills** for producing *verifiable* results. Domain-agnostic,
-> with an optional SRW (Synchrotron Radiation Workshop) / physical-optics skill
-> pack.
+> A **global plugin for OpenCode v2** that makes an AI agent work like a careful
+> researcher: write a spec, build an independent check (the **oracle**), implement,
+> and have a read-only **verifier** sign off — so every result is *verifiable*, not
+> just the model's say-so. Domain-agnostic; ships an optional SRW
+> (Synchrotron Radiation Workshop) / physical-optics skill pack.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2](https://img.shields.io/badge/opencode-v2-blue)
@@ -16,8 +17,8 @@ CLI/TUI). You pick an **agent** per session (`build`/`plan` are built in); an ag
 can spawn **subagents** (child agents), load **skills** (process docs), register
 **hooks** (runtime callbacks), and call **tools** — including `run` (one program +
 args), `shell` (a shell string), and `edit`. OpenCode asks permission before some
-actions (`ask`, vs `allow`/`deny`) and runs shells with `pipefail` (so `a | b` fails
-if `a` does).
+actions (`ask` = prompt, or `allow`/`deny`) and runs shells with `pipefail` (so
+`a | b` fails if `a` does).
 
 Method words used below: **spec** = a written contract (goal, interfaces,
 definition of done); **fixture** = the concrete inputs a check runs on;
@@ -29,8 +30,7 @@ structured PASS/FAIL; **provenance** = the append-only run log; **SRW** =
 Synchrotron Radiation Workshop, the physical-optics library the optional pack
 targets.
 
-Below is how to *use* the plugin; `ARCHITECTURE.md` is the design of record, and
-the last two sections (layout, Extending) are for maintainers.
+This README covers *using* the plugin; the design lives in `ARCHITECTURE.md`.
 
 ## Why
 
@@ -42,7 +42,7 @@ model to apply:
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a bounded tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
   compound `shell` command (`a && b`, `a | b`) is gated (`compound_shell`, default
-  `ask`).
+  `ask` — auto-answered by default, see Honest scope).
 - **Subagents are restricted and budgeted**, and a **verifier that cannot edit**
   decides "done".
 - **Git repo + local identity ensured on first harness tool use** (research agents
@@ -175,7 +175,7 @@ model). Out of the box any role with the `edit` tool may write anywhere in the
 project — the `Writes` column is only the *intended* split (set `role_write_roots`
 to enforce it; writes outside the project are always denied):
 
-| Agent | Writes | Purpose |
+| Agent | Writes (intended) | Purpose |
 |---|---|---|
 | `explore` | no | built-in: fast read-only codebase exploration (recon) |
 | `architect` | specs | writes the contract: goal, interfaces, definition of done, the oracle it demands |
@@ -224,8 +224,8 @@ may be auto-approved once, since its agent wasn't classified.)
 
 ## Configuration
 
-The plugin ships no config of its own; defaults are built in. Override them via
-plugin `options` in `~/.config/opencode/opencode.jsonc`:
+Every setting has a built-in default. Override any of them via plugin `options` in
+`~/.config/opencode/opencode.jsonc`:
 
 ```jsonc
 {
