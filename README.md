@@ -3,8 +3,8 @@
 > A plugin for **verifiable** AI work in OpenCode. Instead of trusting the model's
 > word, it makes the agent write a plan (a **spec**), build an independent automated
 > check (an **oracle**), implement, and have a separate read-only agent sign off.
-> Installs once (a global config entry); the core is subject-agnostic (an optional
-> physics pack exists).
+> Installs once (a global config entry). The core isn't physics-specific; an
+> optional physics pack exists.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2.3+](https://img.shields.io/badge/opencode-v2.3-blue)
@@ -75,6 +75,26 @@ The agent runs one loop: reconnoitre → spec + oracle → implement → falsify
 verify → write up. There are **no slash-commands**: you switch to the agent and
 describe the task; it delegates to subagents.
 
+**The one thing to get right: the oracle** — and the `implementer` must not have
+written it. It compares against an external reference (an existing implementation,
+a real tool, an analytic limit) and adds property checks; without one you're just
+grading the agent's homework. And it must be *discriminating*: a PASS cites an
+oracle log **and** a **negative control** — a run where it fails on a wrong or
+unchanged solution (`verdict` requires both).
+
+The oracle covers correctness (via the reference) **plus** property checks:
+
+- **correctness** — reproduce the trusted reference within tolerance.
+- **the changed property** — the resource the work was meant to cut (memory, cost)
+  is never materialized, or the intended improvement is otherwise measured.
+- **error bars** — any reported error tracks the true error (the bar is honest).
+- **bias** — a randomized method must converge to truth under repetition and buy
+  accuracy at equal cost.
+
+`architect` writes the spec; `implementer` derives the method from it; `checker`
+builds the oracle; `critic` falsifies and demands an independent cross-check;
+`verifier` judges. (Roles, including `scout` and `drafter`, are listed under Agents.)
+
 ## Requirements
 
 - **OpenCode v2** (v2.3 or newer — the plugin API it targets).
@@ -112,27 +132,6 @@ Subagents run as **visible child sessions** (nested agent runs) and report back.
 re-runs the oracle itself, records a `verdict`, and ends with `VERDICT: PASS/FAIL`.
 Only a recorded PASS is the completion signal (a gate nudges a session that goes
 idle without one).
-
-**The one thing to get right: the oracle** — and the `implementer` must not have
-written it. It compares against an external reference (an existing
-implementation, a real tool, an analytic limit) and adds property checks; without
-one you're just grading the agent's homework. And it must be *discriminating*: a
-PASS cites an oracle log
-**and** a **negative control** — a run where it fails on a wrong or unchanged
-solution (`verdict` requires both).
-
-The oracle covers correctness (via the reference) **plus** property checks:
-
-- **correctness** — reproduce the trusted reference within tolerance.
-- **the changed property** — the resource the work was meant to cut (memory, cost)
-  is never materialized, or the intended improvement is otherwise measured.
-- **error bars** — any reported error tracks the true error (the bar is honest).
-- **bias** — a randomized method must converge to truth under repetition and buy
-  accuracy at equal cost.
-
-`architect` writes the spec; `implementer` derives the method from it; `checker`
-builds the oracle; `critic` falsifies and demands an independent cross-check;
-`verifier` judges. (Roles, including `scout` and `drafter`, are listed under Agents.)
 
 *(The "small task" prompt below runs against the sample in `examples/quad` — run
 the agent from there; those paths are real. The SRW prompt is illustrative.)*
