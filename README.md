@@ -188,7 +188,8 @@ default, not a sandbox. Confinement is **write-only**: reads may reach outside t
 project (a "withheld" solution path is advisory, not enforced). Destructive/compound
 ops are `ask`, and with `auto_approve` (default on) the harness answers those asks
 for research sessions in any mode — so `ask` + `auto_approve` = allow; set
-`auto_approve: false` to be prompted.
+`auto_approve: false` to be prompted. (A non-research session created *before* the
+plugin loaded may be approved once, as its classification event is missed.)
 
 ## Configuration
 

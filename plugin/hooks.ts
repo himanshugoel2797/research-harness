@@ -151,7 +151,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
         !(resources.length > 0 && resources.every(looksLikeSpecPath))
       ) {
         event.effect = "deny"
-        event.message = "no spec found — have the architect write the spec (e.g. specs/<task>.md) first (require_spec=false to skip)"
+        event.message = "no spec found — have the architect write AND `record` the spec (e.g. specs/<task>.md) first (require_spec=false to skip)"
       }
       return
     }

@@ -49,7 +49,7 @@ export function looksLikeSrw(root: string, maxDepth = 3): boolean {
 export const ALLOW: Record<string, string[]> = {
   // The orchestrator delegates; it does not implement directly (no `edit`).
   research: [
-    "read", "glob", "grep", "shell", "run", "run_tests", "log", "record",
+    "read", "glob", "grep", "shell", "run", "run_tests", "log", "record", "verdict",
     "skill", "execute", "question", "subagent", "webfetch", "websearch",
   ],
   architect: ["read", "glob", "grep", "edit", "shell", "run", "log", "record", "skill", "execute", "question"],

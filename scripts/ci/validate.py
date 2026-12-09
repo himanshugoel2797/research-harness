@@ -69,14 +69,18 @@ for d in sorted(p for p in skills_dir.iterdir() if p.is_dir()):
     if d.name.startswith("srw-") and f'"{d.name}"' not in roles_src:
         errors.append(f"skill {d.name}: srw-* but not in roles.ts DOMAIN_SKILLS")
 
-# Every agent must be registered in roles.ts (ALLOW/SPAWNABLE) and hooks.ts (RESEARCH_AGENTS).
+# Every agent must be registered in roles.ts (ALLOW/SPAWNABLE) and hooks.ts
+# (RESEARCH_AGENTS); subagents also in config.ts DEFAULT_STEPS.
 hooks_src = (ROOT / "plugin" / "hooks.ts").read_text()
+config_src = (ROOT / "plugin" / "config.ts").read_text()
 for agent in sorted((ROOT / "plugin" / "agents").glob("*.md")):
     aid = agent.stem
     if f'"{aid}"' not in roles_src and f"{aid}:" not in roles_src:
         errors.append(f"agent {aid}: not registered in roles.ts (ALLOW/SPAWNABLE)")
     if f'"{aid}"' not in hooks_src:
         errors.append(f"agent {aid}: not in hooks.ts RESEARCH_AGENTS")
+    if aid != "research" and f"{aid}:" not in config_src and f'"{aid}":' not in config_src:
+        errors.append(f"agent {aid}: not in config.ts DEFAULT_STEPS")
 
 if errors:
     print("FAIL:")

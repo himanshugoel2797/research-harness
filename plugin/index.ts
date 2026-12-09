@@ -65,6 +65,7 @@ async function registerAgents(ctx: any, cfg: any) {
       const { data, body } = parseFrontmatter(readFileSync(join(agentsDir, file), "utf8"))
       editor.update(id, (agent: any) => {
         agent.description = data.description ?? id
+        agent.name = data.name ?? id
         const primary = data.mode === "primary"
         agent.mode = primary ? "primary" : "subagent"
         agent.system = body
