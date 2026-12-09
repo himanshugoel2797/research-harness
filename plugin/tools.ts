@@ -177,6 +177,14 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
       },
       execute: async (input: any, context: any) => {
         readyGit(context)
+        // Assert before cache/throttle so the spec gate bites even on a cache hit.
+        await ctx.permission.assert({
+          sessionID: context.sessionID,
+          agent: context.agent,
+          source: { type: "tool", messageID: context.messageID, id: context.id },
+          action: "run_tests",
+          resources: [...cfg.env.test, ...((input.paths as string[]) ?? [])],
+        })
         const paths = (input.paths as string[]) ?? []
         const argv = [...cfg.env.test, ...paths]
         // Hash the whole tree (paths only select which tests run, not what they import).
@@ -219,13 +227,6 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           }
         }
 
-        await ctx.permission.assert({
-          sessionID: context.sessionID,
-          agent: context.agent,
-          source: { type: "tool", messageID: context.messageID, id: context.id },
-          action: "run_tests",
-          resources: argv,
-        })
         const res = await execCapture(argv, {
           cwd: cfg.root,
           timeoutMs: timeoutMsOf(input.timeout_s, defaultTimeoutS),
@@ -268,7 +269,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           negative_control_log: { type: "string", description: "log_path of a run that FAILS on a wrong/unchanged solution (proves the oracle is discriminating)." },
           note: { type: "string" },
         },
-        required: ["pass"],
+        required: ["pass", "claim"],
         additionalProperties: false,
       },
       execute: async (input: any, context: any) => {

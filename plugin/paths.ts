@@ -34,7 +34,10 @@ function isUnder(parent: string, child: string): boolean {
   return r === "" || (r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r))
 }
 
-const norm = (r: string) => r.replace(/^\.\//, "").replace(/\/+$/, "")
+const norm = (r: string) => {
+  const s = r.replace(/^\.\//, "").replace(/\/+$/, "")
+  return s === "" ? "." : s
+}
 
 /**
  * True when `p` is an acceptable edit target for a restricted agent:

@@ -140,10 +140,10 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
     }
   })
 
-  // Real exit codes even with pipes (research agents only); also record shell use
-  // so provenance/gates see work done via `shell` (not just the `run` tool).
+  // Real exit codes even with pipes; also record shell use so provenance/gates see
+  // work done via `shell`. NB: the `shell.create.before` event has no `agent`
+  // (empirically, v2.3.2), so we cannot filter by agent here.
   ctx.shell.hook("create.before", (event: any) => {
-    if (!event.agent || !RESEARCH_AGENTS.has(event.agent)) return
     const cmd = String(event.command ?? "")
     if (/bash|zsh/.test(event.shell ?? "") && !/^\s*set\s+-o\s+pipefail\b/.test(cmd)) {
       event.command = "set -o pipefail; " + cmd
@@ -151,7 +151,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
     try {
       const prov = join(cfg.root, cfg.paths.stateDir, "prov", "runs.jsonl")
       mkdirSync(dirname(prov), { recursive: true })
-      appendFileSync(prov, JSON.stringify({ ts: new Date().toISOString(), kind: "shell", agent: event.agent, command: cmd }) + "\n")
+      appendFileSync(prov, JSON.stringify({ ts: new Date().toISOString(), kind: "shell", command: cmd }) + "\n")
     } catch {}
   })
 

@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 
 export function shq(s: string): string {
   if (s === "") return "''"
@@ -122,16 +122,19 @@ function ensureLine(file: string, stateDir: string): void {
   } catch {}
 }
 
-/** Initialise a git repo (and a minimal .gitignore) if the project has none. */
+/** Initialise a git repo (and a minimal .gitignore) if this directory isn't its own repo. */
 export function ensureGitRepo(root: string, stateDir: string): void {
-  if (git(root, ["rev-parse", "--git-dir"]).code !== 0) {
+  const top = git(root, ["rev-parse", "--show-toplevel"])
+  if (top.code !== 0 || resolve(top.out.trim()) !== resolve(root)) {
+    // Not a repo, or nested in a parent repo -> make `root` its own repo.
     git(root, ["init", "-q"])
     ensureLine(join(root, ".gitignore"), stateDir)
     return
   }
-  // Existing repo: prefer .git/info/exclude so a tracked .gitignore isn't dirtied.
-  const infoDir = join(root, ".git", "info")
-  ensureLine(existsSync(infoDir) ? join(infoDir, "exclude") : join(root, ".gitignore"), stateDir)
+  // Own repo: prefer .git/info/exclude (works for linked worktrees) so a tracked
+  // .gitignore isn't dirtied.
+  const exclude = git(root, ["rev-parse", "--git-path", "info/exclude"]).out.trim()
+  ensureLine(exclude ? resolve(root, exclude) : join(root, ".git", "info", "exclude"), stateDir)
 }
 
 /** Ensure a repo + identity exist, so agent commits and diffs work. */

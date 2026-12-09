@@ -122,12 +122,12 @@ test("verifier context hides write-capable tools", () => {
   expect(Object.keys(tools)).toEqual(["read"])
 })
 
-test("pipefail is injected for research shells only", () => {
+test("pipefail is injected (shell event has no agent)", () => {
   const hooks = harness("/proj")
-  const r = { agent: "research", shell: "/bin/bash", command: "a | b" }
+  const r = { shell: "/bin/bash", command: "a | b" }
   hooks["create.before"](r)
   expect(r.command).toBe("set -o pipefail; a | b")
-  const b = { agent: "build", shell: "/bin/bash", command: "a | b" }
-  hooks["create.before"](b)
-  expect(b.command).toBe("a | b")
+  const already = { shell: "/bin/bash", command: "set -o pipefail; a | b" }
+  hooks["create.before"](already)
+  expect(already.command).toBe("set -o pipefail; a | b") // not double-injected
 })

@@ -88,8 +88,12 @@ export default Plugin.define({
     await registerSkills(ctx, cfg)
     registerTools(ctx, cfg)
     registerHooks(ctx, cfg)
-    registerAutoApprover(ctx, cfg)
-    registerCompletionGate(ctx, cfg)
+    const stopApprover = registerAutoApprover(ctx, cfg)
+    const stopGate = registerCompletionGate(ctx, cfg)
     await registerAgents(ctx, cfg)
+    return () => {
+      stopApprover?.()
+      stopGate?.()
+    }
   },
 })
