@@ -82,7 +82,45 @@ test("gate is task-scoped: a later spec or later work re-arms it", async () => {
   ).toBe(1)
 })
 
-test("gate tolerates the legacy properties/info.agent envelope", async () => {  const root = mkd(join(tmpdir(), "rh-leg-"))
+test("gate re-arms within one session across tasks", async () => {
+  const root = mkd(join(tmpdir(), "rh-rearm-"))
+  const sp = statePaths(cfg(root))
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(sp.provPath, "")
+  const calls: any[] = []
+  const queue: any[] = []
+  const ctx = {
+    event: {
+      subscribe: () =>
+        (async function* () {
+          for (;;) {
+            if (queue.length) yield queue.shift()
+            else await new Promise((r) => setTimeout(r, 5))
+          }
+        })(),
+    },
+    session: { prompt: async (m: any) => void calls.push(m) },
+  }
+  registerCompletionGate(ctx, cfg(root))
+  queue.push({ type: "session.created", data: { sessionID: "s1", agent: "research" } })
+  await new Promise((r) => setTimeout(r, 30))
+
+  writeFileSync(sp.provPath, JSON.stringify({ ts: "t1", kind: "run" }) + "\n")
+  queue.push({ type: "session.idle", data: { sessionID: "s1" } })
+  await new Promise((r) => setTimeout(r, 30))
+  expect(calls.length).toBe(1)
+
+  writeFileSync(
+    sp.provPath,
+    [JSON.stringify({ ts: "t1", kind: "run" }), JSON.stringify({ ts: "t2", kind: "run" })].join("\n") + "\n",
+  )
+  queue.push({ type: "session.idle", data: { sessionID: "s1" } })
+  await new Promise((r) => setTimeout(r, 30))
+  expect(calls.length).toBe(2) // re-armed by the new work
+})
+
+test("gate tolerates the legacy properties/info.agent envelope", async () => {
+  const root = mkd(join(tmpdir(), "rh-leg-"))
   const sp = statePaths(cfg(root))
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
   writeFileSync(sp.provPath, JSON.stringify({ session: "s", kind: "run" }) + "\n")

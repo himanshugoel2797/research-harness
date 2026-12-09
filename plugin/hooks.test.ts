@@ -113,6 +113,34 @@ test("spec gate: a recorded spec freezes it against non-architect edits", () => 
   expect(arch.effect).toBeUndefined()
 })
 
+test("drafter may write after a PASS; implementer is re-gated by a stale spec", () => {
+  const root = mkd(join(tmpdir(), "rh-draft-"))
+  mkdirSync(join(root, "specs"))
+  writeFileSync(join(root, "specs", "t.md"), "# spec")
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(
+    join(root, ".research", "prov", "runs.jsonl"),
+    [JSON.stringify({ ts: "2026-01-01T00:00:00Z", kind: "spec", agent: "architect" }), JSON.stringify({ ts: "2026-01-01T00:00:01Z", kind: "verdict", pass: true, agent: "verifier" })].join("\n") + "\n",
+  )
+  const hooks = harness(root)
+  const d = ev({ agent: "drafter", action: "edit", resources: ["docs/r.md"] })
+  hooks.evaluate(d)
+  expect(d.effect).toBeUndefined() // drafter uses hasSpec (runs after verify)
+  const impl = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })
+  hooks.evaluate(impl)
+  expect(impl.effect).toBe("deny") // implementer uses hasCurrentSpec (spec is stale)
+})
+
+test("a new spec file may be created after a prior task (not frozen)", () => {
+  const root = mkd(join(tmpdir(), "rh-newspec-"))
+  mkdirSync(join(root, "specs"))
+  writeFileSync(join(root, "specs", "old.md"), "# old")
+  const hooks = harness(root)
+  const impl = ev({ agent: "implementer", action: "edit", resources: ["specs/new.md"] })
+  hooks.evaluate(impl)
+  expect(impl.effect).toBeUndefined() // doesn't exist yet -> not frozen; bootstrap
+})
+
 test("compound shell is asked; destructive run is asked", () => {
   const hooks = harness("/proj")
   const compound = ev({ agent: "research", action: "shell", resources: ["a", "b"] })

@@ -1,7 +1,7 @@
 // Enforcement hooks. Everything the model cannot self-apply lives here.
 
-import { appendFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs"
-import { basename, dirname, join } from "node:path"
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs"
+import { basename, dirname, join, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { isWithinWriteRoots, writeScopeHint } from "./paths"
@@ -23,6 +23,9 @@ const CONFINED_AGENTS = new Set([...RESEARCH_AGENTS].filter((a) => a !== "resear
 
 // These roles must not write before a spec exists (the `architect` writes it).
 const SPEC_FIRST_AGENTS = new Set(["implementer", "oracle", "drafter"])
+
+/** A filename that looks like a task spec: a `spec` token (incl. camelCase). */
+const SPEC_NAME = /(^|[^a-z])spec([^a-z]|$)|[a-z]spec([^a-z]|$)/i
 
 /** Read provenance records (best-effort). */
 function readProv(root: string, stateDir: string): any[] {
@@ -51,9 +54,14 @@ const lastTs = (recs: any[], pred: (r: any) => boolean) =>
  */
 function hasCurrentSpec(root: string, stateDir: string): boolean {
   const recs = readProv(root, stateDir)
-  const lastPass = lastTs(recs, (r) => r.kind === "verdict" && r.pass === true)
+  const lastPass = lastTs(recs, (r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier")
   if (!lastPass) return hasSpec(root, stateDir)
-  return lastTs(recs, (r) => r.kind === "spec" && r.agent === "architect") > lastPass
+  return lastTs(recs, (r) => r.kind === "spec" && r.agent === "architect") >= lastPass
+}
+
+/** The spec gate: the drafter may write with any spec (it runs after verify). */
+function specOk(agent: string, root: string, stateDir: string): boolean {
+  return agent === "drafter" ? hasSpec(root, stateDir) : hasCurrentSpec(root, stateDir)
 }
 
 /**
@@ -79,7 +87,7 @@ function hasSpec(root: string, stateDir: string, maxDepth = 3): boolean {
         if (skip.has(e.name)) continue
         const spec = inSpecDir || /^specs?$/i.test(e.name)
         if (depth < maxDepth && walk(join(dir, e.name), depth + 1, spec)) return true
-      } else if (e.isFile() && /\.(md|txt|rst|adoc)$/i.test(e.name) && (inSpecDir || /(^|[^a-z])spec/i.test(e.name))) {
+      } else if (e.isFile() && /\.(md|txt|rst|adoc)$/i.test(e.name) && (inSpecDir || SPEC_NAME.test(e.name))) {
         return true
       }
     }
@@ -91,7 +99,7 @@ function hasSpec(root: string, stateDir: string, maxDepth = 3): boolean {
 /** Does a path look like a spec file (so it may be written before a spec exists)? */
 function looksLikeSpecPath(p: string): boolean {
   const base = basename(p)
-  return /\.(md|txt|rst|adoc)$/i.test(base) && (/(^|[^a-z])spec/i.test(base) || /(^|[\\/])specs?[\\/]/i.test(p))
+  return /\.(md|txt|rst|adoc)$/i.test(base) && (SPEC_NAME.test(base) || /(^|[\\/])specs?[\\/]/i.test(p))
 }
 
 const DESTRUCTIVE = [
@@ -123,13 +131,12 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
         event.message = `write outside the project: ${bad.join(", ")} (${writeScopeHint(roots)})`
         return
       }
-      // Spec frozen: once a spec exists, only the architect may revise it (so the
-      // implementer can't move the goalposts). It re-records after any revision.
+      // Spec frozen: once a spec *file* exists, only the architect may revise it.
+      // A not-yet-existing spec path may still be created (bootstrap / new task).
       if (
         cfg.limits.freezeSpec !== false &&
         SPEC_FIRST_AGENTS.has(agent) &&
-        hasSpec(cfg.root, cfg.paths.stateDir) &&
-        resources.some(looksLikeSpecPath)
+        resources.some((r) => looksLikeSpecPath(r) && existsSync(resolve(cfg.root, r)))
       ) {
         event.effect = "deny"
         event.message = "spec is frozen — have the architect revise + re-record it (freeze_spec=false to skip)"
@@ -140,7 +147,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       if (
         cfg.limits.requireSpec &&
         SPEC_FIRST_AGENTS.has(agent) &&
-        !hasCurrentSpec(cfg.root, cfg.paths.stateDir) &&
+        !specOk(agent, cfg.root, cfg.paths.stateDir) &&
         !(resources.length > 0 && resources.every(looksLikeSpecPath))
       ) {
         event.effect = "deny"
@@ -155,7 +162,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       (event.action === "run" || event.action === "run_tests" || event.action === "shell") &&
       cfg.limits.requireSpec &&
       SPEC_FIRST_AGENTS.has(agent) &&
-      !hasCurrentSpec(cfg.root, cfg.paths.stateDir)
+      !specOk(agent, cfg.root, cfg.paths.stateDir)
     ) {
       event.effect = "deny"
       event.message = "no spec found — have the architect write the spec (e.g. specs/<task>.md) first (require_spec=false to skip)"

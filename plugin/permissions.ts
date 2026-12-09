@@ -86,7 +86,7 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
   const controller = new AbortController()
   const track = tracker(cfg)
   const primary = new Set<string>()
-  const reminded = new Set<string>()
+  const reminded = new Map<string, string>() // sessionID -> last-nudged signature
   void (async () => {
     try {
       for await (const ev of ctx.event.subscribe({
@@ -104,10 +104,9 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
           continue
         }
         const sid = d.sessionID
-        if (!sid || !primary.has(sid) || reminded.has(sid)) continue
+        if (!sid || !primary.has(sid)) continue
         // The verdict is written by the verifier *subagent* (its own session), and
         // runs are done by subagents too — so judge the project, not this session.
-        // "Passed" means the most recent work is followed by a verifier PASS.
         const recs = provRecords(cfg)
         const workTs = recs
           .filter((r) => r.kind === "run" || r.kind === "run_tests" || r.kind === "shell")
@@ -119,18 +118,30 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
           .sort()
         const worked = workTs.length > 0
         const current = treeHash(cfg.root)
-        const treeMatch = recs.some(
-          (r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier" && r.tree_hash === current,
-        )
-        // Task-scoped: the latest verifier PASS must be after the last spec (so a
-        // prior task's PASS doesn't silence this one) and after the last work.
-        const lastSpec = recs.filter((r) => r.kind === "spec").map((r) => String(r.ts ?? "")).sort().at(-1) ?? ""
+        // Task-scoped: only a PASS after the last spec counts, so a prior task's
+        // PASS doesn't silence this one.
+        const lastSpec = recs
+          .filter((r) => r.kind === "spec" && r.agent === "architect")
+          .map((r) => String(r.ts ?? ""))
+          .sort()
+          .at(-1) ?? ""
         const lastPass = passTs.at(-1) ?? ""
+        const treeMatch = recs.some(
+          (r) =>
+            r.kind === "verdict" &&
+            r.pass === true &&
+            r.agent === "verifier" &&
+            r.tree_hash === current &&
+            String(r.ts ?? "") >= lastSpec,
+        )
         const passed =
           treeMatch ||
-          (lastPass > lastSpec && (workTs.length === 0 || lastPass >= workTs[workTs.length - 1]))
+          (!!lastPass && lastPass >= lastSpec && (workTs.length === 0 || lastPass >= workTs[workTs.length - 1]))
         if (!worked || passed) continue
-        reminded.add(sid)
+        // Re-arm within a session: nudge again when new work/a new spec appears.
+        const sig = `${lastSpec}|${workTs[workTs.length - 1] ?? ""}`
+        if (reminded.get(sid) === sig) continue
+        reminded.set(sid, sig)
         const text =
           "Harness gate: work is recorded but there is no PASS `verdict` yet. " +
           "Get the verifier to run the oracle and record a verdict (`pass`), or say why done."
