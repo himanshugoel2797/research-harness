@@ -29,8 +29,8 @@ model to apply:
 
 - **Tests are throttled and cached** by content hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a bounded tail.
-- **`run` is argv-only** — one program per call, real exit codes; a compound
-  `shell` command is flagged.
+- **`run` takes one program + args** (no shell string) — real exit codes; a
+  compound `shell` command is flagged (ask/deny).
 - **Subagents are restricted and budgeted**, and a **verifier that cannot edit**
   decides "done".
 - **Git repo/identity ensured on first harness tool use** (research agents only)
@@ -40,7 +40,7 @@ model to apply:
 
 ## How it works
 
-The plugin is **global** (no per-project setup) and adds a **`research` agent**
+The plugin is **global** — installed once, not per project — and adds a **`research` agent**
 (selectable like `build`/`plan`), restricted subagents, skills, and enforcement
 tools/hooks. `build`/`plan` are untouched, except that `pipefail` is injected into
 every shell (so `a | b` reports a failure) and the harness tools are research-only.
@@ -51,7 +51,8 @@ describe the task; it delegates to subagents.
 
 ## Requirements
 
-- **OpenCode v2** (v2.3 or newer).
+- **OpenCode v2** (v2.3 or newer — the plugin API it targets).
+- **Bun** to run the harness's own tests (`bun test plugin`); OpenCode runs on it.
 - A project-local interpreter is auto-detected (`.env/bin/python`, `.venv/bin/python`,
   `venv/bin/python`, and `Scripts/` variants); otherwise `python3`. The test
   command is auto-detected per ecosystem (pytest / `npm test` / `cargo test` /
@@ -59,10 +60,10 @@ describe the task; it delegates to subagents.
 
 ## Install
 
-Clone this repo, then add its `plugin/` directory to `plugins` in
-`~/.config/opencode/opencode.jsonc` (`plugin add` installs *packages*; a local
-path is configured directly). The bare string is enough; use the object form (see
-Configuration) to pass options:
+Clone this repo, then add its `plugin/` directory to the `plugins` key in
+`~/.config/opencode/opencode.jsonc`. (The `opencode plugin add` CLI installs
+npm/Git *packages*; a local path is configured directly.) The bare string is
+enough; use the object form (see Configuration) to pass options:
 
 ```jsonc
 { "plugins": ["/path/to/research-harness/plugin"] }
@@ -95,28 +96,15 @@ The oracle is the reference (correctness) **plus** property checks:
 - **correctness** — reproduce the trusted reference within tolerance.
 - **the changed property** — the resource the work was meant to cut (memory, cost)
   is never materialized, or the intended improvement is otherwise measured.
-- **error bars** — any reported error tracks the true error (coverage).
+- **error bars** — any reported error tracks the true error (the bar is honest).
 - **bias** — a randomized method must converge to truth under repetition and buy
   accuracy at equal cost.
 
-`architect` writes the spec; `implementer` derives; `checker` builds the grounded
-checks; `critic` demands an independent cross-check; `verifier` judges.
+`architect` writes the spec; `implementer` derives the method from it; `checker`
+builds the oracle; `critic` demands an independent cross-check; `verifier` judges.
 
 *(The prompts below are illustrative, not files in this repo — the paths in them
 (`scripts/quad.py`, `specs/`) are hypothetical.)*
-
-### Example — an open-ended research task
-
-```
-> Make SRW's coherent mode decomposition (CMD) work on much larger meshes. Today
-  srwl_wfr_cmd is handed a dense N×N CSD, so memory is O(N²); cut that down hard,
-  without changing its behaviour or public interface. Ground the fixture with
-  SRW's own machinery (the CMD example, srwl_bl) — don't hand-roll it.
-  Reference = SRW's dense CMD on the same CSD. Validate numerically.
-  Don't open the reference module until it passes.
-```
-
-*(`CSD` = cross-spectral density; `srwl_wfr_cmd`/`srwl_bl` are SRW functions.)*
 
 ### Example — a small task
 
@@ -128,6 +116,19 @@ checks; `critic` demands an independent cross-check; `verifier` judges.
 Same loop: `specs/quad.md` with a style anchor (`scripts/fib.py` — a file to mirror
 for style) and an oracle (`pytest tests/test_quad.py`); `implementer`; `verifier`
 ends `VERDICT: PASS`.
+
+### Example — an open-ended research task (SRW)
+
+```
+> Make SRW's coherent mode decomposition (CMD) work on much larger meshes. Today
+  srwl_wfr_cmd is handed a dense N×N CSD, so memory is O(N²); cut that down hard,
+  without changing its behaviour or public interface. Ground the fixture with
+  SRW's own machinery (the CMD example, srwl_bl) — don't hand-roll it.
+  Reference = SRW's dense CMD on the same CSD. Validate numerically.
+  Don't open the reference module until it passes.
+```
+
+*(`CSD` = cross-spectral density; `srwl_wfr_cmd`/`srwl_bl` are SRW functions.)*
 
 ### Example — use one subagent
 
@@ -150,19 +151,19 @@ ends `VERDICT: PASS`.
 delegates the edits. It has no `edit` tool itself and (unlike the subagents) is not
 write-confined.
 
-**Subagents** (the only ones `research` may spawn; each has deny-all-then-allow
-permissions, a `steps` cap, and a per-role model). Writes are confined to the
-project, but the `Writes` column is a *convention* unless you enforce it — by
-default any role with the `edit` tool may write anywhere in the project (set
-`role_write_roots` to pin a role, e.g. hold `checker` to `tests/`):
+**Subagents** (the only ones `research` may spawn — `explore` is OpenCode's
+built-in; each has deny-all-then-allow permissions, a `steps` cap, and a per-role
+model). The `Writes` column is *intended* scope: by default any role with the
+`edit` tool may write anywhere in the project — set `role_write_roots` to enforce
+it (writes outside the project are always denied):
 
 | Agent | Writes | Purpose |
 |---|---|---|
 | `explore` | no | built-in: fast read-only codebase exploration (recon) |
-| `architect` | specs | writes the contract (spec + fixture + reference + tolerances) |
-| `checker` | tests | builds the oracle (fixture → reference → comparison + properties) |
+| `architect` | specs | writes the contract: goal, interfaces, definition of done, the oracle it demands |
+| `checker` | tests | builds and runs the oracle the spec demands (fixture → reference → comparison + properties) |
 | `scout` | no | literature/web, cited summary |
-| `implementer` | yes | implements the spec faithfully, proves it |
+| `implementer` | source | implements the spec faithfully, proves it |
 | `verifier` | no | read-only, separate from the implementer; judges the oracle and the solution |
 | `critic` | no | adversarial falsification |
 | `drafter` | docs | internal write-up (LaTeX or Markdown) |
@@ -171,14 +172,14 @@ default any role with the `edit` tool may write anywhere in the project (set
 
 **Core** (always): `research-loop`, `validation`, `paper-drafting`, `literature`,
 `research-config`. **SRW pack** (registered only when the project looks SRW —
-`srwpy` in the tree or the deps — or `skill_packs: ["srw"]`): `srw-api`, `srw-scripting`,
+`srwpy` in the files or dependencies — or `skill_packs: ["srw"]`): `srw-api`, `srw-scripting`,
 `srw-conventions`, `srw-build`, `srw-propagation`, `srw-tuning`, `srw-analysis`,
 `run-diff`, `skill-maintenance`. Skills are advertised and load on demand
 (`research-loop` and `validation` auto-invoke).
 
 ## Enforcement
 
-**Tools**: `run` (argv + full log), `log` (grep/tail a captured log), `run_tests`
+**Tools**: `run` (one program + args, full log), `log` (grep/tail a captured log), `run_tests`
 (throttled + cached), `record` (provenance), `verdict` (the verifier's structured
 PASS/FAIL, recorded).
 
@@ -236,7 +237,7 @@ plugin `options` in `~/.config/opencode/opencode.jsonc`:
 
 Every `run`/`run_tests` appends a record to `.research/prov/runs.jsonl`
 (command, cwd, exit code, timeout flag, duration, log path; `run` also records a
-tree hash, and with `measure: true` a peak-RSS + hardware fingerprint), and `shell`
+git tree hash, and with `measure: true` a peak-memory + hardware fingerprint), and `shell`
 commands are recorded too. Full logs go under `.research/logs/`. The test cache
 lives in `.research/cache.json`. The default `.research/` is git-ignored (a custom
 `state_dir` is your responsibility).
