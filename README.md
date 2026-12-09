@@ -1,10 +1,10 @@
 # Research Harness
 
 > A **global plugin for OpenCode v2.3+** that makes an AI agent work like a careful
-> researcher: write a spec, build an independent check (the **oracle**), implement,
-> and have a read-only **verifier** sign off — so every result is *verifiable*, not
-> just the model's say-so. Domain-agnostic; ships an optional SRW
-> (Synchrotron Radiation Workshop) / physical-optics skill pack.
+> researcher: write a spec, build an independent machine check, implement, and have
+> a separate read-only agent sign off — so every result is *verifiable*, not just
+> the model's say-so. Domain-agnostic; ships an optional SRW / physical-optics
+> add-on.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2](https://img.shields.io/badge/opencode-v2-blue)
@@ -46,8 +46,8 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
   default `auto_approve` answers it, so it proceeds (see Honest scope).
 - **Subagents are restricted and budgeted**, and a **verifier that cannot edit**
   decides "done".
-- **Git repo + local identity ensured on first harness tool use** (research agents
-  only) — `git init` if needed, and a local git identity (`research-harness
+- **Git repo + local identity ensured on first harness tool use** (the `research`
+  agent only) — `git init` if needed, and a local git identity (`research-harness
   <harness@local>`) set — so runs are attributable and diffable.
 - **Provenance records** for every `run`/`run_tests` (command, cwd, exit code,
   duration, log path, a hash of the tracked tree; `shell` records command + agent).
@@ -177,7 +177,7 @@ its own `run`/`shell` writes are not confined.
 built-in, the rest ship here). Each denies all tools then allows a few, with a cap
 on tool-call steps and a per-role model. These are *intended* roles: by default any role with the
 `edit` tool may write anywhere in the project (set `role_write_roots` to enforce
-the split; writes outside the project are always denied).
+the split; writes outside the project are denied — temp/`write_roots` excepted).
 
 | Agent | Purpose |
 |---|---|
@@ -206,7 +206,7 @@ options). **SRW pack** (registered only when the project looks SRW —
 (throttled + cached), `record` (provenance), `verdict` (the verifier's structured
 PASS/FAIL, recorded).
 
-**Hooks**: compound `shell` → ask/deny; destructive ops → ask; a confined subagent
+**Hooks**: compound `shell` → flagged (`compound_shell`); destructive ops → ask; a confined subagent
 writing outside the project → deny; spec-before-code gate for
 `implementer`/`checker`/`drafter`; a completion gate that nudges a research session
 idling without a recorded PASS; `pipefail` injection; edit tools hidden from the
@@ -220,8 +220,7 @@ custom agent) is left to you.
 
 The write-scope and spec gates check the `edit`/`write` tools
 (and, for the spec gate, `run`/`run_tests`/`shell`). `run`/`shell` execute arbitrary
-programs, which can write anywhere the OS allows — so the gates are a strong
-default, not a sandbox. Confinement is **write-only**: reads may reach outside the
+programs, which can write anywhere the OS allows — so the gates aren't a sandbox. Confinement is **write-only**: reads may reach outside the
 project (a reference you "withheld" can still be opened — advisory, not enforced). Destructive/compound
 ops are `ask`, and with `auto_approve` (default on) the harness answers those asks
 for research sessions in any mode — so `ask` + `auto_approve` = allow; set
