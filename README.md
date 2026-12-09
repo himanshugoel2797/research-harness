@@ -11,17 +11,24 @@
 
 ## Concepts
 
-**OpenCode** is an AI coding agent (a terminal CLI/TUI). It has selectable
-**agents** (`build`/`plan` are built in), and supports **subagents** (child agents
-an agent spawns), **skills** (process docs), **hooks** (runtime callbacks), and
-**tools** — including `run` (one program + args), `shell` (a shell string), and
-`edit`.
+**OpenCode** ([opencode.ai](https://opencode.ai)) is an AI coding agent (a terminal
+CLI/TUI). It has selectable **agents** (`build`/`plan` are built in), and supports
+**subagents** (child agents an agent spawns), **skills** (process docs), **hooks**
+(runtime callbacks), and **tools** — including `run` (one program + args), `shell`
+(a shell string), and `edit`.
 
 Method words used below: **spec** = a written contract (goal, interfaces,
-definition of done); **oracle** = the machine-checkable check; **negative
-control** = a run that must fail; **verdict** = the verifier's structured
-PASS/FAIL; **provenance** = the append-only run log; **SRW** = Synchrotron
-Radiation Workshop, the physical-optics library the optional pack targets.
+definition of done); **fixture** = the concrete inputs a check runs on;
+**reference** = the trusted computation to compare against; **oracle** = the
+machine-checkable check (the reference plus **property checks** — a bound, an
+invariance, an error that tracks truth — anything beyond a literal match);
+**negative control** = a run that must fail; **verdict** = the verifier's
+structured PASS/FAIL; **provenance** = the append-only run log; **SRW** =
+Synchrotron Radiation Workshop, the physical-optics library the optional pack
+targets.
+
+Below is how to *use* the plugin; `ARCHITECTURE.md` is the design of record, and
+the last two sections (layout, Extending) are for maintainers.
 
 ## Why
 
@@ -45,7 +52,7 @@ model to apply:
 
 ## How it works
 
-The plugin is **global** — installed once, not per project — and adds a **`research` agent**
+The plugin is **global** — one install in your user config serves every project — and adds a **`research` agent**
 (selectable like `build`/`plan`), restricted subagents, skills, and enforcement
 tools/hooks. `build`/`plan` are untouched, except that `pipefail` is injected into
 every shell (so `a | b` reports a failure) and the harness tools are research-only.
@@ -65,10 +72,11 @@ describe the task; it delegates to subagents.
 
 ## Install
 
-Clone this repo, then add its `plugin/` directory to the `plugins` key in
-`~/.config/opencode/opencode.jsonc`. (The `opencode plugin add` CLI installs
-npm/Git *packages*; a local path is configured directly.) The bare string is
-enough; use the object form (see Configuration) to pass options:
+Clone this repo anywhere (e.g. `~/src/research-harness`), then add its `plugin/`
+directory to the `plugins` key in `~/.config/opencode/opencode.jsonc`. (The
+`opencode plugin add` CLI installs npm/Git *packages*; a local path is configured
+directly.) The bare string is enough; use the object form (see Configuration) to
+pass options:
 
 ```jsonc
 { "plugins": ["/path/to/research-harness/plugin"] }
@@ -84,9 +92,10 @@ few scope questions — answer them. (In non-interactive mode — `opencode run`
 questions are auto-cancelled and it states its assumptions instead.) Then it runs
 the loop and delegates to subagents.
 
-Subagents run as **visible child sessions** (nested agent runs) and report back. The `verifier` cannot
-edit files (no edit tools), records a `verdict`, and ends with `VERDICT: PASS/FAIL`;
-only a recorded PASS counts as done (a gate nudges a session that goes idle without
+Subagents run as **visible child sessions** (nested agent runs) and report back. The
+`verifier` cannot edit files (no `edit` tool) but *can* `run`/`run_tests`: it
+re-runs the oracle itself, records a `verdict`, and ends with `VERDICT: PASS/FAIL`.
+Only a recorded PASS counts as done (a gate nudges a session that goes idle without
 one).
 
 **The one thing to get right: the oracle** — a machine-checkable check the solver
