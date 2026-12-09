@@ -2,13 +2,13 @@
 
 > A plugin for **verifiable** AI work in OpenCode. Instead of trusting the model's
 > word, it makes the agent write a plan (a **spec**), build an independent automated
-> check (an **oracle**), implement, and have a separate read-only agent sign off.
-> Installs once (a global config entry). The core isn't physics-specific; an
-> optional physics pack exists.
+> check (an **oracle**), implement, and have a separate non-editing agent sign off.
+> Installs once, globally (no per-project setup). The core isn't physics-specific;
+> an optional SRW (physics) pack exists.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![OpenCode v2.3+](https://img.shields.io/badge/opencode-v2.3-blue)
-[![ci](https://github.com/himanshugoel2797/research-harness/actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![ci](https://github.com/himanshugoel2797/research-harness/actions/workflows/ci.yml/badge.svg)](actions/workflows/ci.yml)
 
 ## Concepts
 
@@ -40,7 +40,7 @@ passes, so it derives independently (advisory).
 it), `verifier` (judges), `scout` (literature), `drafter` (write-up).
 
 This README covers *using* the plugin; the deeper design is in `ARCHITECTURE.md`,
-and Layout/Extending are for maintainers.
+and the Repository layout / Extending sections are for maintainers.
 
 ## Why
 
@@ -51,7 +51,7 @@ model to apply. It's a strong default, not a sandbox (see Honest scope):
 - **Test runs are throttled and cached** by input hash — no wasteful re-runs.
 - **Logs are never lost** — full stdout/stderr to disk; the model sees a trimmed tail.
 - **`run` takes one program + args** (no shell string) — real exit codes; a
-  a compound `shell` command (`a && b`, `a | b`) is `ask` (`compound_shell`) — but
+  compound `shell` command (`a && b`, `a | b`) is `ask` (`compound_shell`) — but
   `auto_approve` answers asks by default, so in practice it proceeds; set
   `auto_approve: false` to be prompted.
 - **Subagents are allowlisted and budgeted** (write scope is opt-in), and a
@@ -248,7 +248,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
 ```jsonc
 {
   "plugins": [
-    { "package": "/path/to/research-harness/plugin",
+    { "package": "/path/to/research-harness/plugin", // "package" = OpenCode's plugin-path key
       "options": {
         "python": ".env/bin/python",          // else auto-detected, else python3
         "test_command": ["python", "-m", "pytest", "-q"], // else auto-detected
