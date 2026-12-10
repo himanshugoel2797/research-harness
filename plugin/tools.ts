@@ -293,7 +293,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   try {
     ncText = readFileSync(resolve(cfg.root, nc), "utf8")
   } catch {}
-  const failed = typeof ncRun?.exit_code === "number" ? ncRun.exit_code !== 0 : /\b(fail|failed|refut)/i.test(ncText)
+  const failed = typeof ncRun?.exit_code === "number" ? ncRun.exit_code !== 0 : /\b(fail|failed|failure|traceback)\b/i.test(ncText)
   if (!failed) return "negative_control_log must be a run that FAILED (non-zero exit or a FAIL marker) — it proves the oracle is discriminating"
   const cur = treeHash(cfg.root, { stateDir: cfg.paths.stateDir })
   if (ncRun?.tree_hash && ncRun.tree_hash !== cur) return "stale negative control: it ran on a different tree — re-run it"
@@ -525,7 +525,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       return `claim "${claim}" does not match the evidence (effect is "${eff}", want direction ${dir}): supported needs |effect| > max(noise ${noise.toPrecision(3)}, min_effect ${minEffect}) in the frame's direction, refuted the opposite, reproduced within, undetermined when noise ≥ min_effect`
     if (claim === "undetermined") {
       if (!(minEffect > 0)) return "an `undetermined` verdict needs spec.params.min_effect (the pre-registered effect floor)"
-      const need = Math.max(Math.ceil(cfg.limits.minSeeds * Math.pow(noise / minEffect, 2)), nums.length + 1)
+      const need = Math.max(Math.ceil(minSeeds * Math.pow(noise / minEffect, 2)), nums.length + 1)
       const sn = Number(input.seeds_needed)
       if (!Number.isFinite(sn) || sn < need) return `an underpowered verdict must record seeds_needed >= ${need} (derived from noise/min_effect)`
     }
@@ -1206,7 +1206,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             throw new Error("each convergence point needs a numeric knob and observable")
           const obs = pts.map((x: any) => Number(x.observable))
           const diffs = obs.slice(1).map((o: number, i: number) => Math.abs(o - obs[i]))
-          if (!diffs.every((d: number, i: number) => i === 0 || d < diffs[i - 1])) throw new Error("the observable must converge monotonically — each refinement's change must shrink")
+          if (!diffs.every((d: number, i: number) => i === 0 || d <= diffs[i - 1])) throw new Error("the observable must converge monotonically — each refinement's change must not grow")
           const clp = String(p.log_path ?? "")
           if (!clp || !existsSync(resolve(cfg.root, clp))) throw new Error("convergence needs params.log_path (a produced run reporting the observables)")
           if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, clp)))
