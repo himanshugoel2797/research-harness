@@ -95,14 +95,14 @@ function anchorShimProblem(cmd: string[], root: string): string | null {
   }
   if (isAgentProgram(prog)) return `the anchor program \`${prog}\` is agent code — a shim (use a pre-existing program on PATH, or set shim:true)`
   const args = cmd.slice(1)
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i]
-    if (a === "-c" || a === "--eval") return "the anchor runs inline code (-c) — agent code (set shim:true to accept)"
-    if (a === "-m" && args[i + 1]) {
-      const mod = String(args[i + 1]).split(".")[0]
-      if (existsSync(resolve(root, mod)) || existsSync(resolve(root, mod + ".py"))) return `the anchor runs the repo module \`${args[i + 1]}\` — a shim (set shim:true to accept)`
-      continue
-    }
+  const INTERP = new Set(["python", "python3", "python2", "node", "deno", "bun", "ruby", "perl", "php", "bash", "sh", "zsh", "awk", "gawk", "mawk"])
+  if (INTERP.has(basename(prog))) {
+    // any interpreter, invoked with a flag or a script -> the code is agent-provided
+    if (args.some((a) => a.startsWith("-") || isRepoFile(a) || (/\.(py|js|mjs|ts|rb|pl|sh|bash|php)$/i.test(a) && existsSync(resolve(root, a)))))
+      return `the anchor runs \`${prog}\` with inline/script code — a shim (use a pre-existing program, or set shim:true)`
+    return null
+  }
+  for (const a of args) {
     if (a.startsWith("-")) continue
     if (isRepoFile(a)) return `the anchor cmd invokes the repo file \`${a}\` — a shim (set shim:true to accept)`
     if (/\.(py|js|mjs|ts|sh|bash|rb|pl)$/i.test(a) && existsSync(resolve(root, a))) return `the anchor cmd runs the script \`${a}\` — a shim (set shim:true to accept)`
@@ -1067,6 +1067,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
               if (shim) throw new Error(`reference_source: ${shim}`)
             }
           }
+          if (er && !p.reference_source && !p.reference_source_exempt && !p.anchor_exempt)
+            throw new Error("spec needs params.reference_source (the paper's published value) — or params.reference_source_exempt {reason}")
           if (p.prediction) {
             if (!String(p.prediction.coordinate ?? "").trim()) throw new Error("params.prediction needs a coordinate (a held-out quantity not fit)")
             if (!p.held_out) throw new Error("params.prediction needs params.held_out {calibration, test} — a prediction without a held-out split is unbound")
