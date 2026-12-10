@@ -195,19 +195,8 @@ function referenceImportsCandidate(ref: string, files: string[], root: string): 
   return null
 }
 
-/** A spec's tolerances may be a number or `{rel|abs|tolerance}`; normalize to a number. */
-function tolValue(t: any): number {
-  if (typeof t === "number") return Number.isFinite(t) ? t : NaN
-  if (t && typeof t === "object") {
-    const v = Number(t.rel ?? t.abs ?? t.tolerance ?? NaN)
-    return Number.isFinite(v) ? v : NaN
-  }
-  const n = Number(t)
-  return Number.isFinite(n) ? n : NaN
-}
-
-/** Like `tolValue`, but a `{rel}` tolerance is scaled by `|scale|` (a real relative
- *  bound) — the old code compared `rel` as if absolute, 1000× too strict at |x|~1e3. */
+/** A spec's tolerances may be a number or `{rel|abs|tolerance}`. A `{rel}` is scaled
+ *  by `|scale|` (a real relative bound). */
 function tolScaled(t: any, scale: number): number {
   if (typeof t === "number") return Number.isFinite(t) ? t : NaN
   if (t && typeof t === "object") {
@@ -329,6 +318,63 @@ export function anchorBindingProblem(recs: any[], spec: any, candTs: string, can
   if (t(bound) > candTs) return "the anchor must PREDATE the oracle (run it after the spec, before the candidate)"
   if (bound.agent && candAgent && bound.agent === candAgent)
     return `the anchor and the oracle were both recorded by "${candAgent}" — have a different role run the anchor before the oracle`
+  return null
+}
+
+/** Why a declared held-out prediction is not sound: a quantity NOT fit, with the fit
+ *  parameters frozen, machine-read from produced runs. */
+function predictionProblem(recs: any[], spec: any, cfg: ResearchConfig, cur: string): string | null {
+  if (!spec.params.prediction) return null
+  const ts = (r: any) => String(r.ts ?? "")
+  const specTs = lastTs(recs, (r) => r.kind === "spec")
+  const pr = recs.filter((r) => r.kind === "prediction" && ts(r) >= specTs).at(-1)
+  if (!pr) return "spec.params.prediction is set — record a held-out prediction ({kind:'prediction', params:{value, log_path}}) before a positive verdict"
+  const plp = String(pr.params?.log_path ?? "")
+  if (!plp || !existsSync(resolve(cfg.root, plp))) return "the prediction's log_path must be an existing produced run"
+  const prun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, plp))
+  if (!prun) return "the prediction must be a produced run (its log_path is not a run)"
+  if (prun.tree_hash && prun.tree_hash !== cur) return "stale prediction: it ran on a different tree"
+  if (!logHasNumber(cfg.root, plp, pr.params?.value)) return "the predicted value must appear as a number in its run log"
+  const fit = recs.filter((r) => r.kind === "fit" && ts(r) >= specTs).at(-1)
+  if (!fit) return "spec.params.prediction is set — record the fit ({kind:'fit', params:{coordinate, params, log_path}}) whose parameters the prediction froze"
+  if (String(fit.params?.coordinate) !== String(spec.params.prediction.fit_coordinate))
+    return "the fit record's coordinate must equal spec.prediction.fit_coordinate"
+  const flp = String(fit.params?.log_path ?? "")
+  if (!flp || !existsSync(resolve(cfg.root, flp))) return "the fit's log_path must be a produced run"
+  const frun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, flp))
+  if (!frun) return "the fit must be a produced run (its log_path is not a run)"
+  if (frun.tree_hash && frun.tree_hash !== cur) return "stale fit: it ran on a different tree"
+  if (resolve(cfg.root, flp) === resolve(cfg.root, plp)) return "the fit log must differ from the prediction log"
+  const pv = Object.values(fit.params?.params ?? {}).map(Number).filter(Number.isFinite)
+  if (pv.length && !pv.every((v) => logHasNumberWithin(cfg.root, flp, v, Math.max(1e-9, Math.abs(v) * 1e-9))))
+    return "the fit log must report the fit params (they must appear in its log)"
+  const fpv = Object.values(pr.params?.frozen ?? {}).map(Number).filter(Number.isFinite)
+  if (fpv.length && !fpv.every((v) => logHasNumberWithin(cfg.root, plp, v, Math.max(1e-9, Math.abs(v) * 1e-9))))
+    return "the prediction log must report the frozen params (the run must have used them)"
+  if (!pr.params?.frozen || canon(pr.params.frozen) !== canon(fit.params?.params))
+    return "the prediction's frozen params must equal the fit record's params — otherwise it is a refit"
+  const cal = String(spec.params.held_out?.calibration ?? "")
+  const test = String(spec.params.held_out?.test ?? "")
+  const names = (run: any, p: string) => !!p && (run?.argv ?? []).some((t: any) => { const s = String(t); const v = s.includes("=") ? s.slice(s.indexOf("=") + 1) : s; return v === p || basename(v) === basename(p) })
+  if (cal && !names(frun, cal)) return "the fit run must name the held-out calibration data (spec.held_out.calibration)"
+  if (test && !names(prun, test)) return "the prediction run must name the held-out test data (spec.held_out.test)"
+  const truth0 = Number(spec.params.prediction.truth)
+  if (test && Number.isFinite(truth0)) {
+    const tr = recs.find(
+      (r) =>
+        (r.kind === "run" || r.kind === "run_tests") &&
+        resolve(cfg.root, String(r.log_path ?? "")) !== resolve(cfg.root, plp) &&
+        names(r, test) &&
+        logHasNumber(cfg.root, String(r.log_path ?? ""), truth0),
+    )
+    if (!tr) return "the held-out truth must be machine-read: a produced run on the test data (distinct from the prediction run) must report it"
+    if ((tr as any).tree_hash && (tr as any).tree_hash !== cur) return "stale truth run: it ran on a different tree"
+    if (cmdRelaysValue(((tr as any).argv ?? []).join(" "), [truth0])) return "the truth run relays its argument — machine-read the truth from a computing program"
+  }
+  const truth = Number(spec.params.prediction.truth)
+  const ptol = Number(spec.params.prediction.tol)
+  if (Math.abs(Number(pr.params?.value) - truth) > ptol)
+    return `the held-out prediction (${pr.params?.value}) is off the truth (${truth} ± ${ptol}) — the candidate does not predict the held-out coordinate`
   return null
 }
 
@@ -526,56 +572,8 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       }
     }
     // The held-out prediction: a quantity NOT fit, with the fit parameters frozen.
-    if (spec.params.prediction) {
-      const pr = recs.filter((r) => r.kind === "prediction" && ts(r) >= specTs).at(-1)
-      if (!pr) return "spec.params.prediction is set — record a held-out prediction ({kind:'prediction', params:{value, log_path}}) before a positive verdict"
-      const plp = String(pr.params?.log_path ?? "")
-      if (!plp || !existsSync(resolve(cfg.root, plp))) return "the prediction's log_path must be an existing produced run"
-      const prun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, plp))
-      if (!prun) return "the prediction must be a produced run (its log_path is not a run)"
-      if (prun.tree_hash && prun.tree_hash !== cur) return "stale prediction: it ran on a different tree"
-      if (!logHasNumber(cfg.root, plp, pr.params?.value)) return "the predicted value must appear as a number in its run log"
-      const fit = recs.filter((r) => r.kind === "fit" && ts(r) >= specTs).at(-1)
-      if (!fit) return "spec.params.prediction is set — record the fit ({kind:'fit', params:{coordinate, params, log_path}}) whose parameters the prediction froze"
-      if (String(fit.params?.coordinate) !== String(spec.params.prediction.fit_coordinate))
-        return "the fit record's coordinate must equal spec.prediction.fit_coordinate"
-      const flp = String(fit.params?.log_path ?? "")
-      if (!flp || !existsSync(resolve(cfg.root, flp))) return "the fit's log_path must be a produced run"
-      const frun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, flp))
-      if (!frun) return "the fit must be a produced run (its log_path is not a run)"
-      if (frun.tree_hash && frun.tree_hash !== cur) return "stale fit: it ran on a different tree"
-      if (resolve(cfg.root, flp) === resolve(cfg.root, plp)) return "the fit log must differ from the prediction log"
-      const pv = Object.values(fit.params?.params ?? {}).map(Number).filter(Number.isFinite)
-      if (pv.length && !pv.every((v) => logHasNumberWithin(cfg.root, flp, v, Math.max(1e-9, Math.abs(v) * 1e-9))))
-        return "the fit log must report the fit params (they must appear in its log)"
-      const fpv = Object.values(pr.params?.frozen ?? {}).map(Number).filter(Number.isFinite)
-      if (fpv.length && !fpv.every((v) => logHasNumberWithin(cfg.root, plp, v, Math.max(1e-9, Math.abs(v) * 1e-9))))
-        return "the prediction log must report the frozen params (the run must have used them)"
-      if (!pr.params?.frozen || canon(pr.params.frozen) !== canon(fit.params?.params))
-        return "the prediction's frozen params must equal the fit record's params — otherwise it is a refit"
-      const cal = String(spec.params.held_out?.calibration ?? "")
-      const test = String(spec.params.held_out?.test ?? "")
-      const names = (run: any, p: string) => !!p && (run?.argv ?? []).some((t: any) => { const s = String(t); const v = s.includes("=") ? s.slice(s.indexOf("=") + 1) : s; return v === p || basename(v) === basename(p) })
-      if (cal && !names(frun, cal)) return "the fit run must name the held-out calibration data (spec.held_out.calibration)"
-      if (test && !names(prun, test)) return "the prediction run must name the held-out test data (spec.held_out.test)"
-      const truth0 = Number(spec.params.prediction.truth)
-      if (test && Number.isFinite(truth0)) {
-        const tr = recs.find(
-          (r) =>
-            (r.kind === "run" || r.kind === "run_tests") &&
-            resolve(cfg.root, String(r.log_path ?? "")) !== resolve(cfg.root, plp) &&
-            names(r, test) &&
-            logHasNumber(cfg.root, String(r.log_path ?? ""), truth0),
-        )
-        if (!tr) return "the held-out truth must be machine-read: a produced run on the test data (distinct from the prediction run) must report it"
-        if ((tr as any).tree_hash && (tr as any).tree_hash !== cur) return "stale truth run: it ran on a different tree"
-        if (cmdRelaysValue(((tr as any).argv ?? []).join(" "), [truth0])) return "the truth run relays its argument — machine-read the truth from a computing program"
-      }
-      const truth = Number(spec.params.prediction.truth)
-      const ptol = Number(spec.params.prediction.tol)
-      if (Math.abs(Number(pr.params?.value) - truth) > ptol)
-        return `the held-out prediction (${pr.params?.value}) is off the truth (${truth} ± ${ptol}) — the candidate does not predict the held-out coordinate`
-    }
+    const pp = predictionProblem(recs, spec, cfg, cur)
+    if (pp) return pp
 
     // ---- The frame, the baseline, the effect table. ----
     const frame = recs.filter((r) => r.kind === "frame").at(-1)
@@ -1253,7 +1251,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           })
           if (need.length || !Array.isArray(p.files) || !p.files.length)
             throw new Error(`spec must carry params.task_class, params.files, params.reference, params.oracle_cmd, params.tolerances (missing: ${[...need, ...(Array.isArray(p.files) && p.files.length ? [] : ["files"])].join(", ")})`)
-          if (!Number.isFinite(tolValue(p.tolerances)))
+          if (!Number.isFinite(tolScaled(p.tolerances, 1)))
             throw new Error("spec params.tolerances must be a number or an object with a numeric `rel`/`abs`")
           // The external anchor: correctness is bound outside the repo (unless exempted).
           const er = p.external_reference
