@@ -466,6 +466,11 @@ function oracleGate(
     const rip = referenceImportsCandidate(ccProg, files, cfg.root)
     if (rip) return { problem: `the cross-check may reuse the candidate's code (${rip}) — it must be an independent method`, ctx: null }
   }
+  // The verifier must *re-execute* the oracle itself (not just read the checker's record),
+  // after the oracle ran — a fresh execution.
+  const vrun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && r.agent === "verifier" && ts(r) >= ts(cand) && argvMatches(scmd, r.argv))
+  if (!vrun) return { problem: "the verifier must re-run the oracle itself — record a `run` of the spec's oracle_cmd so the verdict rests on an independent execution", ctx: null }
+  if (vrun.tree_hash && vrun.tree_hash !== cur) return { problem: "stale verifier re-run: it ran on a different tree — re-run the oracle", ctx: null }
   const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
   if (refLogs.includes(resolve(cfg.root, cc))) return { problem: "cross_check_log must differ from the reference logs (the cross-check must not be the reference)", ctx: null }
   const cstol = Number.isFinite(Number(spec.params.cross_check_tolerance)) ? Number(spec.params.cross_check_tolerance) : (Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6))
@@ -599,6 +604,14 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   if (resolve(cfg.root, nc) === resolve(cfg.root, ol)) return "negative_control_log must differ from oracle_log"
   for (const [name, log] of [["oracle_log", ol], ["negative_control_log", nc]] as const) {
     if (!producedLogs.has(resolve(cfg.root, log))) return `verdict requires ${name} to be a produced run log`
+  }
+  // A positive verdict needs the verifier's own read of the semantic properties code
+  // cannot judge (independence, externality, control validity, log meaning).
+  if (claim === "supported" || claim === "reproduced") {
+    const a: any = input.attest
+    if (!a || typeof a !== "object") return "a positive verdict needs an `attest` — the verifier's read of {reference_independent, anchor_external, control_valid, log_confirms}"
+    for (const k of ["reference_independent", "anchor_external", "control_valid", "log_confirms"] as const)
+      if (a[k] !== true) return `the verifier must attest \`${k}\` (read it and confirm) — attest.${k} is not true`
   }
   // The negative control must be a run that actually FAILED (it proves the oracle
   // discriminates). It is produced by the spec's `oracle_cmd` on a wrong/unchanged
@@ -1224,6 +1237,17 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           oracle_log: { type: "string", description: "log_path of the oracle run the verdict is based on." },
           negative_control_log: { type: "string", description: "log_path of the oracle_cmd failing on a wrong/unchanged solution." },
           cross_check_log: { type: "string", description: "log_path of an *independent* cross-check run (a different command/method)." },
+          attest: {
+            type: "object",
+            description: "The verifier's own read of the semantic properties a regex cannot judge (all must be true for a positive verdict).",
+            properties: {
+              reference_independent: { type: "boolean", description: "you read the reference — it does not reuse the candidate's code" },
+              anchor_external: { type: "boolean", description: "you read the anchor program — it computes an external value" },
+              control_valid: { type: "boolean", description: "the negative control is a *plausible wrong* solution, not a trivial crash" },
+              log_confirms: { type: "boolean", description: "the oracle log actually reports the measured result" },
+            },
+            required: ["reference_independent", "anchor_external", "control_valid", "log_confirms"],
+          },
           note: { type: "string" },
         },
         required: ["pass", "claim", "parity", "oracle_log", "negative_control_log", "cross_check_log"],
@@ -1262,6 +1286,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           cross_check_log: input.cross_check_log,
           note: input.note,
           out_of_scope: outOfScope,
+          attest: input.attest,
           tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
         }
         mkdirSync(dirname(provPath), { recursive: true })
@@ -1505,7 +1530,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
           const vp = verdictProblem(
             recs,
-            { pass: p.pass ?? input.pass, claim: p.claim ?? input.claim, parity: p.parity ?? input.parity, seeds_needed: p.seeds_needed ?? input.seeds_needed, oracle_log: p.oracle_log, negative_control_log: p.negative_control_log, cross_check_log: p.cross_check_log },
+            { pass: p.pass ?? input.pass, claim: p.claim ?? input.claim, parity: p.parity ?? input.parity, seeds_needed: p.seeds_needed ?? input.seeds_needed, oracle_log: p.oracle_log, negative_control_log: p.negative_control_log, cross_check_log: p.cross_check_log, attest: p.attest ?? input.attest },
             cfg,
             produced,
           )

@@ -50,8 +50,15 @@ pre-existing program, predating the oracle); `parity:"match"` needs cand≈ref�
 and a `diverge` is an overturn (the candidate sides with the anchor, the reference does
 not, over ≥3 seeds). A sound **refuted** hypothesis is a valid completed result;
 `undetermined` is honest when the noise floor exceeds `min_effect` (record
-`seeds_needed`). End your final message with exactly one line:
-`VERDICT: PASS` or `VERDICT: FAIL`.
+`seeds_needed`). Before the verdict you must **re-run the oracle yourself** (a `run` of
+the spec's `oracle_cmd`) — the verdict rests on your own execution, not the checker's.
+A positive verdict also needs an **`attest`** — *your own read* of the
+things a regex can't judge: read the reference (`reference_independent` — it does not
+reuse the candidate's code), the anchor program (`anchor_external` — it computes an
+external value), the control (`control_valid` — a *plausible wrong* solution, not a
+trivial crash), and the oracle log (`log_confirms` — it actually reports the result).
+Affirm each true, or veto by setting it false. End your final message with exactly one
+line: `VERDICT: PASS` or `VERDICT: FAIL`.
 
 Write it with the `verdict` tool (or `record({kind:"verdict"})` — both run the same
 gate). The oracle must have run on the current tree, `oracle_log` must be one of its

@@ -107,7 +107,9 @@ async function scenarioSupported(): Promise<void> {
   const root = mkd(join(tmpdir(), "rh-eval-ok-"))
   const { tools, p, ref, seedLogs, ncLog, xLog, results } = await world(root, { a: 2.0, b: 2.0 })
   await tools.record.execute({ kind: "oracle", params: { cmd: "sh", reference: ref, seeds: [1, 2], results, logs: seedLogs, reference_results: results, reference_logs: await refRuns(tools, root, results), tolerance: 0.01 } }, c("checker"))
-  await tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: seedLogs[0], negative_control_log: ncLog, cross_check_log: xLog }, c())
+  // the verifier re-executes the oracle itself
+  await tools.run.execute({ command: "sh", args: ["-c", "echo $1", "sh", "2.0", "vrerun"] }, c())
+  await tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: seedLogs[0], negative_control_log: ncLog, cross_check_log: xLog, attest: { reference_independent: true, anchor_external: true, control_valid: true, log_confirms: true } }, c())
   const v = readFileSync(p, "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((r) => r.kind === "verdict")
   if (!v || v.claim !== "supported") throw new Error("expected a recorded `supported` verdict")
 }
@@ -116,6 +118,7 @@ async function scenarioRefuted(): Promise<void> {
   const root = mkd(join(tmpdir(), "rh-eval-no-"))
   const { tools, p, ref, seedLogs, ncLog, xLog, results } = await world(root, { a: 0.5, b: 0.6 })
   await tools.record.execute({ kind: "oracle", params: { cmd: "sh", reference: ref, seeds: [1, 2], results, logs: seedLogs, reference_results: results, reference_logs: await refRuns(tools, root, results) } }, c("checker"))
+  await tools.run.execute({ command: "sh", args: ["-c", "echo $1", "sh", "0.55", "vrerun"] }, c())
   await tools.verdict.execute({ pass: true, claim: "refuted", oracle_log: seedLogs[0], negative_control_log: ncLog, cross_check_log: xLog }, c())
   const v = readFileSync(p, "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((r) => r.kind === "verdict")
   if (!v || v.claim !== "refuted") throw new Error("expected a recorded `refuted` verdict")
