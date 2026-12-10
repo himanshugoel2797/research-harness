@@ -242,12 +242,25 @@ test("a refuted verdict spends the frame — a new frame is required", () => {
   hooks.evaluate(ok)
   expect(ok.effect).toBeUndefined()
 
-  appendFileSync(prov, JSON.stringify({ ts: "t4", kind: "verdict", pass: false, claim: "refuted", agent: "verifier" }) + "\n")
+  // an *unsound* refuted (candidate off the reference) does not conclude — frame kept
+  appendFileSync(prov, JSON.stringify({ ts: "t3b", kind: "verdict", pass: false, claim: "refuted", agent: "verifier" }) + "\n")
+  const unsound = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
+  hooks.evaluate(unsound)
+  expect(unsound.effect).toBeUndefined() // still fixable — frame not spent
+
+  // a *sound* refuted concludes the task: the frame is spent and a new frame is required
+  appendFileSync(prov, JSON.stringify({ ts: "t4", kind: "verdict", pass: true, claim: "refuted", agent: "verifier" }) + "\n")
   const spent = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
   hooks.evaluate(spent)
   expect(spent.effect).toBe("deny") // frame spent by the refutation
 
-  appendFileSync(prov, JSON.stringify({ ts: "t5", kind: "frame", params: frame }) + "\n")
+  // the new task needs fresh grounding (brief + question/answer + lit + baseline run)
+  appendFileSync(prov, JSON.stringify({ ts: "t4c", kind: "brief", agent: "research", params: { raw: "t", interpretation: "i", success_criterion: "d", open_ended: false } }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t4d", kind: "question", agent: "research", text: "q" }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t4e", kind: "answer", via: "tool", agent: "research", text: "a" }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t5a", kind: "lit", agent: "scout", params: { sources: ["s"] } }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t5b", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t6", kind: "frame", params: frame }) + "\n")
   const reframed = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
   hooks.evaluate(reframed)
   expect(reframed.effect).toBeUndefined()

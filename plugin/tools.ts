@@ -1290,24 +1290,23 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           }
           if (p.held_out) {
             if (!p.held_out.calibration || !p.held_out.test) throw new Error("params.held_out needs calibration and test paths")
+            if (typeof p.held_out.header !== "boolean") throw new Error("params.held_out needs header:true/false (does the first line name columns?)")
             if (!existsSync(resolve(cfg.root, String(p.held_out.calibration))) || !existsSync(resolve(cfg.root, String(p.held_out.test)))) throw new Error("held_out calibration/test must exist")
             if (resolve(cfg.root, String(p.held_out.calibration)) === resolve(cfg.root, String(p.held_out.test))) throw new Error("held_out calibration and test must be distinct files")
             const h1 = createHash("sha256").update(readFileSync(resolve(cfg.root, String(p.held_out.calibration)))).digest("hex")
             const h2 = createHash("sha256").update(readFileSync(resolve(cfg.root, String(p.held_out.test)))).digest("hex")
             if (h1 === h2) throw new Error("held_out calibration and test must differ in content")
             // A partition, not just two files: neither may contain the other, and no
-            // *record* may appear in both. A first line is a header only if it looks
-            // like one (non-numeric) in BOTH files — otherwise it is a record.
+            // record may appear in both. Whether the first line is a header is declared
+            // (params.held_out.header) — a heuristic can't tell a header from a record.
             const c1 = readFileSync(resolve(cfg.root, String(p.held_out.calibration)), "utf8")
             const c2 = readFileSync(resolve(cfg.root, String(p.held_out.test)), "utf8")
             if (c1.includes(c2) || c2.includes(c1))
               throw new Error("held_out calibration and test overlap (one contains the other) — the split is not a partition")
             const recsOf = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean)
-            const r1 = recsOf(c1)
-            const r2 = recsOf(c2)
-            const header = r1.length > 1 && r2.length > 1 && !/\d/.test(r1[0]) && !/\d/.test(r2[0])
-            const s1 = new Set(header ? r1.slice(1) : r1)
-            const s2 = new Set(header ? r2.slice(1) : r2)
+            const drop = (rs: string[]) => (p.held_out.header === true ? rs.slice(1) : rs)
+            const s1 = new Set(drop(recsOf(c1)))
+            const s2 = new Set(drop(recsOf(c2)))
             const shared = [...s1].filter((l) => s2.has(l))
             if (shared.length) throw new Error(`held_out calibration and test overlap — ${shared.length} shared record(s) (e.g. \`${shared[0]}\`); the split is not a partition`)
             p.held_out_hashes = { calibration: h1, test: h2 }

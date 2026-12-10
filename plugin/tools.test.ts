@@ -1023,7 +1023,7 @@ test("a declared held-out prediction is required and must be produced", async ()
   appendFileSync(p, JSON.stringify({ kind: "anchor", values: [1], source: "t", cmd: ["true"] }) + "\n")
   writeFileSync(join(root, "cal.csv"), "cal\n")
   writeFileSync(join(root, "test.csv"), "9.9\n")
-  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 1e-9, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" }, prediction: { coordinate: "high-x", fit_coordinate: "low-x", truth: 9.9, tol: 0.1 }, held_out: { calibration: "cal.csv", test: "test.csv" } } }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 1e-9, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" }, prediction: { coordinate: "high-x", fit_coordinate: "low-x", truth: 9.9, tol: 0.1 }, held_out: { calibration: "cal.csv", test: "test.csv", header: false } } }) + "\n")
   writeFileSync(join(root, "f.log"), "1.0")
   writeFileSync(join(root, "a.log"), "2.0")
   writeFileSync(join(root, "b.log"), "2.0")
@@ -1239,21 +1239,25 @@ test("held_out calibration/test must be a partition, not overlapping slices", as
   writeFileSync(join(root, "cal.txt"), "1 2 3 4")
   writeFileSync(join(root, "test.txt"), "1 2 3 4 5 6") // contains cal
   const spec = (held: any) => ({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 0.1, external_reference: { cmd: ["expr", "2", "+", "3"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" }, held_out: held } })
-  await expect(tools.record.execute(spec({ calibration: "cal.txt", test: "test.txt" }), c("architect"))).rejects.toThrow(/overlap/)
+  await expect(tools.record.execute(spec({ calibration: "cal.txt", test: "test.txt", header: false }), c("architect"))).rejects.toThrow(/overlap/)
   writeFileSync(join(root, "cal2.txt"), "9 8 7")
-  await expect(tools.record.execute(spec({ calibration: "cal2.txt", test: "test.txt" }), c("architect"))).resolves.toBeDefined()
-  // a shared *header* line is metadata, not a shared record
+  await expect(tools.record.execute(spec({ calibration: "cal2.txt", test: "test.txt", header: false }), c("architect"))).resolves.toBeDefined()
+  // a declared header line is metadata, not a shared record
   writeFileSync(join(root, "h1.csv"), "x,y\n1,2\n3,4\n")
   writeFileSync(join(root, "h2.csv"), "x,y\n5,6\n7,8\n")
-  await expect(tools.record.execute(spec({ calibration: "h1.csv", test: "h2.csv" }), c("architect"))).resolves.toBeDefined()
+  await expect(tools.record.execute(spec({ calibration: "h1.csv", test: "h2.csv", header: true }), c("architect"))).resolves.toBeDefined()
+  // a header with digits is still a header when declared
+  writeFileSync(join(root, "h5.csv"), "x1,y1\n1,2\n")
+  writeFileSync(join(root, "h6.csv"), "x1,y1\n3,4\n")
+  await expect(tools.record.execute(spec({ calibration: "h5.csv", test: "h6.csv", header: true }), c("architect"))).resolves.toBeDefined()
   // but a shared interior row is an overlap
   writeFileSync(join(root, "h3.csv"), "x,y\n1,2\n3,4\n")
   writeFileSync(join(root, "h4.csv"), "x,y\n3,4\n7,8\n")
-  await expect(tools.record.execute(spec({ calibration: "h3.csv", test: "h4.csv" }), c("architect"))).rejects.toThrow(/overlap/)
-  // headerless: a shared first *record* (numeric) is an overlap
+  await expect(tools.record.execute(spec({ calibration: "h3.csv", test: "h4.csv", header: true }), c("architect"))).rejects.toThrow(/overlap/)
+  // headerless: a shared first record is an overlap
   writeFileSync(join(root, "n1.txt"), "1\n2\n3\n")
   writeFileSync(join(root, "n2.txt"), "1\n4\n5\n")
-  await expect(tools.record.execute(spec({ calibration: "n1.txt", test: "n2.txt" }), c("architect"))).rejects.toThrow(/overlap/)
+  await expect(tools.record.execute(spec({ calibration: "n1.txt", test: "n2.txt", header: false }), c("architect"))).rejects.toThrow(/overlap/)
 })
 
 test("a directional refuted needs the candidate to match the reference", async () => {

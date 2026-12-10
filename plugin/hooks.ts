@@ -335,11 +335,13 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
   return null
 }
 
-/** A *valid, grounded, unspent* frame at/after `afterTs`. Only a `refuted` verdict
- *  spends the frame; `inconclusive` keeps it (replicate the same hypothesis). */
+/** A *valid, grounded, unspent* frame at/after `afterTs`. Only a *sound* `refuted`
+ *  verdict spends the frame (same rule as `isDoneVerdict`); an underpowered or
+ *  unsound one keeps it (replicate the same hypothesis). */
 function frameAfter(recs: any[], afterTs: string, root: string): boolean {
   const ts = (r: any) => String(r.ts ?? "")
-  const refutedAfter = (t: string) => recs.some((r) => r.kind === "verdict" && (r.claim ?? r.params?.claim) === "refuted" && ts(r) >= t)
+  const refutedAfter = (t: string) =>
+    recs.some((r) => r.kind === "verdict" && (r.claim ?? r.params?.claim) === "refuted" && (r.pass ?? r.params?.pass) === true && ts(r) >= t)
   return recs.some(
     (r) => r.kind === "frame" && ts(r) >= afterTs && !refutedAfter(ts(r)) && frameProblem(recs, r, afterTs, root) === null,
   )
