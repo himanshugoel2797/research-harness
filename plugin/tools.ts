@@ -386,6 +386,10 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       if (!flp || !existsSync(resolve(cfg.root, flp))) return "the fit's log_path must be a produced run"
       if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, flp)))
         return "the fit must be a produced run (its log_path is not a run)"
+      if (resolve(cfg.root, flp) === resolve(cfg.root, plp)) return "the fit log must differ from the prediction log"
+      const pv = Object.values(fit.params?.params ?? {}).map(Number).filter(Number.isFinite)
+      if (pv.length && !pv.every((v) => logHasNumber(cfg.root, flp, v)))
+        return "the fit log must report the fit params (they must appear in its log)"
       if (!pr.params?.frozen || canon(pr.params.frozen) !== canon(fit.params?.params))
         return "the prediction's frozen params must equal the fit record's params — otherwise it is a refit"
       const truth = Number(spec.params.prediction.truth)
