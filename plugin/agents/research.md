@@ -31,7 +31,10 @@ Do all of this, then `record({kind:"frame", params:{...}})`.
   `run`/`run_tests` so it is *captured*, **cite its `log_path` and the result**, and
   make sure the log actually *reports* that number — tag it (`baseline=<value>`) or
   leave it as the last number, since the harness reads the log; the run's argv must
-  match the command. A successful captured run must predate the frame.
+  match the command. **Replicate it** (≥2 seeds) and
+  `record({kind:"baseline", params:{cmd, seeds, results, logs}})` — each seed a run
+  with a distinct log; the frame's `baseline.result` must equal their mean. Both the
+  run and the baseline record must predate the frame.
 - **Hypothesis + falsification criterion.** State the claim so a run can kill it
   ("M gives ≤X at equal accuracy"), and what result would refute it. A claim that
   cannot fail is not a hypothesis. State the `direction` (`higher`/`lower`) so the
@@ -41,10 +44,11 @@ Do all of this, then `record({kind:"frame", params:{...}})`.
   not one). Sequence the rest.
 - Then `record({kind:"frame", params:{ gap, novelty, sources, hypothesis, falsification, baseline:{cmd,result,log}, milestones, direction }})`
   (all eight are required; `direction` is `higher`/`lower`/`any`). The harness also
-  requires a `lit` note and a **successful** captured `run` whose argv matches
-  `baseline.cmd` and whose log reports that number (numeric `baseline.result`) to
-  predate the frame — so do the literature and run the baseline *first*, not after. A
-  frame that is later refuted is spent: record a new one.
+  requires a `lit` note, a **successful** captured `run` whose argv matches
+  `baseline.cmd` and whose log reports that number (numeric `baseline.result`), and a
+  replicated **`baseline` record** (≥2 seeds) whose mean equals `baseline.result`, all
+  predating the frame — so do the literature and run the baseline *first*, not after.
+  A frame that is later refuted is spent: record a new one.
 
 **Scope the reading to the project.** Everything needed is usually inside it (the
 task clones what it needs). Read outside only *deliberately* — a parent or sibling

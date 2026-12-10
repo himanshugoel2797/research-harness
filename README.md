@@ -87,15 +87,16 @@ switch to the agent and describe the task; it delegates to subagents.
 (`scout`, which records a `lit` note), found the gap, reproduced the baseline,
 stated a falsifiable hypothesis, and decomposed the task into milestones —
 `record`ed as a `frame` that must carry those fields, with a `lit` note (with
-`sources`) and a **successful** captured `run` whose argv matches `baseline.cmd` and
-whose log **contains that number** (`baseline.result` must be numeric) predating it.
-And no implementation until you confirm the plan. A **refuted** verdict spends the
-frame (the agent re-frames with a new hypothesis); an **inconclusive** one means
-replicate (more seeds) on the same hypothesis; and a PASS needs a fresh oracle with
+`sources`), a **successful** captured `run` whose argv matches `baseline.cmd` and whose
+log reports that number (numeric `baseline.result`), and a replicated **`baseline`
+record** (≥2 seeds) whose mean equals it — all predating the frame. And no
+implementation until you confirm the plan. A **refuted** verdict spends the frame (the
+agent re-frames with a new hypothesis); an **inconclusive** one means replicate (more
+seeds) on the same hypothesis, up to a budget; and a PASS needs a fresh oracle with
 **≥2 distinct seeds, a numeric result and a distinct produced run log per seed**, with
-the effect beating the spread in the stated direction (or reproducing within
-tolerance). That is what stops the agent from reading the code, guessing an
-interpretation, and building on it.
+the effect beating the **combined** candidate+baseline spread in the stated direction
+(or reproducing within tolerance). That is what stops the agent from reading the code,
+guessing an interpretation, and building on it.
 
 **The one thing to get right: the oracle** — and the `implementer` must not have
 written it. It compares against an external reference (an existing implementation,

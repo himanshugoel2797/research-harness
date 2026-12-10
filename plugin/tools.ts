@@ -395,17 +395,26 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             const frame = recs.filter((r) => r.kind === "frame").at(-1)
             if (frame) {
               const raw = frame.params?.baseline?.result
-              const base = Number(raw)
-              if (!Number.isFinite(base)) {
+              const bnum = Number(raw)
+              if (!Number.isFinite(bnum)) {
                 throw new Error(`baseline.result ("${raw}") is not numeric — the effect cannot be compared to the spread`)
               }
-              const dir = String(frame.params?.direction ?? "").toLowerCase()
+              // re-ground the frame: the lit/baseline it cites must still check out
+              const prob2 = frameProblem(recs, frame, "", cfg.root)
+              if (prob2) throw new Error(`the frame is no longer grounded: ${prob2}`)
+              // two-sided: compare against the replicated baseline distribution
+              const brec = recs.filter((r) => r.kind === "baseline" && (!ts(frame) || ts(r) <= ts(frame))).at(-1)
+              const bres: any[] = Array.isArray(brec?.params?.results) ? brec.params.results : []
+              const base = bres.length ? bres.map(Number).reduce((a: number, x: number) => a + x, 0) / bres.length : bnum
+              const baseSpread = bres.length ? Math.max(...bres.map(Number)) - Math.min(...bres.map(Number)) : 0
+              const dir = String(frame.params?.direction ?? "any").toLowerCase()
               const diff = mean - base
-              const beats = dir === "higher" ? diff > spread : dir === "lower" ? -diff > spread : Math.abs(diff) > spread
+              const noise = spread + baseSpread
+              const beats = dir === "higher" ? diff > noise : dir === "lower" ? -diff > noise : Math.abs(diff) > noise
               const reproduces = hasTol && Math.abs(diff) <= tol
               if (!(beats || reproduces)) {
                 throw new Error(
-                  `the effect (mean ${mean.toPrecision(4)} vs baseline ${base}${dir ? `, want ${dir}` : ""}; spread ${spread.toPrecision(4)}) neither beats the spread nor reproduces within tolerance (${hasTol ? tol : "none stated"}) — replicate with more seeds, fix the direction, or state params.tolerance (require_replication=false to skip)`,
+                  `the effect (mean ${mean.toPrecision(4)} vs baseline ${base.toPrecision(4)}${dir !== "any" ? `, want ${dir}` : ""}; noise ${noise.toPrecision(4)}) neither beats the spread nor reproduces within tolerance (${hasTol ? tol : "none stated"}) — replicate with more seeds, fix the direction, or state params.tolerance (require_replication=false to skip)`,
                 )
               }
             }
@@ -419,10 +428,10 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           } catch {}
           const bts = (r: any) => String(r.ts ?? "")
           const frameTs = lastTs(brecs, (r) => r.kind === "frame")
-          const attempts = brecs.filter((r) => r.kind === "oracle" && bts(r) >= frameTs).length
-          if (attempts > cfg.limits.maxAttempts) {
+          const attempts = brecs.filter((r) => r.kind === "verdict" && r.claim === "inconclusive" && bts(r) >= frameTs).length
+          if (attempts >= cfg.limits.maxAttempts) {
             throw new Error(
-              `attempt budget exhausted (${attempts}/${cfg.limits.maxAttempts} oracles since the frame) — conclude (supported/refuted) or re-frame; raise max_attempts to widen the budget`,
+              `attempt budget exhausted (${attempts}/${cfg.limits.maxAttempts} inconclusive verdicts since the frame) — conclude (supported/refuted) or re-frame; raise max_attempts to widen the budget`,
             )
           }
         }

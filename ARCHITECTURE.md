@@ -83,17 +83,18 @@ independent implement → oracle → falsify → verify → write up**:
   `gap/novelty/sources/hypothesis/falsification/baseline{cmd,result,log}/milestones/direction`,
   with a `lit` note (with `sources`) and a **successful** captured run whose argv
   matches `baseline.cmd` and whose log **contains that number** (numeric
-  `baseline.result`) predating it (`limits.require_frame`). `record` rejects an
-  ungrounded frame at write time. A `refuted` verdict spends the frame (re-frame);
-  `inconclusive` keeps it (replicate). The drafter is carved out.
+  `baseline.result`), plus a replicated **`baseline` record** (>=2 seeds) whose mean
+  equals it, all predating it (`limits.require_frame`). `record` rejects an ungrounded
+  frame at write time. A `refuted` verdict spends the frame (re-frame); `inconclusive`
+  keeps it (replicate). The drafter is carved out.
 - **Replication gate**: a PASS verdict requires a *fresh* `oracle` record (after the
   last spec/verdict) with >=2 distinct `params.seeds`, a **numeric** `params.results`,
   and a **distinct produced run log per seed** in `params.logs` that actually
   **contains that number** — so a numeric result cannot PASS on one seed, and the
   numbers must be *measured*, not typed (`limits.require_replication`). The effect must
-  beat the spread in the hypothesis's direction (or reproduce within a stated
-  tolerance). The checker reports mean ± spread; the verifier checks the per-seed
-  results and logs.
+  beat the **combined** candidate+baseline spread in the hypothesis's direction (or
+  reproduce within a stated tolerance). The checker reports mean ± spread; the verifier
+  checks the per-seed results and logs.
 - **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec exists.
 - **Confirm gate**: the `implementer` cannot write until the plan is `confirmed`
   (`limits.require_confirm`).

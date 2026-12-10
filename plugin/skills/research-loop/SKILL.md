@@ -27,8 +27,9 @@ Do this first, then `record({kind:"frame", params:{...}})`.
   hypothesis, and return to it when stuck. A quick check counts; skipping does not.
 - **Reproduce the baseline**: run the existing thing and reproduce its known
   number/behaviour on the real fixture, and **cite the run's `log_path` and the
-  result** — the harness checks the log actually contains that number. You cannot
-  improve what you have not reproduced; the baseline is the comparison anchor.
+  result** — the harness checks the log actually contains that number. **Replicate it**
+  (≥2 seeds, `record({kind:"baseline",...})`) — you cannot improve what you have not
+  reproduced; the baseline is the comparison anchor.
 - **Hypothesis + falsification criterion**: a claim a run can kill, and what would
   refute it.
 - **Decompose**: ordered milestones, smallest first, one method per axis.
@@ -121,9 +122,10 @@ produce a short artifact whose claims link to the runs that produced them.
 ## Discipline the harness enforces
 
 - **No spec or code until a `frame` exists** (literature + gap + hypothesis +
-  direction + baseline + decomposition), grounded by a `lit` note and a run whose argv
-  matches `baseline.cmd` and whose log reports that number (numeric `baseline.result`);
-  **no implementation until the plan is `confirmed`**.
+  direction + baseline + decomposition), grounded by a `lit` note, a run whose argv
+  matches `baseline.cmd` and whose log reports that number (numeric `baseline.result`),
+  and a replicated `baseline` record; **no implementation until the plan is
+  `confirmed`**.
 - `run` is argv-only; `run_tests` is cached; full logs are kept; provenance is
   appended.
 - The verifier cannot edit; a confined subagent may only edit inside the project
@@ -133,8 +135,8 @@ produce a short artifact whose claims link to the runs that produced them.
 - A PASS needs a fresh `oracle` with `params.seeds`, `params.results`, and
   `params.logs` (≥2 each; distinct seeds and *produced* logs, one per seed; each
   numeric result appearing **as a number** in its log) — and the effect must beat the
-  spread in the stated `direction` (or reproduce within a stated tolerance).
-  Replicate, don't pass on one seed.
+  **combined** candidate+baseline spread in the stated `direction` (or reproduce
+  within a stated tolerance). Replicate, don't pass on one seed.
 - An `inconclusive` verdict replicates on the same frame; `max_attempts` (default 5)
   caps the loop, after which you must conclude or re-frame.
 - State (frame + spec + status) lives in files, not in one context window.

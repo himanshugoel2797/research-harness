@@ -142,9 +142,46 @@ function baselineRunOk(run: any, baseline: any, root: string): boolean {
   return logHasNumber(root, rl, baseline?.result)
 }
 
+/** Why the frame's baseline is not *replicated*: needs a `baseline` record (>=2
+ *  seeds vs the unchanged code, distinct produced logs whose runs execute
+ *  `baseline.cmd`, each result a number in its log) whose mean equals
+ *  `baseline.result`. */
+function baselineProblem(recs: any[], frame: any, root: string): string | null {
+  const ts = (r: any) => String(r.ts ?? "")
+  const b = frame.params?.baseline ?? {}
+  const cmd = Array.isArray(b.cmd) ? b.cmd.join(" ") : String(b.cmd ?? "")
+  const rec = recs.filter((r) => r.kind === "baseline" && (!ts(frame) || ts(r) <= ts(frame))).at(-1)
+  if (!rec) return "no replicated baseline — record({kind:'baseline', params:{cmd, seeds, results, logs}}) with >=2 seeds before the frame"
+  const p = rec.params ?? {}
+  const pcmd = Array.isArray(p.cmd) ? p.cmd.join(" ") : String(p.cmd ?? "")
+  if (!pcmd || norm(pcmd) !== norm(cmd)) return "the baseline record's `cmd` must match the frame's `baseline.cmd`"
+  const seeds = p.seeds
+  const results = p.results
+  const logs = p.logs
+  if (!Array.isArray(seeds) || seeds.length < 2) return "baseline needs >=2 seeds"
+  if (new Set(seeds.map(String)).size !== seeds.length) return "baseline seeds must be distinct"
+  if (!Array.isArray(results) || results.length !== seeds.length || results.some((v: any) => !Number.isFinite(Number(v))))
+    return "baseline needs one numeric result per seed"
+  if (!Array.isArray(logs) || logs.length !== seeds.length) return "baseline needs one log per seed"
+  if (new Set(logs.map((l: any) => resolve(root, String(l)))).size !== logs.length) return "baseline logs must be distinct"
+  const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(root, String(r.log_path))))
+  for (let i = 0; i < logs.length; i++) {
+    const lp = String(logs[i])
+    if (!produced.has(resolve(root, lp))) return `baseline logs[${i}] is not a produced run`
+    if (!logHasNumber(root, lp, results[i])) return `baseline results[${i}] does not appear in its log`
+    const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(root, String(r.log_path ?? "")) === resolve(root, lp))
+    if (!run || !argvMatches(cmd, run.argv)) return `baseline log ${lp} was not produced by \`${cmd}\``
+  }
+  const mean = results.map(Number).reduce((a: number, x: number) => a + x, 0) / results.length
+  const stated = Number(b.result)
+  if (Math.abs(stated - mean) > Math.max(1e-9, Math.abs(mean) * 1e-6))
+    return `baseline.result (${stated}) must equal the replicated baseline mean (${mean.toPrecision(6)})`
+  return null
+}
+
 /** Why a frame is not *grounded*: needs a `lit` note (with sources) and a successful
  *  captured run matching `params.baseline` (cmd + log + reproduced result), both
- *  after `afterTs`. */
+ *  after `afterTs`, plus a replicated baseline record. */
 export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): string | null {
   const ts = (r: any) => String(r.ts ?? "")
   if (!isFrame(frame)) return `missing/empty frame fields (${FRAME_FIELDS.join(", ")})`
@@ -169,6 +206,8 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
     )
   )
     return "no successful captured run whose argv matches baseline.cmd and whose log contains baseline.result before it — run the baseline with `run` and cite its log_path"
+  const bp = baselineProblem(recs, frame, root)
+  if (bp) return bp
   return null
 }
 
@@ -288,7 +327,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       if (cfg.limits.requireFrame && FRAME_FIRST_AGENTS.has(agent) && !frameOk(agent, cfg.root, cfg.paths.stateDir)) {
         event.effect = "deny"
         event.message =
-          "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline:{cmd,result,log},milestones}}); the frame must carry those fields, with a `lit` note and a successful run whose argv matches `baseline.cmd` and whose log contains that number (numeric baseline.result) predating it (require_frame=false to skip)"
+          "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline:{cmd,result,log},milestones,direction}}); the frame must carry those fields, with a `lit` note, a successful run whose argv matches `baseline.cmd` and whose log reports that number (numeric baseline.result), and a replicated `baseline` record (>=2 seeds) predating it (require_frame=false to skip)"
         return
       }
       // Spec before code: an implementer/oracle/drafter may not write until a
