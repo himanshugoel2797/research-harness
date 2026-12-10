@@ -299,7 +299,7 @@ test("the effect is directional when the frame states params.direction", async (
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/higher|spread/)
 })
 
-test("attempt budget bounds the inconclusive→replicate loop", async () => {
+test("attempt budget bounds the undetermined→replicate loop", async () => {
   const root = mkd(join(tmpdir(), "rh-budget-"))
   const { tools, cfg } = setup(root, { maxAttempts: 2 })
   const p = statePaths(cfg).provPath
@@ -316,21 +316,26 @@ test("attempt budget bounds the inconclusive→replicate loop", async () => {
   w({ kind: "run", log_path: join(root, "o.log") })
   w({ kind: "run", log_path: join(root, "n.log") })
   addControl(p, root)
-  const inc = (i: number) => ({ pass: true, claim: "inconclusive", oracle_log: join(root, `s${i}a.log`), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") })
+  // A candidate whose mean equals the baseline but whose spread reaches min_effect
+  // makes every verdict `undetermined` — the replicate loop the budget bounds.
+  const results = [0.9, 1.0, 1.1]
+  const und = (i: number) => ({ pass: true, claim: "undetermined", oracle_log: join(root, `s${i}a.log`), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), seeds_needed: 4 })
   const oracle = async (i: number) => {
-    writeFileSync(join(root, `s${i}a.log`), "1.0")
-    writeFileSync(join(root, `s${i}b.log`), "1.0")
-    w({ kind: "run", log_path: join(root, `s${i}a.log`), argv: ["true", `s${i}a`], exit_code: 0 })
-    w({ kind: "run", log_path: join(root, `s${i}b.log`), argv: ["true", `s${i}b`], exit_code: 0 })
-    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [i, i + 10], results: [1.0, 1.0], logs: [join(root, `s${i}a.log`), join(root, `s${i}b.log`)], reference_results: [1.0, 1.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [1.0, 1.0]), tolerance: 0.001 } }, c("checker"))
+    const logs = ["a", "b", "c"].map((x, j) => {
+      const lp = join(root, `s${i}${x}.log`)
+      writeFileSync(lp, `result ${results[j]}`)
+      w({ kind: "run", log_path: lp, argv: ["true", `s${i}${x}`], exit_code: 0 })
+      return lp
+    })
+    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [i, i + 10, i + 20], results, logs, reference_results: results, reference_logs: refRuns(statePaths(cfg).provPath, root, results), tolerance: 0.5 } }, c("checker"))
   }
-  // two inconclusive verdicts are allowed; the third exceeds max_attempts=2
+  // two undetermined verdicts are allowed; the third exceeds max_attempts=2
   await oracle(0)
-  await tools.verdict.execute(inc(0), c())
+  await tools.verdict.execute(und(0), c())
   await oracle(1)
-  await tools.verdict.execute(inc(1), c())
+  await tools.verdict.execute(und(1), c())
   await oracle(2)
-  await expect(tools.verdict.execute(inc(2), c())).rejects.toThrow(/budget/)
+  await expect(tools.verdict.execute(und(2), c())).rejects.toThrow(/budget/)
 })
 
 test("after an inconclusive verdict, a new frame may reuse the lit/run (record uses lastDone)", async () => {
@@ -1095,4 +1100,46 @@ test("the anchor must predate the oracle", async () => {
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).rejects.toThrow(/predate/i)
+})
+
+test("require_anchor: the oracle record is rejected until the anchor predates it", async () => {
+  const root = mkd(join(tmpdir(), "rh-anchororder-"))
+  const { tools, cfg } = setup(root, { requireAnchor: true })
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  addSignoff(p)
+  const ref = join(root, "ref.py")
+  writeFileSync(ref, "r")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 1e-9, external_reference: { cmd: ["expr", "2", "+", "3"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" } } }) + "\n")
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  addControl(p, root)
+  const oracle = { kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }
+  // no anchor yet -> the oracle record is rejected
+  await expect(tools.record.execute(oracle, c("checker"))).rejects.toThrow(/anchor/i)
+  await tools.anchor.execute({}, c("verifier"))
+  await expect(tools.record.execute(oracle, c("checker"))).resolves.toBeDefined()
+})
+
+test("detach + poll records the real exit code from the sidecar", async () => {
+  const root = mkd(join(tmpdir(), "rh-detach-"))
+  const { tools, cfg } = setup(root)
+  const r = await tools.run.execute({ command: "sh", args: ["-c", "sleep 0.2; exit 3"], detach: true }, c())
+  const lp = JSON.parse(String(r.content)).log_path
+  let out: any = {}
+  for (let i = 0; i < 100 && out.exit_code == null; i++) {
+    out = JSON.parse(String((await tools.poll.execute({ log_path: lp }, c())).content))
+    if (out.exit_code == null) await new Promise((res) => setTimeout(res, 50))
+  }
+  expect(out.exit_code).toBe(3)
+  const recs = readFileSync(statePaths(cfg).provPath, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+  expect(recs.find((x) => x.kind === "run" && x.log_path === lp)?.exit_code).toBe(3)
 })

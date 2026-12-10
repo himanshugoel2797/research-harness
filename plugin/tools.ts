@@ -1,6 +1,6 @@
 // Research tools: run (argv + full log), log, run_tests (throttled), record (provenance).
 
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync, writeSync } from "node:fs"
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs"
 import { createHash, randomUUID } from "node:crypto"
 import { cpus, totalmem } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
@@ -555,10 +555,10 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       if (String(conv.params?.knob) !== String(spec.params.convergence.knob)) return "the convergence record's knob must match spec.convergence.knob"
     }
   }
-  if (cfg.limits.maxAttempts > 0) {
+  if (cfg.limits.maxAttempts > 0 && claim === "undetermined") {
     const frameTs = lastTs(recs, (r) => r.kind === "frame")
-    const n = recs.filter((r) => r.kind === "verdict" && ts(r) >= frameTs).length
-    if (n >= cfg.limits.maxAttempts) return `attempt budget exhausted (${n}/${cfg.limits.maxAttempts} verdicts since the frame) — accept or re-frame`
+    const n = recs.filter((r) => r.kind === "verdict" && (r.claim ?? r.params?.claim) === "undetermined" && ts(r) >= frameTs).length
+    if (n >= cfg.limits.maxAttempts) return `attempt budget exhausted (${n}/${cfg.limits.maxAttempts} undetermined verdicts since the frame) — accept or re-frame`
   }
   return null
 }
@@ -630,14 +630,23 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const logPath = join(logDir, randomUUID().replace(/-/g, "").slice(0, 16) + ".log")
           const fd = openSync(logPath, "w")
           writeSync(fd, "$ " + argv.map(shq).join(" ") + "\n")
-          const proc = Bun.spawn(input.measure === true && existsSync("/usr/bin/time") ? ["/usr/bin/time", "-v", ...argv] : argv, {
+          // Run under a thin `sh` wrapper that writes the real exit code to a sidecar
+          // file and exits with it. The sidecar survives a plugin reload, so `poll`'s
+          // reload fallback reads the true code instead of guessing from the log/PID.
+          const exitPath = logPath + ".exit"
+          try {
+            rmSync(exitPath)
+          } catch {}
+          const script = 'o="$0"; "$@"; c=$?; printf "%s" "$c" > "$o"; exit $c'
+          const prefix = input.measure === true && existsSync("/usr/bin/time") ? ["/usr/bin/time", "-v"] : []
+          const proc = Bun.spawn([...prefix, "sh", "-c", script, exitPath, ...argv], {
             cwd,
             env: { ...process.env, ...(input.env ?? {}) },
             stdout: fd,
             stderr: fd,
             detached: true,
           })
-          const h = { proc, logPath, argv, tree, started: Date.now(), cwd, env: input.env, timedOut: false }
+          const h = { proc, logPath, exitPath, argv, tree, started: Date.now(), cwd, env: input.env, timedOut: false }
           if (timeoutMs && timeoutMs > 0) {
             const t = setTimeout(() => {
               h.timedOut = true
@@ -659,7 +668,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           // Persist the handle so a config reload / restart does not lose the run.
           try {
             const cache = readCache(cachePath)
-            cache.__detached = { ...(cache.__detached ?? {}), [logPath]: { pid: proc.pid, argv, tree, started: Date.now(), cwd, env: input.env, timedOut: false } }
+            cache.__detached = { ...(cache.__detached ?? {}), [logPath]: { pid: proc.pid, argv, tree, started: Date.now(), cwd, env: input.env, timedOut: false, exitPath } }
             mkdirSync(dirname(cachePath), { recursive: true })
             writeFileSync(cachePath, JSON.stringify(cache))
           } catch {}
@@ -818,18 +827,30 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const cache = readCache(cachePath)
           const ph = cache.__detached?.[lp]
           if (!ph) throw new Error("no detached run for that log_path (detach it first, or it was already polled)")
-          let alive = true
+          const exitPath = String(ph.exitPath ?? lp + ".exit")
+          // The wrapper writes the real exit code here; prefer it over a PID guess.
+          let code: number | undefined
           try {
-            process.kill(ph.pid, 0)
-          } catch {
-            alive = false
+            const n = Number(readFileSync(exitPath, "utf8").trim())
+            if (Number.isFinite(n)) code = n
+          } catch {}
+          if (code === undefined) {
+            let alive = true
+            try {
+              process.kill(ph.pid, 0)
+            } catch {
+              alive = false
+            }
+            if (alive) return { content: JSON.stringify({ running: true, log_path: lp }) }
           }
-          if (alive) return { content: JSON.stringify({ running: true, log_path: lp }) }
           let text = ""
           try {
             text = readFileSync(lp, "utf8")
           } catch {}
-          const failed = /(^|\n)\s*(?:Traceback|Error)|\bFAIL\b/.test(text)
+          if (code === undefined) {
+            if (ph.timedOut === true) code = 124
+            else code = /(^|\n)\s*(?:Traceback|Error)|\bFAIL\b/.test(text) ? 1 : 0
+          }
           appendProv(provPath, {
             ts: new Date().toISOString(),
             kind: "run",
@@ -839,17 +860,17 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             env: ph.env,
             argv: ph.argv,
             tree_hash: ph.tree,
-            exit_code: failed ? 1 : 0,
+            exit_code: code,
             timed_out: ph.timedOut === true,
             log_path: lp,
             detached: true,
-            note: "resolved after reload; exit inferred from the log",
+            note: "resolved after reload; exit from the sidecar file",
           })
           try {
             delete cache.__detached[lp]
             writeFileSync(cachePath, JSON.stringify(cache))
           } catch {}
-          return { content: JSON.stringify({ exit_code: failed ? 1 : 0, log_path: lp, tail: tailLines(text, 40) }) }
+          return { content: JSON.stringify({ exit_code: code, log_path: lp, tail: tailLines(text, 40) }) }
         }
         const cap = (defaultTimeoutS ?? 600) * 1000
         const code = await Promise.race([h.proc.exited, new Promise((r) => setTimeout(() => r("__timeout__"), cap))])
@@ -920,7 +941,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         const cache = readCache(cachePath)
         const force = input.force === true
         const prior = cache[key] as CacheEntry | undefined
-        const runs = cache.__runs?.[context.sessionID] ?? 0
+        // Count executions per *task* (since the last spec), not per session — so the
+        // cap doesn't multiply across subagents that each hold their own session.
+        const priorRecs = readFileSync(provPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
+        const taskTs = lastTs(priorRecs, (r) => r.kind === "spec")
+        const runs = priorRecs.filter((r) => r.kind === "run_tests" && r.status && (!taskTs || String(r.ts ?? "") >= taskTs)).length
 
         const prov = (action: string, extra: Record<string, unknown> = {}) =>
           appendProv(provPath, {
@@ -1197,8 +1222,20 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         }
         if (kind === "oracle" && cfg.limits.requireReplication) {
           const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
-          const prob = oracleProblem({ params: input.params }, recs, cfg.root, produced, cfg.limits.requireReplication ? cfg.limits.minSeeds : 1)
+          const prob = oracleProblem({ ts, params: input.params }, recs, cfg.root, produced, cfg.limits.requireReplication ? cfg.limits.minSeeds : 1)
           if (prob) throw new Error(`oracle record rejected: ${prob} (require_replication=false to skip)`)
+        }
+        if (kind === "oracle" && cfg.limits.requireAnchor) {
+          // The anchor must PREDATE the oracle: the verdict rejects an anchor recorded
+          // after it. Enforce it here so the agent can't run the oracle first and then
+          // discover the ordering only at verdict time.
+          const spec0 = recs.filter((r) => r.kind === "spec").at(-1)
+          const hasEr0 = !!spec0?.params?.external_reference
+          if (hasEr0 && !spec0?.params?.anchor_exempt) {
+            const specTs0 = lastTs(recs, (r) => r.kind === "spec")
+            if (!recs.some((r) => r.kind === "anchor" && String(r.ts ?? "") >= specTs0))
+              throw new Error("oracle record rejected: run the external anchor first (anchor({which:'external'})) so it predates the oracle — the anchor is the correctness reference the oracle is bound to")
+          }
         }
         if (kind === "convergence") {
           const pts = p.points
