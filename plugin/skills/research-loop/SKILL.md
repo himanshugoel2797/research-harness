@@ -144,7 +144,8 @@ produce a short artifact whose claims link to the runs that produced them.
   caps the loop, after which you must conclude or re-frame.
 - A concluding `verdict` is **claim-aware and evidence-bound** (whether via the
   `verdict` tool or `record({kind:"verdict"})`): a fresh oracle on the *current tree*,
-  its own `oracle_log`, and a negative control that *actually failed*; `supported`
+  its own `oracle_log`, a negative control that *actually failed*, and a
+  `cross_check_log` on a **different command** (an independent method); `supported`
   beats the noise in `direction` (tolerance does not rescue an opposite effect),
   `refuted` is opposite/null, `inconclusive` is within the noise.
 - State (frame + spec + status) lives in files, not in one context window.

@@ -101,7 +101,10 @@ independent implement → oracle → falsify → verify → write up**:
   `spec.oracle_cmd`, cite `spec.reference`, and its tolerance must not exceed
   `spec.tolerances`), a fresh oracle on the *current tree* (a stale `tree_hash` is
   rejected), whose cited `oracle_log` is one of the oracle's own seed logs, plus a
-  `negative_control_log` that *actually failed* on the current tree. The effect test is
+  `negative_control_log` that *actually failed* on the current tree and a
+  `cross_check_log` — a produced run on a **different command** (the independent
+  cross-check). The spec's `tolerances` (a number or `{rel|abs}`) bound the oracle's.
+  The effect test is
   claim-aware: `supported` must beat the noise in the frame's direction (an opposite
   effect is not rescued by tolerance), `refuted` must be opposite, `inconclusive` must
   be within the noise.

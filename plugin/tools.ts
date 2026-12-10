@@ -34,6 +34,17 @@ function readCache(path: string): Record<string, any> {
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ")
 
+/** A spec's tolerances may be a number or `{rel|abs|tolerance}`; normalize to a number. */
+function tolValue(t: any): number {
+  if (typeof t === "number") return Number.isFinite(t) ? t : NaN
+  if (t && typeof t === "object") {
+    const v = Number(t.rel ?? t.abs ?? t.tolerance ?? NaN)
+    return Number.isFinite(v) ? v : NaN
+  }
+  const n = Number(t)
+  return Number.isFinite(n) ? n : NaN
+}
+
 /** Wall-clock cap in ms: invalid/non-positive falls back to the default. */
 function timeoutMsOf(v: unknown, defaultS: number | undefined): number | undefined {
   const n = v == null ? NaN : Number(v)
@@ -137,6 +148,9 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     if (prob) return `verdict requires a fresh \`oracle\` record (after the last spec/verdict): ${prob}`
     const candLogs = (cand.params.logs as any[]).map((l) => resolve(cfg.root, String(l)))
     if (!candLogs.includes(resolve(cfg.root, ol))) return "oracle_log must be one of the fresh oracle's own params.logs (not an unrelated run)"
+    const nums = (cand.params.results as any[]).map(Number)
+    const mean = nums.reduce((a, b) => a + b, 0) / nums.length
+    const spread = Math.max(...nums) - Math.min(...nums)
     // The oracle must run the command the *spec* named, against the spec's reference,
     // within the spec's tolerances — the executed oracle is the written contract.
     const spec = recs.filter((r) => r.kind === "spec").at(-1)
@@ -155,9 +169,22 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       return n !== "" && (refRel === n || refRel.startsWith(n + "/"))
     }))
       return "the oracle's reference is under the spec's files — it may be the solver's own code, not a trusted reference"
-    const stol = Number(spec.params.tolerances)
-    if (Number.isFinite(stol) && cand.params.tolerance != null && !(Number(cand.params.tolerance) <= stol))
-      return `the oracle tolerance (${cand.params.tolerance}) exceeds the spec's tolerances (${stol}) — the bound is the contract`
+    const stol = tolValue(spec.params.tolerances)
+    if (Number.isFinite(stol)) {
+      if (cand.params.tolerance != null) {
+        if (!(Number(cand.params.tolerance) <= stol)) return `the oracle tolerance (${cand.params.tolerance}) exceeds the spec's tolerances (${stol}) — the bound is the contract`
+      } else if (spread > stol) {
+        return `the oracle's spread (${spread.toPrecision(3)}) exceeds the spec's tolerances (${stol}) and no params.tolerance is stated`
+      }
+    }
+    // The independent cross-check must be an executed artifact on a *different* command.
+    const cc = String(input.cross_check_log ?? "")
+    if (!cc || !existsSync(resolve(cfg.root, cc))) return "verdict requires an existing `cross_check_log` (an independent cross-check)"
+    if ([ol, nc].some((x) => resolve(cfg.root, x) === resolve(cfg.root, cc))) return "cross_check_log must differ from oracle_log and negative_control_log"
+    if (!producedLogs.has(resolve(cfg.root, cc))) return "cross_check_log must be a produced run log"
+    const ccRun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, cc))
+    if (ccRun?.tree_hash && ccRun.tree_hash !== cur) return "stale cross-check: it ran on a different tree"
+    if (ccRun && argvMatches(ccmd, ccRun.argv)) return "cross_check_log must be a *different* command than the oracle (an independent method)"
     // The oracle's seed runs must have executed on the current tree.
     for (const l of cand.params.logs as any[]) {
       const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
@@ -176,9 +203,6 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       const bres: any[] = Array.isArray(brec?.params?.results) ? brec.params.results : []
       const base = bres.length ? bres.map(Number).reduce((a: number, x: number) => a + x, 0) / bres.length : bnum
       const baseSpread = bres.length ? Math.max(...bres.map(Number)) - Math.min(...bres.map(Number)) : 0
-      const nums = (cand.params.results as any[]).map(Number)
-      const mean = nums.reduce((a, b) => a + b, 0) / nums.length
-      const spread = Math.max(...nums) - Math.min(...nums)
       const tol = Number(cand.params.tolerance)
       const hasTol = Number.isFinite(tol) && tol > 0
       const dir = String(frame.params?.direction ?? "any").toLowerCase()
@@ -427,10 +451,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           claim: { type: "string", enum: ["supported", "refuted", "inconclusive"], description: "Status of the spec's hypothesis (independent of evidence validity)." },
           oracle_log: { type: "string", description: "log_path of the oracle run the verdict is based on." },
           negative_control_log: { type: "string", description: "log_path of a run that FAILS on a wrong/unchanged solution (proves the oracle is discriminating)." },
+          cross_check_log: { type: "string", description: "log_path of an *independent* cross-check run (a different command/method: analytic limit, second implementation, external tool)." },
           cross_check: { description: "Independent cross-check (analytic limit / second implementation / external tool) — object or string." },
           note: { type: "string" },
         },
-        required: ["pass", "claim"],
+        required: ["pass", "claim", "oracle_log", "negative_control_log", "cross_check_log"],
         additionalProperties: false,
       },
       execute: async (input: any, context: any) => {
@@ -499,6 +524,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           claim: input.claim,
           oracle_log: input.oracle_log,
           negative_control_log: input.negative_control_log,
+          cross_check_log: input.cross_check_log,
           cross_check: input.cross_check,
           note: input.note,
           out_of_scope: outOfScope,
@@ -542,6 +568,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           })
           if (need.length || !Array.isArray(p.files) || !p.files.length)
             throw new Error(`spec must carry params.task_class, params.files, params.reference, params.oracle_cmd, params.tolerances (missing: ${[...need, ...(Array.isArray(p.files) && p.files.length ? [] : ["files"])].join(", ")})`)
+          if (!Number.isFinite(tolValue(p.tolerances)))
+            throw new Error("spec params.tolerances must be a number or an object with a numeric `rel`/`abs`")
         }
         if (kind === "frame") {
           const prob = frameProblem(recs, { ts, params: input.params }, lastDone(recs), cfg.root)
@@ -558,7 +586,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
           const vp = verdictProblem(
             recs,
-            { pass: p.pass ?? input.pass, claim: p.claim ?? input.claim, oracle_log: p.oracle_log, negative_control_log: p.negative_control_log },
+            { pass: p.pass ?? input.pass, claim: p.claim ?? input.claim, oracle_log: p.oracle_log, negative_control_log: p.negative_control_log, cross_check_log: p.cross_check_log },
             cfg,
             produced,
           )
