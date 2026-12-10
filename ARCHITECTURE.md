@@ -95,11 +95,13 @@ independent implement → oracle → falsify → verify → write up**:
   beat the **combined** candidate+baseline spread in the hypothesis's direction (or
   reproduce within a stated tolerance). The checker reports mean ± spread; the verifier
   checks the per-seed results and logs.
-- **Verdict gate**: a concluding `verdict` needs a fresh oracle on the *current tree*
-  (a stale `tree_hash` is rejected), whose cited `oracle_log` is one of the oracle's
-  own seed logs, plus a `negative_control_log` that *actually failed*. The effect test
-  is claim-aware: `supported` must beat the noise in the frame's direction, `refuted`
-  must be opposite or null, `inconclusive` must be within the noise.
+- **Verdict gate** (both the `verdict` tool and `record({kind:"verdict"})`): a
+  concluding verdict needs a fresh oracle on the *current tree* (a stale `tree_hash`
+  is rejected), whose cited `oracle_log` is one of the oracle's own seed logs, plus a
+  `negative_control_log` that *actually failed* on the current tree. The effect test is
+  claim-aware: `supported` must beat the noise in the frame's direction (an opposite
+  effect is not rescued by tolerance), `refuted` must be opposite or null,
+  `inconclusive` must be within the noise.
 - **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec exists.
 - **Confirm gate**: the `implementer` cannot write until the plan is `confirmed`
   (`limits.require_confirm`).

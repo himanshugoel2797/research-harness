@@ -45,3 +45,7 @@ must beat the noise in the frame's direction, `refuted` must be opposite or null
 `inconclusive` must be within the noise — so a wrong-direction result is a refutation,
 not a pass. A sound **refuted** hypothesis is a valid completed result. End your final
 message with exactly one line: `VERDICT: PASS` or `VERDICT: FAIL`.
+
+Write it with the `verdict` tool (or `record({kind:"verdict"})` — both run the same
+gate). The oracle must have run on the current tree, `oracle_log` must be one of its
+own seed logs, and the control must have actually failed.

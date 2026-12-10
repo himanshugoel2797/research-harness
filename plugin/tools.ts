@@ -92,6 +92,80 @@ export function oracleProblem(rec: any, root: string, produced: Set<string>, min
   return null
 }
 
+/** Why a verdict is not sound. Shared by the `verdict` tool and `record({kind:"verdict"})`
+ *  so the gate cannot be bypassed. Returns a message or null. */
+export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, producedLogs: Set<string>): string | null {
+  const ts = (r: any) => String(r.ts ?? "")
+  const ol = String(input.oracle_log ?? "")
+  const nc = String(input.negative_control_log ?? "")
+  const claim = String(input.claim ?? "")
+  if (!["supported", "refuted", "inconclusive"].includes(claim)) return `claim must be supported|refuted|inconclusive (got "${claim}")`
+  if (!ol || !existsSync(resolve(cfg.root, ol))) return "verdict requires an existing `oracle_log`"
+  if (!nc || !existsSync(resolve(cfg.root, nc))) return "verdict requires an existing `negative_control_log`"
+  if (resolve(cfg.root, nc) === resolve(cfg.root, ol)) return "negative_control_log must differ from oracle_log"
+  for (const [name, log] of [["oracle_log", ol], ["negative_control_log", nc]] as const) {
+    if (!producedLogs.has(resolve(cfg.root, log))) return `verdict requires ${name} to be a produced run log`
+  }
+  // The negative control must be a run that actually FAILED — and, if the run recorded
+  // a tree hash, on the current tree (so it is not a stale/other run).
+  const ncRun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, nc))
+  let ncText = ""
+  try {
+    ncText = readFileSync(resolve(cfg.root, nc), "utf8")
+  } catch {}
+  const failed = (typeof ncRun?.exit_code === "number" && ncRun.exit_code !== 0) || /\b(fail|failed|refut)/i.test(ncText)
+  if (!failed) return "negative_control_log must be a run that FAILED (non-zero exit or a FAIL marker) — it proves the oracle is discriminating"
+  const cur = treeHash(cfg.root, { stateDir: cfg.paths.stateDir })
+  if (ncRun?.tree_hash && ncRun.tree_hash !== cur) return "stale negative control: it ran on a different tree"
+  if (cfg.limits.requireReplication) {
+    const minTs = [lastTs(recs, (r) => r.kind === "spec"), lastTs(recs, (r) => r.kind === "verdict")].sort().at(-1) ?? ""
+    const cand = recs.filter((r) => r.kind === "oracle" && ts(r) >= minTs).at(-1)
+    const prob = cand ? oracleProblem(cand, cfg.root, producedLogs, 2) : "no fresh `oracle` record"
+    if (prob) return `verdict requires a fresh \`oracle\` record (after the last spec/verdict): ${prob}`
+    const candLogs = (cand.params.logs as any[]).map((l) => resolve(cfg.root, String(l)))
+    if (!candLogs.includes(resolve(cfg.root, ol))) return "oracle_log must be one of the fresh oracle's own params.logs (not an unrelated run)"
+    // The oracle's seed runs must have executed on the current tree.
+    for (const l of cand.params.logs as any[]) {
+      const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
+      if (run?.tree_hash && run.tree_hash !== cur) return "stale oracle: a seed run executed on a different tree — re-run the oracle"
+    }
+    if (cand.tree_hash && cand.tree_hash !== cur) return `stale oracle: recorded on tree ${String(cand.tree_hash).slice(0, 8)}, working tree is ${cur.slice(0, 8)} — re-run the oracle`
+    const frame = recs.filter((r) => r.kind === "frame").at(-1)
+    if (frame) {
+      const prob2 = frameProblem(recs, frame, "", cfg.root)
+      if (prob2) return `the frame is no longer grounded: ${prob2}`
+      const raw = frame.params?.baseline?.result
+      const bnum = Number(raw)
+      if (!Number.isFinite(bnum)) return `baseline.result ("${raw}") is not numeric — the effect cannot be compared to the spread`
+      const brec = recs.filter((r) => r.kind === "baseline" && (!ts(frame) || ts(r) <= ts(frame))).at(-1)
+      const bres: any[] = Array.isArray(brec?.params?.results) ? brec.params.results : []
+      const base = bres.length ? bres.map(Number).reduce((a: number, x: number) => a + x, 0) / bres.length : bnum
+      const baseSpread = bres.length ? Math.max(...bres.map(Number)) - Math.min(...bres.map(Number)) : 0
+      const nums = (cand.params.results as any[]).map(Number)
+      const mean = nums.reduce((a, b) => a + b, 0) / nums.length
+      const spread = Math.max(...nums) - Math.min(...nums)
+      const tol = Number(cand.params.tolerance)
+      const hasTol = Number.isFinite(tol) && tol > 0
+      const dir = String(frame.params?.direction ?? "any").toLowerCase()
+      const diff = mean - base
+      const noise = spread + baseSpread
+      const beats = dir === "higher" ? diff > noise : dir === "lower" ? -diff > noise : Math.abs(diff) > noise
+      const opposite = dir === "higher" ? -diff > noise : dir === "lower" ? diff > noise : false
+      const within = Math.abs(diff) <= noise
+      const reproduce = hasTol && Math.abs(diff) <= tol
+      const ok = claim === "supported" ? beats || (reproduce && !opposite) : claim === "refuted" ? opposite || within : within || reproduce
+      if (!ok)
+        return `the evidence (mean ${mean.toPrecision(4)} vs baseline ${base.toPrecision(4)}${dir !== "any" ? `, want ${dir}` : ""}; noise ${noise.toPrecision(4)}) does not support claim "${claim}" — supported must beat the noise${dir !== "any" ? " in direction" : ""}, refuted must be opposite or null, inconclusive must be within the noise`
+    }
+  }
+  if (cfg.limits.maxAttempts > 0 && claim === "inconclusive") {
+    const frameTs = lastTs(recs, (r) => r.kind === "frame")
+    const attempts = recs.filter((r) => r.kind === "verdict" && (r.claim ?? r.params?.claim) === "inconclusive" && ts(r) >= frameTs).length
+    if (attempts >= cfg.limits.maxAttempts) return `attempt budget exhausted (${attempts}/${cfg.limits.maxAttempts} inconclusive verdicts since the frame) — conclude (supported/refuted) or re-frame`
+  }
+  return null
+}
+
 export function registerTools(ctx: any, cfg: ResearchConfig) {
   const { logDir, cachePath, provPath } = statePaths(cfg)
   const defaultTimeoutS = cfg.limits.runGateSeconds > 0 ? cfg.limits.runGateSeconds : undefined
@@ -332,84 +406,13 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           action: "verdict",
           resources: ["verdict"],
         })
-        const ol = String(input.oracle_log ?? "")
-        const nc = String(input.negative_control_log ?? "")
-        const claim = String(input.claim ?? "")
-        if (!ol || !existsSync(resolve(cfg.root, ol))) throw new Error("verdict requires an existing `oracle_log`")
-        if (!nc || !existsSync(resolve(cfg.root, nc))) throw new Error("verdict requires an existing `negative_control_log`")
-        if (resolve(cfg.root, nc) === resolve(cfg.root, ol)) throw new Error("negative_control_log must differ from oracle_log")
         let recs: any[] = []
         try {
           recs = readFileSync(provPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
         } catch {}
-        const ts = (r: any) => String(r.ts ?? "")
         const producedLogs = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
-        for (const [name, log] of [["oracle_log", ol], ["negative_control_log", nc]] as const) {
-          if (!producedLogs.has(resolve(cfg.root, log))) throw new Error(`verdict requires ${name} to be a produced run log`)
-        }
-        // The negative control must be a run that actually FAILED (non-zero exit or a FAIL marker).
-        const ncRun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, nc))
-        let ncText = ""
-        try {
-          ncText = readFileSync(resolve(cfg.root, nc), "utf8")
-        } catch {}
-        if (!(ncRun?.exit_code !== 0 || /\b(fail|failed|refut)/i.test(ncText)))
-          throw new Error("negative_control_log must be a run that FAILED on a wrong/unchanged solution (non-zero exit or a FAIL marker) — it proves the oracle is discriminating")
-        // Replication: a verdict needs a *fresh* oracle (after the last spec and the
-        // last verdict), on the current tree, whose cited log is its own, and the
-        // evidence must match the claim.
-        if (cfg.limits.requireReplication) {
-          const minTs = [lastTs(recs, (r) => r.kind === "spec"), lastTs(recs, (r) => r.kind === "verdict")].sort().at(-1) ?? ""
-          const cand = recs.filter((r) => r.kind === "oracle" && ts(r) >= minTs).at(-1)
-          const prob = cand ? oracleProblem(cand, cfg.root, producedLogs, 2) : "no fresh `oracle` record"
-          if (prob) throw new Error(`verdict requires a fresh \`oracle\` record (after the last spec/verdict): ${prob} — replicate (require_replication=false to skip)`)
-          const candLogs = (cand.params.logs as any[]).map((l) => resolve(cfg.root, String(l)))
-          if (!candLogs.includes(resolve(cfg.root, ol)))
-            throw new Error("oracle_log must be one of the fresh oracle's own params.logs (not an unrelated run)")
-          const cur = treeHash(cfg.root, { stateDir: cfg.paths.stateDir })
-          if (cand.tree_hash && cand.tree_hash !== cur)
-            throw new Error(`stale oracle: ran on tree ${String(cand.tree_hash).slice(0, 8)}, working tree is ${cur.slice(0, 8)} — re-run the oracle on the current code`)
-          const frame = recs.filter((r) => r.kind === "frame").at(-1)
-          if (frame) {
-            const prob2 = frameProblem(recs, frame, "", cfg.root)
-            if (prob2) throw new Error(`the frame is no longer grounded: ${prob2}`)
-            const raw = frame.params?.baseline?.result
-            const bnum = Number(raw)
-            if (!Number.isFinite(bnum)) throw new Error(`baseline.result ("${raw}") is not numeric — the effect cannot be compared to the spread`)
-            const brec = recs.filter((r) => r.kind === "baseline" && (!ts(frame) || ts(r) <= ts(frame))).at(-1)
-            const bres: any[] = Array.isArray(brec?.params?.results) ? brec.params.results : []
-            const base = bres.length ? bres.map(Number).reduce((a: number, x: number) => a + x, 0) / bres.length : bnum
-            const baseSpread = bres.length ? Math.max(...bres.map(Number)) - Math.min(...bres.map(Number)) : 0
-            const nums = (cand.params.results as any[]).map(Number)
-            const mean = nums.reduce((a, b) => a + b, 0) / nums.length
-            const spread = Math.max(...nums) - Math.min(...nums)
-            const tol = Number(cand.params.tolerance)
-            const hasTol = Number.isFinite(tol) && tol > 0
-            const dir = String(frame.params?.direction ?? "any").toLowerCase()
-            const diff = mean - base
-            const noise = spread + baseSpread
-            const beats = dir === "higher" ? diff > noise : dir === "lower" ? -diff > noise : Math.abs(diff) > noise
-            const opposite = dir === "higher" ? -diff > noise : dir === "lower" ? diff > noise : false
-            const within = Math.abs(diff) <= noise
-            const reproduce = hasTol && Math.abs(diff) <= tol
-            const ok = claim === "supported" ? beats || reproduce : claim === "refuted" ? opposite || within : within || reproduce
-            if (!ok) {
-              throw new Error(
-                `the evidence (mean ${mean.toPrecision(4)} vs baseline ${base.toPrecision(4)}${dir !== "any" ? `, want ${dir}` : ""}; noise ${noise.toPrecision(4)}) does not support claim "${claim}" — supported must beat the noise${dir !== "any" ? " in direction" : ""}, refuted must be opposite or null, inconclusive must be within the noise (require_replication=false to skip)`,
-              )
-            }
-          }
-        }
-        // Attempt budget: bound the inconclusive→replicate loop.
-        if (cfg.limits.maxAttempts > 0 && claim === "inconclusive") {
-          const frameTs = lastTs(recs, (r) => r.kind === "frame")
-          const attempts = recs.filter((r) => r.kind === "verdict" && r.claim === "inconclusive" && ts(r) >= frameTs).length
-          if (attempts >= cfg.limits.maxAttempts) {
-            throw new Error(
-              `attempt budget exhausted (${attempts}/${cfg.limits.maxAttempts} inconclusive verdicts since the frame) — conclude (supported/refuted) or re-frame; raise max_attempts to widen the budget`,
-            )
-          }
-        }
+        const prob = verdictProblem(recs, input, cfg, producedLogs)
+        if (prob) throw new Error(prob)
         let outOfScope: string[] = []
         try {
           const recs = readFileSync(provPath, "utf8")
@@ -472,7 +475,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
 
     editor.add({
       name: "record",
-      description: "Append a provenance record. Reserved kinds: `spec` (pins the base commit for diff-scope), `oracle` (params.seeds + params.results + params.logs, one produced run log per seed). Prefer the `verdict` tool for verdicts.",
+      description: "Append a provenance record. Reserved kinds: `spec` (pins the base commit for diff-scope), `oracle` (params.seeds + params.results + params.logs, one produced run log per seed), `verdict` (gated the same as the `verdict` tool).",
       input: {
         type: "object",
         properties: {
@@ -502,6 +505,19 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
           const prob = oracleProblem({ params: input.params }, cfg.root, produced, 1)
           if (prob) throw new Error(`oracle record rejected: ${prob} (require_replication=false to skip)`)
+        }
+        // A verdict written through `record` must clear the same gate as the `verdict`
+        // tool, or the gate is bypassable.
+        if (kind === "verdict") {
+          const p: any = input.params ?? {}
+          const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
+          const vp = verdictProblem(
+            recs,
+            { pass: p.pass ?? input.pass, claim: p.claim ?? input.claim, oracle_log: p.oracle_log, negative_control_log: p.negative_control_log },
+            cfg,
+            produced,
+          )
+          if (vp) throw new Error(`verdict record rejected: ${vp}`)
         }
         const rec = {
           ts,
