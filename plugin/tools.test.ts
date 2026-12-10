@@ -1393,3 +1393,100 @@ test("a diverge verdict (overturn) is reachable when the candidate sides with th
     tools.verdict.execute({ pass: true, claim: "supported", parity: "diverge", oracle_log: logs[0], negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).resolves.toBeDefined()
 })
+
+test("poll reload fallback: reads the sidecar exit code when the in-memory handle is gone", async () => {
+  const root = mkd(join(tmpdir(), "rh-pollreload-"))
+  const { tools, cfg } = setup(root)
+  const r = await tools.run.execute({ command: "sh", args: ["-c", "sleep 0.2; exit 7"], detach: true }, c())
+  const lp = JSON.parse(String(r.content)).log_path
+  // let the job finish, then poll through a *fresh* tool set (empty in-memory map)
+  await new Promise((res) => setTimeout(res, 800))
+  const { tools: reloaded } = setup(root)
+  const out = JSON.parse(String((await reloaded.poll.execute({ log_path: lp }, c())).content))
+  expect(out.exit_code).toBe(7)
+  const recs = readFileSync(statePaths(cfg).provPath, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+  expect(recs.find((x) => x.kind === "run" && x.log_path === lp)?.exit_code).toBe(7)
+})
+
+test("poll re-enforces the timeout after a reload when the sidecar is absent", async () => {
+  const root = mkd(join(tmpdir(), "rh-polltimeout-"))
+  const { tools, cfg } = setup(root)
+  const lp = join(root, ".research", "logs", "job.log")
+  mkdirSync(dirname(lp), { recursive: true })
+  writeFileSync(lp, "still running")
+  const proc = Bun.spawn(["sleep", "30"], { detached: true, stdout: "ignore", stderr: "ignore" })
+  // a persisted handle from a (now-gone) process: started long ago, 1s timeout, no sidecar
+  writeFileSync(
+    statePaths(cfg).cachePath,
+    JSON.stringify({ __detached: { [lp]: { pid: proc.pid, argv: ["sleep", "30"], tree: "t", started: Date.now() - 10_000, cwd: root, timedOut: false, exitPath: lp + ".exit", timeoutMs: 1000 } } }),
+  )
+  const out = JSON.parse(String((await tools.poll.execute({ log_path: lp }, c())).content))
+  expect(out.exit_code).toBe(124)
+  try { process.kill(-proc.pid, "SIGKILL") } catch {}
+})
+
+test("poll errors when there is no detached run for the log", async () => {
+  const root = mkd(join(tmpdir(), "rh-pollnone-"))
+  const { tools } = setup(root)
+  await expect(tools.poll.execute({ log_path: join(root, "nope.log") }, c())).rejects.toThrow(/no detached run/)
+})
+
+test("a positive verdict with spec.convergence needs a fresh, knob-matched convergence study", async () => {
+  const root = mkd(join(tmpdir(), "rh-convbind-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  const ref = join(root, "ref.py")
+  writeFileSync(ref, "r")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "anchor", agent: "verifier", values: [1], source: "t", cmd: ["true"] }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 0.1, convergence: { knob: "h" }, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" } } }) + "\n")
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  addControl(p, root)
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
+  const v = { pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/convergence/)
+  const r = await tools.run.execute({ command: "echo", args: ["1.0", "1.1", "1.12"] }, c())
+  const clp = JSON.parse(String(r.content)).log_path
+  const pts = [{ knob: 1, observable: 1.0 }, { knob: 0.5, observable: 1.1 }, { knob: 0.25, observable: 1.12 }]
+  await expect(tools.record.execute({ kind: "convergence", params: { knob: "g", points: pts, log_path: clp } }, c())).resolves.toBeDefined()
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/knob/)
+  await expect(tools.record.execute({ kind: "convergence", params: { knob: "h", points: pts, log_path: clp } }, c())).resolves.toBeDefined()
+  await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
+})
+
+test("run_tests caches a pass, force re-runs, and the per-task cap throttles", async () => {
+  const root = mkd(join(tmpdir(), "rh-runtests-"))
+  const { tools } = setup(root, { maxTestRunsPerTask: 1 })
+  const first = JSON.parse(String((await tools.run_tests.execute({}, c())).content))
+  expect(first.action).toBe("run")
+  expect(first.status).toBe("pass")
+  // identical inputs already passed -> cached, not executed
+  const cached = JSON.parse(String((await tools.run_tests.execute({}, c())).content))
+  expect(cached.action).toBe("cached_pass")
+  // force bypasses the cache
+  const forced = JSON.parse(String((await tools.run_tests.execute({ force: true }, c())).content))
+  expect(forced.action).toBe("run")
+  // a different argv after the cap -> throttled
+  const throttled = JSON.parse(String((await tools.run_tests.execute({ paths: ["x"] }, c())).content))
+  expect(throttled.action).toBe("throttled")
+})
+
+test("run_tests records exit status and the tree hash", async () => {
+  const root = mkd(join(tmpdir(), "rh-runtestsrec-"))
+  const { tools, cfg } = setup(root)
+  await tools.run_tests.execute({}, c())
+  const recs = readFileSync(statePaths(cfg).provPath, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+  const rec = recs.find((x) => x.kind === "run_tests" && x.status)
+  expect(rec?.status).toBe("pass")
+  expect(rec?.tree_hash).toBeDefined()
+  expect(rec?.log_path).toBeDefined()
+})
