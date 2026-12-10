@@ -3,7 +3,7 @@
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs"
 import { randomUUID } from "node:crypto"
 import { cpus, totalmem } from "node:os"
-import { basename, dirname, join, relative, resolve } from "node:path"
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, shq, tailLines, treeHash } from "./exec"
@@ -43,15 +43,50 @@ function std(xs: number[]): number {
   return Math.sqrt(xs.reduce((a, b) => a + (b - m) * (b - m), 0) / (n - 1))
 }
 
-/** Best-effort "the anchor cmd invokes a repo file (a shim)": the program is a path
- *  under the repo, or an interpreter is handed a repo path as an argument. */
+/** Best-effort "the anchor cmd is agent code (a shim)": the program is a path *under
+ *  the repo*, or an interpreter runs inline code (`-c`) or a repo module (`-m`), or an
+ *  argument is a repo file. An absolute external path is not a shim. */
 function anchorShimProblem(cmd: string[], root: string): string | null {
   const prog = String(cmd[0] ?? "")
   if (!prog) return "external_reference.cmd is empty"
-  if (existsSync(resolve(root, prog))) return `the anchor program \`${prog}\` is a repo file — a shim (use a pre-existing program)`
-  for (const a of cmd.slice(1)) {
+  const underRoot = (p: string) => {
+    const abs = resolve(root, p)
+    const r = relative(root, abs)
+    return r === "" || (!r.startsWith("..") && !isAbsolute(r))
+  }
+  if (underRoot(prog) && existsSync(resolve(root, prog))) return `the anchor program \`${prog}\` is a repo file — a shim (use a pre-existing program, or set shim:true)`
+  const args = cmd.slice(1)
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]
+    if (a === "-c" || a === "--eval") return "the anchor runs inline code (-c) — agent code (set shim:true to accept)"
+    if (a === "-m" && args[i + 1]) {
+      const mod = String(args[i + 1]).split(".")[0]
+      if (existsSync(resolve(root, mod)) || existsSync(resolve(root, mod + ".py")) || existsSync(resolve(root, mod + ".js")))
+        return `the anchor runs the repo module \`${args[i + 1]}\` — a shim (set shim:true to accept)`
+      continue
+    }
     if (a.startsWith("-")) continue
-    if (existsSync(resolve(root, a))) return `the anchor cmd invokes the repo file \`${a}\` — a shim (use a pre-existing program)`
+    if (underRoot(a) && existsSync(resolve(root, a))) return `the anchor cmd invokes the repo file \`${a}\` — a shim (set shim:true to accept)`
+  }
+  return null
+}
+
+/** Best-effort "the reference imports the candidate (a file under spec.files)". */
+function referenceImportsCandidate(ref: string, files: string[], root: string): string | null {
+  if (!/\.(py|js|ts|mjs)$/i.test(ref)) return null
+  let txt = ""
+  try {
+    txt = readFileSync(resolve(root, ref), "utf8")
+  } catch {
+    return null
+  }
+  for (const line of txt.split("\n")) {
+    if (!/\b(?:import|from|require)\b/.test(line)) continue
+    for (const f of files) {
+      const mod = basename(String(f)).replace(/\.\w+$/, "")
+      if (mod && mod !== "." && new RegExp(`\\b${mod.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(line))
+        return `the reference (\`${basename(ref)}\`) imports \`${mod}\` (under spec.files) — the reference may be the candidate, not independent`
+    }
   }
   return null
 }
@@ -239,6 +274,8 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       return "the oracle's reference is under the spec's files — it may be the solver's own code, not a trusted reference"
     if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && (r.argv ?? []).some((t: any) => basename(String(t)) === basename(String(ref)))))
       return "the reference must be *executed* — a produced run whose argv contains it, not just cited"
+    const rip = referenceImportsCandidate(String(ref), files, cfg.root)
+    if (rip) return rip
     const stol = tolScaled(spec.params.tolerances, refMean)
     if (Number.isFinite(stol)) {
       if (cand.params.tolerance != null) {
@@ -615,6 +652,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           try {
             text = readFileSync(lp, "utf8")
           } catch {}
+          const failed = /\b(fail|failed|refut|error|traceback)\b/i.test(text)
           appendProv(provPath, {
             ts: new Date().toISOString(),
             kind: "run",
@@ -624,16 +662,16 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             env: ph.env,
             argv: ph.argv,
             tree_hash: ph.tree,
-            exit_code: 0,
+            exit_code: failed ? 1 : 0,
             log_path: lp,
             detached: true,
-            note: "resolved after reload; exit assumed 0",
+            note: "resolved after reload; exit inferred from the log",
           })
           try {
             delete cache.__detached[lp]
             writeFileSync(cachePath, JSON.stringify(cache))
           } catch {}
-          return { content: JSON.stringify({ exit_code: 0, log_path: lp, tail: tailLines(text, 40) }) }
+          return { content: JSON.stringify({ exit_code: failed ? 1 : 0, log_path: lp, tail: tailLines(text, 40) }) }
         }
         const cap = (defaultTimeoutS ?? 600) * 1000
         const code = await Promise.race([h.proc.exited, new Promise((r) => setTimeout(() => r("__timeout__"), cap))])
@@ -928,6 +966,15 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             if (!er.shim) {
               const shim = anchorShimProblem(er.cmd.map(String), cfg.root)
               if (shim) throw new Error(`${shim} — or set external_reference.shim:true to accept a shim`)
+            }
+          }
+          if (p.reference_source) {
+            const rs = p.reference_source
+            if (!Array.isArray(rs.cmd) || !rs.cmd.length) throw new Error("reference_source needs cmd (argv)")
+            if (rs.parse) { try { new RegExp(String(rs.parse)) } catch { throw new Error("reference_source.parse is not a valid regex") } }
+            if (!rs.shim) {
+              const shim = anchorShimProblem(rs.cmd.map(String), cfg.root)
+              if (shim) throw new Error(`reference_source: ${shim}`)
             }
           }
           if (p.min_effect != null && !(Number.isFinite(Number(p.min_effect)) && Number(p.min_effect) > 0)) throw new Error("params.min_effect must be a positive number")
