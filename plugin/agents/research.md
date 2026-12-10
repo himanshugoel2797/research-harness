@@ -28,8 +28,9 @@ Do all of this, then `record({kind:"frame", params:{...}})`.
 - **Reproduce the baseline.** Run the existing thing and reproduce its known
   number/behaviour, on the real fixture — you cannot "improve" what you have not
   reproduced, and the baseline is the comparison anchor the oracle will need. Use
-  `run`/`run_tests` so it is *captured* and **cite its `log_path`** (and the result);
-  a successful captured run must predate the frame.
+  `run`/`run_tests` so it is *captured*, **cite its `log_path` and the result**, and
+  make sure the log actually *contains* that number (the harness reads it); the run's
+  argv must match the command. A successful captured run must predate the frame.
 - **Hypothesis + falsification criterion.** State the claim so a run can kill it
   ("M gives ≤X at equal accuracy"), and what result would refute it. A claim that
   cannot fail is not a hypothesis.
@@ -38,9 +39,9 @@ Do all of this, then `record({kind:"frame", params:{...}})`.
   not one). Sequence the rest.
 - Then `record({kind:"frame", params:{ gap, novelty, sources, hypothesis, falsification, baseline:{cmd,result,log}, milestones }})`
   (all seven are required). The harness also requires a `lit` note and a **successful**
-  captured `run` whose `log_path` matches `baseline.log` to predate the frame — so do
-  the literature and run the baseline *first*, not after. A frame that is later
-  refuted is spent: record a new one.
+  captured `run` whose argv matches `baseline.cmd` and whose log contains
+  `baseline.result` to predate the frame — so do the literature and run the baseline
+  *first*, not after. A frame that is later refuted is spent: record a new one.
 
 **Scope the reading to the project.** Everything needed is usually inside it (the
 task clones what it needs). Read outside only *deliberately* — a parent or sibling
@@ -76,21 +77,24 @@ invent scope. Enumerate 2–3 candidate approaches and justify the pick.
    and re-run the narrowest check; keep the passing attempt with a one-line
    rationale.
 4. **Oracle.** Delegate to `checker`: run the **baseline and the candidate on the
-   same fixture** and compare within tolerance, plus property checks, plus a
-   **negative control**; report `ORACLE: PASS/FAIL`. Route the strongest applicable
-   checks through the `validation` skill — analytic ground truth, convergence,
-   invariants.
+   same fixture** across **≥2 seeds**, report **mean ± spread**, and record **one
+   produced run log per seed** (the numbers must be *in* the logs), plus property
+   checks, plus a **negative control**; report `ORACLE: PASS/FAIL`. Route the
+   strongest applicable checks through the `validation` skill — analytic ground
+   truth, convergence, invariants.
 5. **Falsify.** Have `critic` attack the result and demand the **independent
    cross-check** *and* a comparison against the **baseline and the obvious
    alternatives** — not just correctness. A claim that survives an adversary is the
    only claim worth keeping.
 6. **Verify.** Delegate to `verifier` (read-only): it judges whether the oracle is
-   discriminating, **checks the baseline was actually reproduced**, runs null-world
-   and tamper checks, re-runs, records a `verdict` in provenance, ends
-   `VERDICT: PASS/FAIL`. Only a recorded PASS is done. A `refuted` verdict spends the
-   frame — `record` a new grounded frame (new hypothesis) and loop; an
-   `inconclusive` verdict means the evidence is thin — replicate (more seeds/attempts)
-   before concluding. Abandoning a dead approach is a result, not a failure.
+   discriminating, **checks the baseline was actually reproduced** and that the
+   per-seed results appear in their logs, runs null-world and tamper checks, re-runs,
+   records a `verdict` in provenance, ends `VERDICT: PASS/FAIL`. Only a recorded PASS
+   is done — and the effect must beat the spread (or reproduce within tolerance). A
+   `refuted` verdict spends the frame — `record` a new grounded frame (new hypothesis)
+   and loop; an `inconclusive` verdict means the evidence is thin — replicate (more
+   seeds/attempts) before concluding. Abandoning a dead approach is a result, not a
+   failure.
 7. **Write up.** Have `drafter` produce a short artifact whose claims link to the
    runs that produced them, positioned against the literature.
 

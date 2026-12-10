@@ -86,34 +86,59 @@ export function isFrame(r: any): boolean {
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ")
 
-/** A verdict that concludes the task: a PASS, unless the claim is `inconclusive`
- *  (sound evidence, no conclusion — the frame stays so it can be replicated). */
-export const lastDone = (recs: any[]) =>
-  lastTs(recs, (r) => r.kind === "verdict" && r.pass === true && r.claim !== "inconclusive")
+/** A verdict that concludes the task: a verifier PASS, unless the claim is
+ *  `inconclusive` (sound evidence, no conclusion — the frame stays to replicate). */
+export const isDoneVerdict = (r: any) =>
+  r.kind === "verdict" && r.agent === "verifier" && r.pass === true && r.claim !== "inconclusive"
+export const lastDone = (recs: any[]) => lastTs(recs, isDoneVerdict)
 
-/** Does a recorded run correspond to the frame's stated baseline, and succeed?
- *  Matched on the run's `log_path` AND its argv vs `baseline.cmd`, requires exit 0. */
-function baselineRunOk(run: any, baseline: any): boolean {
+/** Does a log file actually contain a value? The harness *reads the number* — a
+ *  claimed result must appear in the log the run produced, not be free text. */
+export function logContains(root: string, logPath: string, value: unknown): boolean {
+  const v = String(value ?? "").trim()
+  if (!v) return false
+  try {
+    return readFileSync(resolve(root, String(logPath)), "utf8").includes(v)
+  } catch {
+    return false
+  }
+}
+
+/** Does a run's argv execute `cmd`? Every cmd token must appear in argv, in order,
+ *  so `run(["python"])` does NOT ground `python bench.py` (the script never ran). */
+function argvMatches(cmd: string, argv: any[]): boolean {
+  const c = norm(cmd).split(" ").filter(Boolean)
+  const a = (argv ?? []).map((x: any) => norm(String(x))).filter(Boolean)
+  if (!c.length || !a.length) return false
+  const eq = (x: string, y: string) => x === y || basename(x) === basename(y)
+  let i = 0
+  for (const t of a) if (i < c.length && eq(t, c[i])) i++
+  return i === c.length
+}
+
+/** Does a recorded run correspond to the frame's stated baseline? Matched on the
+ *  run's `log_path`, its argv vs `baseline.cmd`, exit 0, and the log *containing*
+ *  `baseline.result`. */
+function baselineRunOk(run: any, baseline: any, root: string): boolean {
   if (run.exit_code !== undefined && run.exit_code !== 0) return false
   const log = baseline?.log != null ? String(baseline.log) : ""
   const rl = String(run.log_path ?? "")
   if (!log || !rl) return false
   if (!(rl === log || rl.endsWith(log) || log.endsWith(rl))) return false
   const cmd = Array.isArray(baseline?.cmd) ? baseline.cmd.join(" ") : String(baseline?.cmd ?? "")
-  const argv = (run.argv ?? []).join(" ")
-  if (!cmd || !argv) return false
-  const c = norm(cmd)
-  const a = norm(argv)
-  return a === c || a.includes(c) || c.includes(a)
+  if (!cmd || !argvMatches(cmd, run.argv)) return false
+  return logContains(root, rl, baseline?.result)
 }
 
 /** Why a frame is not *grounded*: needs a `lit` note (with sources) and a successful
- *  captured run matching `params.baseline` (cmd + log), both after `afterTs`. */
-export function frameProblem(recs: any[], frame: any, afterTs = ""): string | null {
+ *  captured run matching `params.baseline` (cmd + log + reproduced result), both
+ *  after `afterTs`. */
+export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): string | null {
   const ts = (r: any) => String(r.ts ?? "")
   if (!isFrame(frame)) return `missing/empty frame fields (${FRAME_FIELDS.join(", ")})`
   const b = frame.params?.baseline ?? {}
-  if (!b.cmd || !b.log) return "baseline must cite the command and the run's log_path: baseline:{cmd,result,log}"
+  if (!b.cmd || !b.log || b.result == null || String(b.result).trim() === "")
+    return "baseline must cite the command, the reproduced result, and the run's log_path: baseline:{cmd,result,log}"
   const t = ts(frame)
   if (!recs.some((r) => r.kind === "lit" && Array.isArray(r.params?.sources) && r.params.sources.length && ts(r) >= afterTs && ts(r) <= t))
     return "no `lit` note (with sources) before it — delegate to `scout`"
@@ -123,20 +148,20 @@ export function frameProblem(recs: any[], frame: any, afterTs = ""): string | nu
         (r.kind === "run" || r.kind === "run_tests") &&
         ts(r) >= afterTs &&
         ts(r) <= t &&
-        baselineRunOk(r, b),
+        baselineRunOk(r, b, root),
     )
   )
-    return "no successful captured run matching params.baseline (cmd+log) before it — run the baseline with `run` and cite its log_path"
+    return "no successful captured run whose argv matches baseline.cmd and whose log contains baseline.result before it — run the baseline with `run` and cite its log_path"
   return null
 }
 
 /** A *valid, grounded, unspent* frame at/after `afterTs`. Only a `refuted` verdict
  *  spends the frame; `inconclusive` keeps it (replicate the same hypothesis). */
-function frameAfter(recs: any[], afterTs: string): boolean {
+function frameAfter(recs: any[], afterTs: string, root: string): boolean {
   const ts = (r: any) => String(r.ts ?? "")
   const refutedAfter = (t: string) => recs.some((r) => r.kind === "verdict" && r.claim === "refuted" && ts(r) >= t)
   return recs.some(
-    (r) => r.kind === "frame" && ts(r) >= afterTs && !refutedAfter(ts(r)) && frameProblem(recs, r, afterTs) === null,
+    (r) => r.kind === "frame" && ts(r) >= afterTs && !refutedAfter(ts(r)) && frameProblem(recs, r, afterTs, root) === null,
   )
 }
 
@@ -144,11 +169,11 @@ function frameAfter(recs: any[], afterTs: string): boolean {
  *  negative result). */
 function hasFrame(root: string, stateDir: string): boolean {
   const recs = readProv(root, stateDir)
-  return recs.some((r) => r.kind === "frame" && frameProblem(recs, r, "") === null)
+  return recs.some((r) => r.kind === "frame" && frameProblem(recs, r, "", root) === null)
 }
 function hasCurrentFrame(root: string, stateDir: string): boolean {
   const recs = readProv(root, stateDir)
-  return frameAfter(recs, lastDone(recs))
+  return frameAfter(recs, lastDone(recs), root)
 }
 /** The drafter runs after verify, so it may use any frame (not just a current one). */
 function frameOk(agent: string, root: string, stateDir: string): boolean {
@@ -246,7 +271,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       if (cfg.limits.requireFrame && FRAME_FIRST_AGENTS.has(agent) && !frameOk(agent, cfg.root, cfg.paths.stateDir)) {
         event.effect = "deny"
         event.message =
-          "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline:{cmd,result,log},milestones}}); the frame must carry those fields, with a `lit` note and a successful run matching `baseline.log` predating it (require_frame=false to skip)"
+          "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline:{cmd,result,log},milestones}}); the frame must carry those fields, with a `lit` note and a successful run whose argv matches `baseline.cmd` and whose log contains `baseline.result` predating it (require_frame=false to skip)"
         return
       }
       // Spec before code: an implementer/oracle/drafter may not write until a

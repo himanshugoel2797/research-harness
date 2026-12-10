@@ -26,8 +26,9 @@ Do this first, then `record({kind:"frame", params:{...}})`.
   **gap**. Cite it. It is the map of the method space — do it *before* the
   hypothesis, and return to it when stuck. A quick check counts; skipping does not.
 - **Reproduce the baseline**: run the existing thing and reproduce its known
-  number/behaviour on the real fixture. You cannot improve what you have not
-  reproduced; the baseline is the comparison anchor.
+  number/behaviour on the real fixture, and **cite the run's `log_path` and the
+  result** — the harness checks the log actually contains that number. You cannot
+  improve what you have not reproduced; the baseline is the comparison anchor.
 - **Hypothesis + falsification criterion**: a claim a run can kill, and what would
   refute it.
 - **Decompose**: ordered milestones, smallest first, one method per axis.
@@ -82,10 +83,12 @@ with a one-line rationale.
 ## 5. Oracle — grounded numbers
 
 Delegate to `checker` (independent; writes only verification scripts). It runs the
-**baseline and the candidate on the same fixture**, compares, adds property checks
-and a **negative control** (a run that FAILS on a wrong/unchanged solution), and
-reports `ORACLE: PASS/FAIL` with commands and numbers. Route the strongest
-applicable checks through the `validation` skill — but only where the domain has them.
+**baseline and the candidate on the same fixture** across **≥2 seeds**, reports
+**mean ± spread**, and records **one produced run log per seed** so the spread is
+*executed*, not typed. It adds property checks and a **negative control** (a run that
+FAILS on a wrong/unchanged solution), and reports `ORACLE: PASS/FAIL` with commands
+and numbers. Route the strongest applicable checks through the `validation` skill —
+but only where the domain has them.
 
 ## 6. Falsify — independent cross-check, against alternatives
 
@@ -118,7 +121,9 @@ produce a short artifact whose claims link to the runs that produced them.
 ## Discipline the harness enforces
 
 - **No spec or code until a `frame` exists** (literature + gap + hypothesis +
-  baseline + decomposition); **no implementation until the plan is `confirmed`**.
+  baseline + decomposition), grounded by a `lit` note and a run whose argv matches
+  `baseline.cmd` and whose log contains `baseline.result`; **no implementation until
+  the plan is `confirmed`**.
 - `run` is argv-only; `run_tests` is cached; full logs are kept; provenance is
   appended.
 - The verifier cannot edit; a confined subagent may only edit inside the project
@@ -126,5 +131,7 @@ produce a short artifact whose claims link to the runs that produced them.
   write before a spec exists; `research` may spawn only the harness subagents.
 - The verifier records a `verdict`; a recorded PASS (or a refuted result) is done.
 - A PASS needs a fresh `oracle` with `params.seeds`, `params.results`, and
-  `params.logs` (>=2 each; each log a produced run) — replicate, don't pass on one seed.
+  `params.logs` (≥2 each; distinct seeds and *produced* logs, one per seed; each
+  numeric result appearing in its log) — and the effect must beat the spread or
+  reproduce within a stated tolerance. Replicate, don't pass on one seed.
 - State (frame + spec + status) lives in files, not in one context window.

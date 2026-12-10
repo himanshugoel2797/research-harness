@@ -11,15 +11,17 @@ First read the spec and obey it: its **Task class**, **fixture**, **Reference**
 Do exactly this:
 
 1. **Reproduce the baseline first** — run the existing implementation on the
-   fixture and confirm it produces the baseline number the spec recorded. If it
-   doesn't, stop and say so: nothing downstream is trustworthy.
+   fixture and confirm it produces the baseline number the spec recorded (the number
+   must appear in the run's log). If it doesn't, stop and say so: nothing downstream
+   is trustworthy.
 2. **Find the trusted reference** — an established computation of the *same thing*:
    the existing implementation, an analytic limit, or a measured value. It must
    **not** have been written by the solver.
 3. **Build the fixture** — the concrete inputs: real parameters/settings, sizes,
    and how the data is produced. Fix a **list of seeds** (>=2) and report each check
-   as mean ± spread across them, not a single run. The fixture is what makes the
-   numbers exist.
+   as mean ± spread across them, not a single run; the per-seed outcomes must be
+   numbers that *appear in their run logs*. The fixture is what makes the numbers
+   exist.
 4. **Run both on the identical fixture** — reference and candidate — and compare
    the quantities the reference produces, within a stated tolerance. **Compare the
    candidate against the reproduced baseline**, not only the reference.
@@ -39,6 +41,8 @@ tolerance.
 End with exactly one line: `ORACLE: PASS` or `ORACLE: FAIL`, then the commands and
 results. Record the oracle scripts and the per-seed outcomes **and the run log of
 each seed run** for provenance:
-`record({ kind: "oracle", outputs: [<script paths>], params: { seeds: [<seeds>], results: [<one outcome per seed>], logs: [<run log_path per seed>] } })`
-(a PASS needs >=2; each `logs` entry must be a log a `run` actually produced).
-Ground every number in the fixture — never "the function is the oracle".
+`record({ kind: "oracle", outputs: [<script paths>], params: { seeds: [<seeds>], results: [<one numeric outcome per seed>], logs: [<run log_path per seed>] } })`
+(a PASS needs >=2; seeds and logs must be distinct; each `logs` entry must be a log a
+`run` actually produced, and each result must *appear* in its log). If the seeds give
+identical results, state `params.tolerance`. Ground every number in the fixture —
+never "the function is the oracle".

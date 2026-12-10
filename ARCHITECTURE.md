@@ -81,16 +81,18 @@ independent implement → oracle → falsify → verify → write up**:
 - **Frame gate**: no spec or code (`edit`) by `architect`/`implementer`/`checker`/
   `drafter` until a *valid, grounded* `frame` exists — it must carry
   `gap/novelty/sources/hypothesis/falsification/baseline{cmd,result,log}/milestones`,
-  with a `lit` note (with `sources`) and a **successful** captured run matching
-  `baseline` (cmd + log_path) predating it (`limits.require_frame`). `record` rejects
-  an ungrounded frame at write time. A `refuted` verdict spends the frame (re-frame);
-  `inconclusive` keeps it (replicate). The drafter is carved out.
+  with a `lit` note (with `sources`) and a **successful** captured run whose argv
+  matches `baseline.cmd` and whose log **contains** `baseline.result` predating it
+  (`limits.require_frame`). `record` rejects an ungrounded frame at write time. A
+  `refuted` verdict spends the frame (re-frame); `inconclusive` keeps it (replicate).
+  The drafter is carved out.
 - **Replication gate**: a PASS verdict requires a *fresh* `oracle` record (after the
-  last spec/verdict) with >=2 distinct `params.seeds`, a non-empty `params.results`,
-  and a `params.logs` entry per seed that is a **produced run log** — so a numeric
-  result cannot PASS on one seed, and the seeds actually executed
-  (`limits.require_replication`). The checker reports mean ± spread; the verifier
-  checks the per-seed results and logs.
+  last spec/verdict) with >=2 distinct `params.seeds`, a **numeric** `params.results`,
+  and a **distinct produced run log per seed** in `params.logs` that actually
+  **contains** that result — so a numeric result cannot PASS on one seed, and the
+  numbers must be *measured*, not typed (`limits.require_replication`). The effect must
+  beat the spread (or reproduce within a stated tolerance). The checker reports
+  mean ± spread; the verifier checks the per-seed results and logs.
 - **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec exists.
 - **Confirm gate**: the `implementer` cannot write until the plan is `confirmed`
   (`limits.require_confirm`).

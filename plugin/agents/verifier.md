@@ -14,12 +14,14 @@ Method, in order:
    Confirm the oracle used the **trusted reference** and the **fixture** from the
    spec — same inputs for reference and candidate, real settings, and the spec's
    **held-out seed(s)** (check the oracle record's `params.seeds`, `params.results`,
-   and `params.logs` — >=2, one outcome and one produced run log per seed — and that
-   the result is reported as mean ± spread, not one run) — and that it checks the
+   and `params.logs` — >=2, distinct, one numeric outcome and one produced run log per
+   seed, each result actually *appearing in* its log — and that the result is reported
+   as mean ± spread, with the effect beating the spread) — and that it checks the
    spec's **Falsification criterion**.
 1b. **Confirm the baseline was actually reproduced** — the spec's **Baseline**
-   command must have been run and produced its recorded number. If the baseline was
-   never reproduced, or the oracle skipped it, the comparison is unanchored: say so.
+   command must have been run and produced its recorded number *in the run's log*. If
+   the baseline was never reproduced, or the oracle skipped it, the comparison is
+   unanchored: say so.
 2. **Judge the oracle, don't just run it.** Is it *discriminating* — would it fail
    on a plausible wrong solution? Is the tolerance justified? Where it is weak,
    say so and re-check.

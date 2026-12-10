@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, tailLines, treeHash } from "./exec"
-import { FRAME_FIELDS, frameProblem, lastDone, lastTs, RESEARCH_AGENTS } from "./hooks"
+import { FRAME_FIELDS, frameProblem, lastDone, lastTs, logContains, RESEARCH_AGENTS } from "./hooks"
 
 interface CacheEntry {
   status: string
@@ -55,6 +55,33 @@ function appendProv(provPath: string, rec: Record<string, unknown>): void {
     mkdirSync(dirname(provPath), { recursive: true })
     appendFileSync(provPath, JSON.stringify(rec) + "\n")
   } catch {}
+}
+
+/** Why an `oracle` record is not a valid replication. A replication must rest on
+ *  *executed* evidence: >=`minSeeds` distinct seeds, a numeric result per seed, a
+ *  distinct *produced* run log per seed that actually contains that result, and
+ *  (>=2 seeds) a non-degenerate spread or an explicit tolerance. */
+export function oracleProblem(rec: any, root: string, produced: Set<string>, minSeeds: number): string | null {
+  const p = rec?.params ?? {}
+  const seeds = p.seeds
+  const results = p.results
+  const logs = p.logs
+  if (!Array.isArray(seeds) || seeds.length < minSeeds) return `needs params.seeds: >=${minSeeds} distinct seed(s)`
+  if (new Set(seeds.map(String)).size !== seeds.length) return "params.seeds must be distinct — [7,7] is not two seeds"
+  if (!Array.isArray(results) || results.length !== seeds.length) return "needs one params.results entry per seed"
+  if (results.some((v: any) => v == null || !Number.isFinite(Number(v)))) return "params.results must be numeric (the measured outcome per seed)"
+  if (!Array.isArray(logs) || logs.length !== seeds.length) return "needs one params.logs entry per seed"
+  if (new Set(logs.map((l: any) => resolve(root, String(l)))).size !== logs.length) return "params.logs must be distinct — one run per seed"
+  for (let i = 0; i < logs.length; i++) {
+    const lp = String(logs[i])
+    if (!produced.has(resolve(root, lp))) return `params.logs[${i}] is not a produced run log`
+    if (!logContains(root, lp, results[i])) return `params.results[${i}] (${results[i]}) does not appear in its run log — the number must be measured`
+  }
+  const nums = results.map(Number)
+  const spread = Math.max(...nums) - Math.min(...nums)
+  if (seeds.length >= 2 && spread === 0 && !(Number.isFinite(Number(p.tolerance)) && Number(p.tolerance) > 0))
+    return "results are identical across seeds — state params.tolerance (the noise floor) or vary the seed"
+  return null
 }
 
 export function registerTools(ctx: any, cfg: ResearchConfig) {
@@ -332,7 +359,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             }
           }
           // Replication: a pass needs a *fresh* oracle (after the last spec and the
-          // last verdict) that ran >=2 seeds with a recorded outcome each.
+          // last verdict) that ran >=2 seeds with a measured result each — and the
+          // effect must clear the run-to-run noise.
           if (cfg.limits.requireReplication) {
             let recs: any[] = []
             try {
@@ -342,28 +370,29 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             const minTs = [lastTs(recs, (r) => r.kind === "spec"), lastTs(recs, (r) => r.kind === "verdict")]
               .sort()
               .at(-1) ?? ""
-            const ok = recs.some((r) => {
-              const s = r.params?.seeds
-              const res = r.params?.results
-              const lg = r.params?.logs
-              return (
-                r.kind === "oracle" &&
-                ts(r) >= minTs &&
-                Array.isArray(res) &&
-                res.length >= 2 &&
-                res.every((v: any) => v != null) &&
-                Array.isArray(s) &&
-                s.length === res.length &&
-                new Set(s.map(String)).size === s.length &&
-                Array.isArray(lg) &&
-                lg.length === res.length &&
-                lg.every((l: any) => producedLogs.has(resolve(cfg.root, String(l))))
-              )
-            })
-            if (!ok) {
+            const cand = recs.filter((r) => r.kind === "oracle" && ts(r) >= minTs).at(-1)
+            const prob = cand ? oracleProblem(cand, cfg.root, producedLogs, 2) : "no fresh `oracle` record"
+            if (prob) {
               throw new Error(
-                "verdict pass requires a fresh `oracle` record (after the last spec/verdict) with >=2 distinct seeds, one non-empty result and one *produced* run log per seed — replicate, don't PASS on one seed (require_replication=false to skip)",
+                `verdict pass requires a fresh \`oracle\` record (after the last spec/verdict): ${prob} — replicate, don't PASS on one seed (require_replication=false to skip)`,
               )
+            }
+            // The effect must be real: it either beats the baseline beyond the
+            // spread, or reproduces the baseline within the stated tolerance.
+            const nums = (cand.params.results as any[]).map(Number)
+            const mean = nums.reduce((a, b) => a + b, 0) / nums.length
+            const spread = Math.max(...nums) - Math.min(...nums)
+            const tol = Number(cand.params.tolerance)
+            const hasTol = Number.isFinite(tol) && tol > 0
+            const frame = recs.filter((r) => r.kind === "frame").at(-1)
+            const base = Number(frame?.params?.baseline?.result)
+            if (Number.isFinite(base)) {
+              const effect = Math.abs(mean - base)
+              if (!(effect > spread || (hasTol && effect <= tol))) {
+                throw new Error(
+                  `the effect (|mean ${mean.toPrecision(4)} - baseline ${base}| = ${effect.toPrecision(4)}) neither beats the spread (${spread.toPrecision(4)}) nor reproduces within tolerance (${hasTol ? tol : "none stated"}) — replicate with more seeds or state params.tolerance (require_replication=false to skip)`,
+                )
+              }
             }
           }
         }
@@ -429,7 +458,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
 
     editor.add({
       name: "record",
-      description: "Append a provenance record. Reserved kinds: `spec` (pins the base commit for diff-scope), `oracle` (record scripts+seed). Prefer the `verdict` tool for verdicts.",
+      description: "Append a provenance record. Reserved kinds: `spec` (pins the base commit for diff-scope), `oracle` (params.seeds + params.results + params.logs, one produced run log per seed). Prefer the `verdict` tool for verdicts.",
       input: {
         type: "object",
         properties: {
@@ -452,27 +481,13 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           recs = readFileSync(provPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
         } catch {}
         if (kind === "frame") {
-          const prob = frameProblem(recs, { ts, params: input.params }, lastDone(recs))
+          const prob = frameProblem(recs, { ts, params: input.params }, lastDone(recs), cfg.root)
           if (prob) throw new Error(`frame not grounded: ${prob} — the frame opens the gate only once its fields, a \`lit\` note (with sources), and a matching baseline run are recorded`)
         }
         if (kind === "oracle" && cfg.limits.requireReplication) {
-          const p: any = input.params ?? {}
-          const seeds = p.seeds
-          const results = p.results
-          const logs = p.logs
-          if (!Array.isArray(seeds) || seeds.length < 1) {
-            throw new Error("oracle needs params.seeds: the list of seeds it ran (require_replication=false to skip)")
-          }
-          if (new Set(seeds.map(String)).size !== seeds.length) {
-            throw new Error("oracle params.seeds must be distinct — [7,7] is not two seeds")
-          }
-          if (!Array.isArray(results) || results.length !== seeds.length || results.some((v: any) => v == null)) {
-            throw new Error("oracle needs params.results: one non-empty outcome per seed (same length as params.seeds)")
-          }
           const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
-          if (!Array.isArray(logs) || logs.length !== seeds.length || logs.some((l: any) => !produced.has(resolve(cfg.root, String(l))))) {
-            throw new Error("oracle needs params.logs: one *produced* run log_path per seed (same length as params.seeds) — the seed runs must have actually executed")
-          }
+          const prob = oracleProblem({ params: input.params }, cfg.root, produced, 1)
+          if (prob) throw new Error(`oracle record rejected: ${prob} (require_replication=false to skip)`)
         }
         const rec = {
           ts,

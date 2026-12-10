@@ -12,7 +12,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { treeHash } from "./exec"
-import { RESEARCH_AGENTS } from "./hooks"
+import { isDoneVerdict, RESEARCH_AGENTS } from "./hooks"
 import { SPAWNABLE } from "./roles"
 import { statePaths } from "./tools"
 
@@ -114,10 +114,9 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
           .map((r) => String(r.ts ?? ""))
           .sort()
         // A verdict is terminal when it PASSes (or refutes) — but an `inconclusive`
-        // one is not done (the frame is kept to replicate).
-        const isDone = (r: any) => r.kind === "verdict" && r.agent === "verifier" && r.pass === true && r.claim !== "inconclusive"
+        // one is not done (the frame is kept to replicate). One shared predicate.
         const passTs = recs
-          .filter(isDone)
+          .filter(isDoneVerdict)
           .map((r) => String(r.ts ?? ""))
           .sort()
         const worked = workTs.length > 0
@@ -131,7 +130,7 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
           .at(-1) ?? ""
         const lastPass = passTs.at(-1) ?? ""
         const treeMatch = recs.some(
-          (r) => isDone(r) && r.tree_hash === current && String(r.ts ?? "") >= lastSpec,
+          (r) => isDoneVerdict(r) && r.tree_hash === current && String(r.ts ?? "") >= lastSpec,
         )
         const passed =
           treeMatch ||

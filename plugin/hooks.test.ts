@@ -161,6 +161,7 @@ test("frame gate needs a *valid* frame (fields + a captured baseline run); confi
 
   const prov = join(root, ".research", "prov", "runs.jsonl")
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "x"), "r")
   // a bare frame with no fields does NOT open the gate
   appendFileSync(prov, JSON.stringify({ ts: "t0", kind: "frame" }) + "\n")
   const bare = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
@@ -204,6 +205,7 @@ test("a refuted verdict spends the frame — a new frame is required", () => {
   const hooks = harness(root, { requireFrame: true })
   const prov = join(root, ".research", "prov", "runs.jsonl")
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "x"), "r")
   const frame = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r", log: "x" }, milestones: ["m"] }
   for (const r of [
     { ts: "t0", kind: "lit", params: { sources: ["s"] } },
@@ -232,6 +234,7 @@ test("an inconclusive verdict (pass:true) keeps the frame; a refuted one spends 
   const hooks = harness(root, { requireFrame: true })
   const prov = join(root, ".research", "prov", "runs.jsonl")
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "x"), "r")
   const frame = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r", log: "x" }, milestones: ["m"] }
   for (const r of [
     { ts: "t0", kind: "lit", params: { sources: ["s"] } },
@@ -251,6 +254,7 @@ test("a failed baseline run does not ground the frame", () => {
   const hooks = harness(root, { requireFrame: true })
   const prov = join(root, ".research", "prov", "runs.jsonl")
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "x"), "r")
   appendFileSync(prov, JSON.stringify({ ts: "t0", kind: "lit", params: { sources: ["s"] } }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t1", kind: "run", log_path: "x", argv: ["c"], exit_code: 1 }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t2", kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r", log: "x" }, milestones: ["m"] } }) + "\n")
@@ -259,11 +263,37 @@ test("a failed baseline run does not ground the frame", () => {
   expect(a.effect).toBe("deny")
 })
 
+test("baseline grounding: argv must run the cmd, and the result must appear in the log", () => {
+  const root = mkd(join(tmpdir(), "rh-ground-"))
+  const hooks = harness(root, { requireFrame: true })
+  const prov = join(root, ".research", "prov", "runs.jsonl")
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "bench.log"), "accuracy 0.9")
+  const lit = { ts: "t0", kind: "lit", params: { sources: ["s"] } }
+  const frame = (result: string) => ({ ts: "t2", kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "python bench.py", result, log: "bench.log" }, milestones: ["m"] } })
+  const write = (recs: any[]) => writeFileSync(prov, recs.map((r) => JSON.stringify(r)).join("\n") + "\n")
+  const gate = () => {
+    const e = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
+    hooks.evaluate(e)
+    return e.effect
+  }
+  // argv `python` never runs `python bench.py`
+  write([lit, { ts: "t1", kind: "run", log_path: "bench.log", argv: ["python"], exit_code: 0 }, frame("0.9")])
+  expect(gate()).toBe("deny")
+  // argv runs the script, but the log lacks the recorded result
+  write([lit, { ts: "t1", kind: "run", log_path: "bench.log", argv: ["python", "bench.py"], exit_code: 0 }, frame("0.95")])
+  expect(gate()).toBe("deny")
+  // argv runs it and the log contains the result
+  write([lit, { ts: "t1", kind: "run", log_path: "bench.log", argv: ["python", "bench.py"], exit_code: 0 }, frame("0.9")])
+  expect(gate()).toBeUndefined()
+})
+
 test("drafter may write after a PASS (frame gate carve-out, no deadlock)", () => {
   const root = mkd(join(tmpdir(), "rh-draftframe-"))
   const hooks = harness(root, { requireFrame: true })
   const prov = join(root, ".research", "prov", "runs.jsonl")
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "x"), "r")
   const frame = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r", log: "x" }, milestones: ["m"] }
   appendFileSync(prov, JSON.stringify({ ts: "t-1", kind: "lit", params: { sources: ["s"] } }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t0", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }) + "\n")
