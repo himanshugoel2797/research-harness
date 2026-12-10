@@ -125,6 +125,20 @@ review rounds are arguing about the floor."*
 baseline run log (not just any candidate log), and the vacuity scale points at the
 baseline. Adversarial + consistency: **"this is the inherent floor; stop."**
 
+## Conclusion
+
+After 8 rounds the three reviewers converged and **confirmed the inherent floor — stop**.
+The fixable surface shrank each round (structure-vs-meaning → typed comparison anchor →
+wrong-referent comparison → vacuity-guard referent → live-guard scale) to nothing. The
+floor, identical in every round:
+
+- the **verifier is an LLM** — the `attest` booleans are a judgment a regex cannot make
+  (mitigated by `models.verifier` so it can be a *different* model);
+- **numbers are agent-typed** and validated by substring presence in an agent-written log;
+- **thresholds are the agent's contract** (`min_effect`, `tolerances`, `vacuous_factor`);
+- **provenance is agent-writable**;
+- there is **no external Nature** — only a reader.
+
 ## Patterns checked (from the review history)
 
 | Pattern | Status |
