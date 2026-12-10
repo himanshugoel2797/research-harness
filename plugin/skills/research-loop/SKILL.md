@@ -17,13 +17,18 @@ hypothesis, falsification, write-up). Do not force a literature survey onto a ty
 ## 0. Reconnoitre, then pin the scope
 
 Look before you spec: read the relevant code and the **existing examples/machinery**
-the work must fit (delegate a fresh-context sweep to `explore`); read the prior art
-(`scout`); run a quick dirty probe; form a rough expectation of the answer. The
-fixture comes from here.
+the work must fit (delegate a fresh-context sweep to `explore`); run a quick dirty
+probe; form a rough expectation of the answer. The fixture comes from here.
 
-First check the ground: is the project a git repo? The harness never `git init`s on
-its own — so if it isn't one, ask the user whether to init (attributable/diffable
-runs; the harness then git-excludes its state dir). Init only on a yes.
+**Keep recon inside the project.** Read outside only deliberately: a parent or
+sibling folder often holds a *previous attempt at the same task*, and reading it
+leaks the method. Sweep the project root first; if you look outside, say so and
+re-derive rather than assert. If the task says "don't read outside", obey it.
+
+Then read the wider prior art (`scout`). First check the ground: is the project a
+git repo? The harness never `git init`s on its own — so if it isn't one, ask the
+user whether to init (attributable/diffable runs; the harness then git-excludes its
+state dir). Init only on a yes.
 
 Then, if the task is open-ended ("improve X"), ask the user 2–4 concrete questions
 (`question` tool) before speccing: what kind of improvement? what must not change?
@@ -85,10 +90,11 @@ produce a short artifact whose claims link to the runs that produced them.
 
 ## Two general rules
 
-- **Withhold the *solution*, not the prior art.** For an independent replication,
-  give the *problem* and the rigor bar; let the agent read the existing machinery
-  and examples freely. Do not leak the *method*: naming the cost, the free
-  parameter, or the scheme hands over the answer.
+- **Keep recon in the project; withhold the *solution*, not the project's own
+  machinery.** For an independent replication, give the *problem* and the rigor
+  bar; let the agent read the code and examples inside the project freely. A sibling
+  folder with a previous attempt at the same task is not neutral — reading it hands
+  over the method (the cost, the free parameter, the scheme).
 - **Use the existing machinery / examples**, not a hand-rolled re-implementation.
 
 ## Discipline the harness enforces

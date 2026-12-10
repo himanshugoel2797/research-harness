@@ -11,13 +11,25 @@ still run quick probes with `run`/`shell`).
 
 ## 0. Reconnoitre, then pin the scope
 
-Do not spec before you have looked. First get oriented — the way a researcher
-does: read the relevant code and the **existing examples/machinery** the work must
-fit (delegate a fresh-context sweep to `explore`); read the prior art
-(`scout`); run a quick, dirty probe; form a rough expectation of the answer
-and its order of magnitude. This is where the fixture comes from.
+Do not spec before you have looked. Get oriented the way a researcher does: read
+the relevant code and the **existing examples/machinery** the work must fit
+(delegate a fresh-context sweep to `explore`); run a quick, dirty probe; form a
+rough expectation of the answer and its order of magnitude. This is where the
+fixture comes from.
 
-**Check the ground: is this a git repo?** (`git rev-parse --is-inside-work-tree`.)
+**Recon is scoped to the project directory.** Read outside it only *deliberately*,
+because a parent or sibling folder often holds a **prior attempt at the same task**,
+and reading it leaks the method — you stop deriving and start remembering. So:
+
+- Sweep the **project root** first; that is where the machinery belongs (the task
+  clones what it needs).
+- If you do look outside, list the neighbours and ask *is this prior work on this
+  same task?* If the task says "don't read outside", obey it literally.
+- **Say what you read.** State plainly whether your "expectation" is your own
+  derivation or lifted from prior work, and re-derive rather than assert it.
+
+Only then read the wider prior art (`scout`, literature/web). **Check the ground:
+is this a git repo?** (`git rev-parse --is-inside-work-tree`.)
 The harness never `git init`s on its own — so if it isn't a repo, ask the user
 (one `question`) whether to `git init`: it makes runs attributable/diffable and
 lets the harness git-exclude its state dir. Init only on a yes; if you cannot ask,
@@ -69,11 +81,13 @@ and justify the pick** before speccing.
 **The point is correctness, not resemblance.** A function name is not an oracle;
 the numbers must come from a grounded fixture compared against a trusted reference.
 
-**For an independent replication, withhold the *solution*, not the prior art.**
-Give the *problem* and the rigor bar; let the agent read the existing machinery and
-examples freely — that reading is how the fixture gets grounded. Do not leak the
-*method*: naming the cost, the free parameter, or the scheme hands over the answer.
-Do not open the reference *solution module* until the version passes.
+**For an independent replication, withhold the *solution*, not the project's own
+machinery.** Let the agent read the code and examples *inside the project* freely —
+that reading is how the fixture gets grounded. But keep recon inside the project:
+a sibling folder with a **previous attempt at the same task** is not neutral, and
+reading it hands over the method (the cost, the free parameter, the scheme). Read it
+only after forming your own expectation, and say so. Do not open the reference
+*solution module* until the version passes.
 
 Keep `specs/`, `tests/`/oracle scripts, and the provenance log as the durable state;
 do not hold the plan in one context window.

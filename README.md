@@ -135,8 +135,10 @@ or run headless with `opencode run --agent research`.
 
 ## How to use it
 
-Switch to the **`research` agent**, then describe the task. It reconnoitres first
-(reads the code and examples), and for an open-ended task ("improve X") it asks a
+Switch to the **`research` agent**, then describe the task. It reconnoitres first —
+scoped to the project: it reads the code and examples *inside it*, and only reads
+outside deliberately (a sibling folder with a prior attempt at the same task leaks
+the method). For an open-ended task ("improve X") it asks a
 few scope questions — answer them. (In non-interactive mode — `opencode run` — the
 questions are auto-cancelled and it states its assumptions instead.) Then it runs
 the loop and delegates to subagents.
@@ -174,10 +176,13 @@ and `srwl_bl` are just SRW functions; `CSD` = cross-spectral density.)*
   without changing its behaviour or public interface. Ground the fixture with
   SRW's own machinery (the CMD example, srwl_bl) — don't hand-roll it.
   Reference = SRW's dense CMD on the same CSD. Validate numerically.
-  Don't open the reference module until it passes.
+  Stay in this directory — don't read prior work elsewhere. Don't open the
+  reference module until it passes.
 ```
 
-*(That last line is advice to the agent — reads aren't confined, so it's advisory.)*
+*(Those last lines are advice to the agent — reads aren't confined, so they're
+advisory. "Stay in this directory" matters when a sibling folder holds an earlier
+attempt at the same task: reading it leaks the method.)*
 
 ### Example — use one subagent
 
