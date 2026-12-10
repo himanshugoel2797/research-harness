@@ -52,6 +52,10 @@ than the oracle's** (the checker runs the oracle): a different role records the
 anchor, so the binding is independent. This is what binds correctness to something
 *outside the repo*. When `prediction` is set, the candidate must predict the held-out
 `coordinate` with its fit parameters **frozen** (a `prediction` record), so a
-flexible fit can't refit the held-out point — "predicts, not fits". The reference must be
+flexible fit can't refit the held-out point — "predicts, not fits". Declare any
+**property** the change must satisfy as `params.properties: [{name, max}]` (a memory/
+cost/error bound), recorded in `oracle.params.properties.<name>` and checked
+*separately* from the `results` correctness number — so "cut memory, keep output" has
+two quantities, not one. The reference must be
 independent of the candidate: if it legitimately names a candidate module, declare
 `params.reference_independent: true` (the default is a text heuristic).

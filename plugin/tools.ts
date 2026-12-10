@@ -513,6 +513,15 @@ function effectProblem(
   const baseSpread = bres.length ? std(bres.map(Number)) : 0
   const minEffect = Number.isFinite(Number(spec.params.min_effect)) ? Number(spec.params.min_effect) : 0
   const dir = String(frame.params?.direction ?? "any").toLowerCase()
+  // Declared *properties* (a resource/bound the change must meet) — a second quantity,
+  // separate from the `results` number that correctness is compared on.
+  for (const pr of Array.isArray(spec.params.properties) ? spec.params.properties : []) {
+    const val = Number(cand.params?.properties?.[pr.name])
+    if (!Number.isFinite(val)) return `spec declares property \`${pr.name}\` — record its measured value in oracle.params.properties.${pr.name}`
+    if (!logHasNumberWithin(cfg.root, String((cand.params.logs ?? [])[0] ?? ""), val, Math.max(1e-9, Math.abs(val) * 1e-9)))
+      return `property \`${pr.name}\` (${val}) must appear in a produced log — it must be measured`
+    if (val > Number(pr.max)) return `property \`${pr.name}\` (${val}) exceeds its bound (${pr.max}) — the change does not meet the spec`
+  }
   // For an improvement task the control must be the *unchanged* solution, so any
   // number it reports must be the baseline's.
   if (dir !== "any") {
@@ -1427,6 +1436,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
           if (p.max_seconds != null && !(Number.isFinite(Number(p.max_seconds)) && Number(p.max_seconds) > 0)) throw new Error("params.max_seconds must be a positive number")
           if (p.max_rss_kb != null && !(Number.isFinite(Number(p.max_rss_kb)) && Number(p.max_rss_kb) > 0)) throw new Error("params.max_rss_kb must be a positive number")
+          if (p.properties != null && (!Array.isArray(p.properties) || p.properties.some((x: any) => !String(x?.name ?? "").trim() || !Number.isFinite(Number(x?.max)))))
+            throw new Error("params.properties must be [{name, max}] — a declared resource bound the change must meet")
           if (p.convergence && !String(p.convergence.knob ?? "").trim()) throw new Error("params.convergence needs a knob (the refinement parameter)")
           if (cfg.limits.requireTargetConfirm) {
             const tp = targetProblem(recs, lastTs(recs, (r) => r.kind === "frame"))
