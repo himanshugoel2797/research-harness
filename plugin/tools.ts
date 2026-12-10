@@ -1339,12 +1339,12 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const prob = frameProblem(recs, { ts, params: input.params }, lastDone(recs), cfg.root)
           if (prob) throw new Error(`frame not grounded: ${prob} — the frame opens the gate only once its fields, a \`lit\` note (with sources), and a matching baseline run are recorded`)
         }
-        if (kind === "oracle" && cfg.limits.requireReplication) {
-          const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
-          const prob = oracleProblem({ ts, agent: context.agent, params: input.params }, recs, cfg.root, produced, cfg.limits.requireReplication ? cfg.limits.minSeeds : 1)
-          if (prob) throw new Error(`oracle record rejected: ${prob} (require_replication=false to skip)`)
-        }
         if (kind === "oracle") {
+          if (cfg.limits.requireReplication) {
+            const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
+            const prob = oracleProblem({ ts, agent: context.agent, params: input.params }, recs, cfg.root, produced, cfg.limits.minSeeds)
+            if (prob) throw new Error(`oracle record rejected: ${prob} (require_replication=false to skip)`)
+          }
           // Enforce the anchor binding here too, so the agent learns the ordering at
           // record time rather than only at the verdict. Same helper — no drift.
           const spec0 = recs.filter((r) => r.kind === "spec").at(-1)
