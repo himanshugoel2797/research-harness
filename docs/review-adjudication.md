@@ -33,6 +33,7 @@ literally instead of the structure being revised:
 | the free-text `cross_check` verdict field was stored but never read | dropped (the gate uses `cross_check_log`) |
 | `out_of_scope` was computed inline (re-reading provenance) in the verdict tool only | one `outOfScopeFiles` helper; also recorded by `record({kind:"verdict"})` |
 | `record({kind:"verdict"})` stored a *different record shape* than the `verdict` tool | both store the same flat fields |
+| the `diverge` path, `reference_source` path, `poll` reload fallback, convergence binding, `run_tests` cache/force, the auto-approver, `readLog`, hook wiring — untested | covered; line coverage 92%, CI gate at 90% |
 | cost gate checked reference runs too (so an unmeasured reference failed `max_rss_kb`) | checks the *candidate* seed runs (the budget is about the solution) |
 | `ref_source` data re-check used a full-length hash and didn't PATH-resolve the program — broken, untested | `.slice(0,16)` + `programPath`, like the anchor check |
 | `verdictProblem` was a 333-line monolith | split into stages: `oracleGate`, `effectProblem`, `predictionProblem` (verdictProblem now 143) |

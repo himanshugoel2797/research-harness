@@ -18,7 +18,7 @@ jobs:
           bun-version: latest
 
       - name: Unit-test the plugin helpers
-        run: bun test plugin
+        run: bun test plugin --coverage --coverage-threshold 0.9
 
       - name: End-to-end eval (the loop reaches supported + refuted)
         run: bun scripts/eval/e2e.ts
