@@ -20,6 +20,9 @@ jobs:
       - name: Unit-test the plugin helpers
         run: bun test plugin
 
+      - name: End-to-end eval (the loop reaches supported + refuted)
+        run: bun scripts/eval/e2e.ts
+
       - name: Transpile the plugin (syntax/resolve check)
         run: |
           bun build plugin/index.ts --target=bun --external '@opencode/plugin' \

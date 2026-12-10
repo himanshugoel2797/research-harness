@@ -373,7 +373,8 @@ ARCHITECTURE.md        design of record
 examples/quad/         tiny sample project (used by the example)
 docs/design-notes.md   background research behind the design
 scripts/ci/validate.py CI validator
-.github/workflows/ci.yml  CI (tests + validator)
+scripts/eval/e2e.ts    end-to-end eval (supported + refuted)
+.github/workflows/ci.yml  CI (tests + eval + validator)
 ```
 
 ## Extending (for maintainers)
@@ -384,7 +385,9 @@ Add a skill by creating `plugin/skills/<id>/SKILL.md` (frontmatter `name` +
 `plugin/agents/<id>.md`, then register its id in **five** places: `ALLOW` (its
 tools) and `SPAWNABLE` (who may spawn it) in `plugin/roles.ts`; `RESEARCH_AGENTS`
 and `SPEC_FIRST_AGENTS` in `plugin/hooks.ts`; and `DEFAULT_STEPS` (its step cap) in
-`plugin/config.ts`. Run the harness's own tests with `bun test plugin`.
+`plugin/config.ts`. Run the harness's own tests with `bun test plugin`, and the
+end-to-end eval with `bun scripts/eval/e2e.ts` (drives the full loop to a
+`supported` and a `refuted` verdict).
 
 ## License
 

@@ -373,9 +373,26 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     }
     if (cand.tree_hash && cand.tree_hash !== cur) return `stale oracle: recorded on tree ${String(cand.tree_hash).slice(0, 8)}, working tree is ${cur.slice(0, 8)} — re-run the oracle`
 
+    // Optional cost/latency budget: if the spec declares one, the seed runs must meet it.
+    const maxS = Number(spec.params.max_seconds)
+    const maxRss = Number(spec.params.max_rss_kb)
+    if (Number.isFinite(maxS) || Number.isFinite(maxRss)) {
+      for (const l of cand.params.logs as any[]) {
+        const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
+        if (Number.isFinite(maxS) && run?.duration_s != null && Number(run.duration_s) > maxS)
+          return `a seed run took ${run.duration_s}s > spec.params.max_seconds (${maxS})`
+        if (Number.isFinite(maxRss) && run?.peak_rss_kb != null && Number(run.peak_rss_kb) > maxRss)
+          return `a seed run used ${run.peak_rss_kb} KB > spec.params.max_rss_kb (${maxRss}) — run with measure:true to record RSS`
+      }
+    }
+
     // ---- The external anchor: correctness is bound to something outside the repo. ----
     const specTs = ts(spec)
-    const anchorRec = recs.filter((r) => r.kind === "anchor" && ts(r) >= specTs).at(-1)
+    const anchorsAfterSpec = recs.filter((r) => r.kind === "anchor" && ts(r) >= specTs)
+    // Bind to an anchor that PREDATES the oracle. A later re-run (e.g. by the
+    // verifier, to reproduce the anchor independently) must not displace it.
+    const predating = anchorsAfterSpec.filter((r) => ts(r) <= ts(cand))
+    const anchorRec = predating.at(-1) ?? anchorsAfterSpec.at(-1)
     const anchorExempt = spec.params.anchor_exempt
     const hasEr = !!spec.params.external_reference
     if (cfg.limits.requireAnchor && hasEr && !anchorExempt && !anchorRec)
@@ -391,7 +408,11 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       : []
     const hasAnchor = !!anchorRec && Number.isFinite(atol) && anchorVals.length > 0
     if (anchorRec && !hasAnchor) return "the anchor record must carry numeric values and the spec an external_reference.tol"
-    if (anchorRec && ts(anchorRec) > ts(cand)) return "the anchor must PREDATE the oracle (run it during framing, before the candidate)"
+    if (anchorRec && ts(anchorRec) > ts(cand)) return "the anchor must PREDATE the oracle (run it after the spec, before the candidate)"
+    // The anchor must be independent of the oracle: some anchor is recorded by a role
+    // different from the oracle's (a verifier re-run counts, even after the oracle).
+    if (anchorRec?.agent && cand.agent && !anchorsAfterSpec.some((r) => r.agent && r.agent !== cand.agent))
+      return `the anchor and the oracle were both recorded by "${cand.agent}" — the anchor must be independent of the oracle (have a different role record it)`
     const anchorMean = hasAnchor ? anchorVals.map(Number).reduce((a, b) => a + b, 0) / anchorVals.length : NaN
     if (hasAnchor && atol > 1e7 * Math.max(Math.abs(anchorMean), 1))
       return `external_reference.tol (${atol}) is far larger than the anchor (|${anchorMean.toPrecision(3)}|) — parity becomes vacuous`
@@ -653,6 +674,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
               try {
                 process.kill(-proc.pid, "SIGKILL")
               } catch {}
+              // The killed wrapper can't write its own sidecar — write the timeout
+              // code so `poll` (incl. after a reload) reports 124, not a guess.
+              try {
+                writeFileSync(h.exitPath, "124")
+              } catch {}
               try {
                 const c = readCache(cachePath)
                 if (c.__detached?.[logPath]) {
@@ -741,7 +767,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
     editor.add({
       name: "anchor",
       description:
-        "Run the spec's external anchor and machine-read its value(s) from the program's own stdout (a spec-pinned `parse` regex). Binds correctness to something outside the repo. which='external' (default) or 'reference_source'.",
+        "Run the spec's external anchor and machine-read its value(s) from the program's own stdout (a spec-pinned `parse` regex). Binds correctness to something outside the repo. Run it after the spec and BEFORE the oracle, by a role different from the oracle's (the anchor must predate and be independent of the candidate). which='external' (default) or 'reference_source'.",
       input: {
         type: "object",
         properties: { which: { type: "string", enum: ["external", "reference_source"] } },
@@ -806,7 +832,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           source: src.source,
           cmd: argv,
           shim: !!shim,
-          data: dataHashes(argv.slice(1), cfg.root),
+          data: dataHashes(argv, cfg.root),
           log_path: res.logPath,
           tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
         })
@@ -943,7 +969,10 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         const prior = cache[key] as CacheEntry | undefined
         // Count executions per *task* (since the last spec), not per session — so the
         // cap doesn't multiply across subagents that each hold their own session.
-        const priorRecs = readFileSync(provPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
+        let priorRecs: any[] = []
+        try {
+          priorRecs = readFileSync(provPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
+        } catch {}
         const taskTs = lastTs(priorRecs, (r) => r.kind === "spec")
         const runs = priorRecs.filter((r) => r.kind === "run_tests" && r.status && (!taskTs || String(r.ts ?? "") >= taskTs)).length
 
@@ -1210,6 +1239,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (p.anchor_exempt && !String(p.anchor_exempt.reason ?? "").trim()) throw new Error("anchor_exempt needs a reason")
           if (p.reference_source_exempt && !String(p.reference_source_exempt.reason ?? "").trim()) throw new Error("reference_source_exempt needs a reason")
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
+          if (p.max_seconds != null && !(Number.isFinite(Number(p.max_seconds)) && Number(p.max_seconds) > 0)) throw new Error("params.max_seconds must be a positive number")
+          if (p.max_rss_kb != null && !(Number.isFinite(Number(p.max_rss_kb)) && Number(p.max_rss_kb) > 0)) throw new Error("params.max_rss_kb must be a positive number")
           if (p.convergence && !String(p.convergence.knob ?? "").trim()) throw new Error("params.convergence needs a knob (the refinement parameter)")
           if (cfg.limits.requireTargetConfirm) {
             const tp = targetProblem(recs, lastTs(recs, (r) => r.kind === "frame"))
@@ -1222,7 +1253,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         }
         if (kind === "oracle" && cfg.limits.requireReplication) {
           const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
-          const prob = oracleProblem({ ts, params: input.params }, recs, cfg.root, produced, cfg.limits.requireReplication ? cfg.limits.minSeeds : 1)
+          const prob = oracleProblem({ ts, agent: context.agent, params: input.params }, recs, cfg.root, produced, cfg.limits.requireReplication ? cfg.limits.minSeeds : 1)
           if (prob) throw new Error(`oracle record rejected: ${prob} (require_replication=false to skip)`)
         }
         if (kind === "oracle" && cfg.limits.requireAnchor) {
