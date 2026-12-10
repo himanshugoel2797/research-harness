@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, shq, tailLines, treeHash } from "./exec"
-import { argvMatches, FRAME_FIELDS, frameProblem, lastDone, lastTs, logHasNumber, logHasNumberWithin, RESEARCH_AGENTS, targetProblem } from "./hooks"
+import { argvMatches, FRAME_FIELDS, frameProblem, lastDone, lastTs, logConfirms, logHasNumber, logHasNumberWithin, RESEARCH_AGENTS, targetProblem } from "./hooks"
 
 interface CacheEntry {
   status: string
@@ -54,8 +54,16 @@ function std(xs: number[]): number {
  *  not just its path). */
 function dataHashes(args: string[], root: string): Record<string, string> {
   const out: Record<string, string> = {}
+  const files: string[] = []
   for (const a of args) {
-    if (a.startsWith("-")) continue
+    if (a.startsWith("-")) {
+      const eq = a.indexOf("=")
+      if (eq > 0) files.push(a.slice(eq + 1))
+      continue
+    }
+    files.push(a)
+  }
+  for (const a of files) {
     const abs = resolve(root, a)
     try {
       if (existsSync(abs) && statSync(abs).isFile()) out[a] = createHash("sha256").update(readFileSync(abs)).digest("hex").slice(0, 16)
@@ -114,7 +122,7 @@ function anchorShimProblem(cmd: string[], root: string): string | null {
   if (INTERP.has(basename(prog)))
     return `the anchor runs the interpreter \`${prog}\` — inline/script code is agent-authored (use a pre-existing program, or set shim:true)`
   for (const a of args) {
-    if (/^-{1,2}(c|e|E|m|module|eval|command)$/.test(a)) return `the anchor passes inline/module code (\`${a}\`) — a shim (set shim:true to accept)`
+    if (/^-{1,2}(c|e|E|m|module|eval|command|r|p|n|R|input|file)$/.test(a)) return `the anchor passes inline/module code (\`${a}\`) — a shim (set shim:true to accept)`
     if (a.startsWith("-")) continue
     if (isRepoFile(a)) return `the anchor cmd invokes the repo file \`${a}\` — a shim (set shim:true to accept)`
     if (SRC.test(a) && existsSync(resolve(root, a))) return `the anchor cmd runs the script \`${a}\` — a shim (set shim:true to accept)`
@@ -288,6 +296,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   const failed = typeof ncRun?.exit_code === "number" ? ncRun.exit_code !== 0 : /\b(fail|failed|refut)/i.test(ncText)
   if (!failed) return "negative_control_log must be a run that FAILED (non-zero exit or a FAIL marker) — it proves the oracle is discriminating"
   const cur = treeHash(cfg.root, { stateDir: cfg.paths.stateDir })
+  if (ncRun?.tree_hash && ncRun.tree_hash !== cur) return "stale negative control: it ran on a different tree — re-run it"
 
   {
     const minTs = cfg.limits.requireReplication ? [lastTs(recs, (r) => r.kind === "spec"), lastTs(recs, (r) => r.kind === "verdict")].sort().at(-1) ?? "" : ""
@@ -348,12 +357,19 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
     if (refLogs.includes(resolve(cfg.root, cc))) return "cross_check_log must differ from the reference logs (the cross-check must not be the reference)"
     const cstol = Number.isFinite(Number(spec.params.cross_check_tolerance)) ? Number(spec.params.cross_check_tolerance) : (Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6))
-    if (!logHasNumberWithin(cfg.root, cc, mean, cstol))
+    if (cstol > 1e7 * Math.max(Math.abs(mean), 1)) return `cross_check_tolerance (${cstol}) is far larger than the mean — the cross-check becomes vacuous`
+    if (!logConfirms(cfg.root, cc, mean, cstol))
       return `the cross_check_log must *confirm* — report the oracle's mean (${mean.toPrecision(4)}) within tolerance; a bare run is not an independent check`
     // The oracle's seed runs must have executed on the current tree.
     for (const l of cand.params.logs as any[]) {
       const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
       if (run?.tree_hash && run.tree_hash !== cur) return "stale oracle: a seed run executed on a different tree — re-run the oracle"
+    }
+    if (Array.isArray(cand.params.reference_logs)) {
+      for (const l of cand.params.reference_logs as any[]) {
+        const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
+        if (run?.tree_hash && run.tree_hash !== cur) return "stale reference: a reference run executed on a different tree — re-run it"
+      }
     }
     if (cand.tree_hash && cand.tree_hash !== cur) return `stale oracle: recorded on tree ${String(cand.tree_hash).slice(0, 8)}, working tree is ${cur.slice(0, 8)} — re-run the oracle`
 
@@ -411,6 +427,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       if (!plp || !existsSync(resolve(cfg.root, plp))) return "the prediction's log_path must be an existing produced run"
       const prun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, plp))
       if (!prun) return "the prediction must be a produced run (its log_path is not a run)"
+      if (prun.tree_hash && prun.tree_hash !== cur) return "stale prediction: it ran on a different tree"
       if (!logHasNumber(cfg.root, plp, pr.params?.value)) return "the predicted value must appear as a number in its run log"
       const fit = recs.filter((r) => r.kind === "fit" && ts(r) >= specTs).at(-1)
       if (!fit) return "spec.params.prediction is set — record the fit ({kind:'fit', params:{coordinate, params, log_path}}) whose parameters the prediction froze"
@@ -420,6 +437,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       if (!flp || !existsSync(resolve(cfg.root, flp))) return "the fit's log_path must be a produced run"
       const frun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, flp))
       if (!frun) return "the fit must be a produced run (its log_path is not a run)"
+      if (frun.tree_hash && frun.tree_hash !== cur) return "stale fit: it ran on a different tree"
       if (resolve(cfg.root, flp) === resolve(cfg.root, plp)) return "the fit log must differ from the prediction log"
       const pv = Object.values(fit.params?.params ?? {}).map(Number).filter(Number.isFinite)
       if (pv.length && !pv.every((v) => logHasNumberWithin(cfg.root, flp, v, Math.max(1e-9, Math.abs(v) * 1e-9))))
@@ -431,7 +449,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
         return "the prediction's frozen params must equal the fit record's params — otherwise it is a refit"
       const cal = String(spec.params.held_out?.calibration ?? "")
       const test = String(spec.params.held_out?.test ?? "")
-      const names = (run: any, p: string) => !!p && (run?.argv ?? []).some((t: any) => String(t).includes(p) || basename(String(t)) === basename(p))
+      const names = (run: any, p: string) => !!p && (run?.argv ?? []).some((t: any) => String(t) === p || basename(String(t)) === basename(p))
       if (cal && !names(frun, cal)) return "the fit run must name the held-out calibration data (spec.held_out.calibration)"
       if (test && !names(prun, test)) return "the prediction run must name the held-out test data (spec.held_out.test)"
       const truth0 = Number(spec.params.prediction.truth)
@@ -467,7 +485,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const dir = String(frame.params?.direction ?? "any").toLowerCase()
     // For an improvement task the control must be the *unchanged* solution, so any
     // number it reports must be the baseline's.
-    if (dir !== "any") {
+    if (dir !== "any" || true) {
       const ncNums = (ncText.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).map(Number).filter(Number.isFinite)
       if (ncNums.length && !ncNums.some((n) => Math.abs(n - base) <= Math.max(baseSpread, Math.abs(base) * 1e-6, 1e-9)))
         return `the negative control must run the unchanged solution — its number(s) are not the baseline (${base.toPrecision(4)})`
@@ -589,7 +607,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const logPath = join(logDir, randomUUID().replace(/-/g, "").slice(0, 16) + ".log")
           const fd = openSync(logPath, "w")
           writeSync(fd, "$ " + argv.map(shq).join(" ") + "\n")
-          const proc = Bun.spawn(argv, {
+          const proc = Bun.spawn(input.measure === true && existsSync("/usr/bin/time") ? ["/usr/bin/time", "-v", ...argv] : argv, {
             cwd,
             env: { ...process.env, ...(input.env ?? {}) },
             stdout: fd,
@@ -931,7 +949,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         type: "object",
         properties: {
           pass: { type: "boolean" },
-          claim: { type: "string", enum: ["supported", "refuted", "reproduced", "undetermined"], description: "The effect finding vs the baseline (the gate forces it from the evidence)." },
+          claim: { type: "string", enum: ["supported", "refuted", "reproduced", "undetermined", "inconclusive"], description: "The effect finding vs the baseline (the gate forces it from the evidence)." },
           parity: { type: "string", enum: ["match", "diverge"], description: "Candidate vs the trusted reference/anchor: match, or a reproduced overturn." },
           seeds_needed: { type: "number", description: "For `undetermined`: the N that would resolve min_effect." },
           oracle_log: { type: "string", description: "log_path of the oracle run the verdict is based on." },
@@ -1111,9 +1129,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           }
           if (p.held_out) {
             if (!p.held_out.calibration || !p.held_out.test) throw new Error("params.held_out needs calibration and test paths")
+            if (!existsSync(resolve(cfg.root, String(p.held_out.calibration))) || !existsSync(resolve(cfg.root, String(p.held_out.test)))) throw new Error("held_out calibration/test must exist")
             if (resolve(cfg.root, String(p.held_out.calibration)) === resolve(cfg.root, String(p.held_out.test))) throw new Error("held_out calibration and test must be distinct files")
           }
           if (p.min_effect != null && !(Number.isFinite(Number(p.min_effect)) && Number(p.min_effect) > 0)) throw new Error("params.min_effect must be a positive number")
+          if (p.external_reference && p.min_effect == null) throw new Error("spec needs params.min_effect (the smallest effect worth detecting) with an anchor")
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
           if (p.convergence && !String(p.convergence.knob ?? "").trim()) throw new Error("params.convergence needs a knob (the refinement parameter)")
           if (cfg.limits.requireTargetConfirm) {
@@ -1147,7 +1167,14 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         }
         if (kind === "ref_source") {
           if (!Array.isArray(p.values) || !p.values.length || p.values.some((v: any) => !Number.isFinite(Number(v)))) throw new Error("ref_source needs params.values (numeric, machine-read)")
-          if (!p.log_path || !existsSync(resolve(cfg.root, String(p.log_path)))) throw new Error("ref_source needs params.log_path (a produced run)")
+          const lp = String(p.log_path ?? "")
+          if (!lp || !existsSync(resolve(cfg.root, lp))) throw new Error("ref_source needs params.log_path (a produced run)")
+          const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, lp))
+          if (!run) throw new Error("ref_source params.log_path must be a produced run")
+          const spec = recs.filter((r) => r.kind === "spec").at(-1)
+          const rsc = spec?.params?.reference_source?.cmd
+          if (Array.isArray(rsc) && norm(run.argv.join(" ")) !== norm(rsc.join(" "))) throw new Error("the ref_source log's argv must equal the spec's reference_source.cmd")
+          if (!p.values.every((v: any) => logHasNumber(cfg.root, lp, v))) throw new Error("ref_source values must appear in its log")
         }
         if (kind === "fit") {
           if (!String(p.coordinate ?? "").trim()) throw new Error("fit needs params.coordinate (where the parameters were fit)")

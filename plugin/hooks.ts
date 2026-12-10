@@ -126,6 +126,27 @@ export function logHasNumber(root: string, logPath: string, value: unknown): boo
   return candidates.some(eq)
 }
 
+/** Does the log report a number within `tol` of `target`? Prefers a *tagged* number
+ *  (so an unrelated number can't corroborate), falling back to the last number. */
+export function logConfirms(root: string, logPath: string, target: number, tol: number): boolean {
+  if (!Number.isFinite(target) || !Number.isFinite(tol)) return false
+  let text: string
+  try {
+    text = readFileSync(resolve(root, String(logPath)), "utf8")
+  } catch {
+    return false
+  }
+  const eps = Math.max(1e-12, Math.abs(tol))
+  const eq = (s: string) => {
+    const n = Number(s)
+    return Number.isFinite(n) && Math.abs(n - target) <= eps
+  }
+  const TAG = /\b(?:result|baseline|score|value|metric|outcome|accuracy|mean|median|cross|reference|check|truth)\b\s*[:=]?\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)/gi
+  const tagged = [...text.matchAll(TAG)].map((m) => m[1])
+  const cands = tagged.length ? tagged : (text.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).slice(-1)
+  return cands.some(eq)
+}
+
 /** Does the log report a number within `tol` of `target`? (For cross-check corroboration.) */
 export function logHasNumberWithin(root: string, logPath: string, target: number, tol: number): boolean {
   if (!Number.isFinite(target) || !Number.isFinite(tol)) return false

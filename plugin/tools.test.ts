@@ -96,7 +96,7 @@ function addSpec(p: string, root: string, oracle_cmd = "true", tolerances: any =
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
   // An external anchor (harness-run, machine-read) + the spec's external_reference.
   appendFileSync(p, JSON.stringify({ kind: "anchor", agent: "verifier", values: [1], source: "test", cmd: ["true"] }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd, tolerances, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "test", tol: 1e6 }, reference_source_exempt: { reason: "t" } } }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd, tolerances, min_effect: 0.1, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "test", tol: 1e6 }, reference_source_exempt: { reason: "t" } } }) + "\n")
   return ref
 }
 
@@ -890,7 +890,7 @@ test("the anchor tool machine-reads the external program's stdout", async () => 
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
   addSignoff(p)
   await tools.record.execute(
-    { kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: ["expr", "2", "*", "3"], parse: "(\\d+)", source: "t", tol: 0.1 }, reference_source_exempt: { reason: "t" } } },
+    { kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, min_effect: 1e-9, external_reference: { cmd: ["expr", "2", "*", "3"], parse: "(\\d+)", source: "t", tol: 0.1 }, reference_source_exempt: { reason: "t" } } },
     c("architect"),
   )
   const out = await tools.anchor.execute({}, c("verifier"))
@@ -910,7 +910,7 @@ test("parity match requires the candidate to match the external anchor", async (
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
   // an anchor far from the candidate (100 vs 2), with a tight tol
   appendFileSync(p, JSON.stringify({ kind: "anchor", values: [100], source: "t", cmd: ["true"] }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 0.5 }, reference_source_exempt: { reason: "t" } } }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 1e-9, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 0.5 }, reference_source_exempt: { reason: "t" } } }) + "\n")
   writeFileSync(join(root, "f.log"), "1.0")
   writeFileSync(join(root, "a.log"), "2.0")
   writeFileSync(join(root, "b.log"), "2.0")
@@ -931,7 +931,7 @@ test("record({kind:'anchor'}) is validated (values + a produced log from the spe
   const root = mkd(join(tmpdir(), "rh-anchorrec-"))
   const { tools, cfg } = setup(root)
   addSignoff(statePaths(cfg).provPath)
-  await tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: ["expr", "1", "+", "1"], parse: "(\\d+)", source: "t", tol: 1 }, reference_source_exempt: { reason: "t" } } }, c("architect"))
+  await tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, min_effect: 1e-9, external_reference: { cmd: ["expr", "1", "+", "1"], parse: "(\\d+)", source: "t", tol: 1 }, reference_source_exempt: { reason: "t" } } }, c("architect"))
   await expect(tools.record.execute({ kind: "anchor", params: { values: [1] } }, c("verifier"))).rejects.toThrow(/log_path/)
   const r = await tools.run.execute({ command: "expr", args: ["1", "+", "1"] }, c())
   const lp = JSON.parse(String(r.content)).log_path
@@ -950,7 +950,7 @@ test("the anchor tool flags a program created after the spec (name-before-create
   addSignoff(p)
   const ext = join(tmpdir(), `rh-ext-${Date.now()}-${Math.floor(Math.random() * 1e6)}`)
   // the spec names an external executable that does not exist yet
-  await tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: [ext], parse: "(\\d+)", source: "t", tol: 1 }, reference_source_exempt: { reason: "t" } } }, c("architect"))
+  await tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, min_effect: 1e-9, external_reference: { cmd: [ext], parse: "(\\d+)", source: "t", tol: 1 }, reference_source_exempt: { reason: "t" } } }, c("architect"))
   writeFileSync(ext, "#!/bin/sh\necho 5\n")
   chmodSync(ext, 0o755)
   await expect(tools.anchor.execute({}, c("verifier"))).rejects.toThrow(/shim/)
@@ -961,7 +961,7 @@ test("a repo-shim anchor cmd is rejected (use a pre-existing program)", async ()
   const { tools, cfg } = setup(root)
   writeFileSync(join(root, "anchor.py"), "x")
   addSignoff(statePaths(cfg).provPath)
-  const spec = (cmd: string[]) => tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd, parse: "(\\d+)", source: "t", tol: 1 }, reference_source_exempt: { reason: "t" } } }, c("architect"))
+  const spec = (cmd: string[]) => tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, min_effect: 1e-9, external_reference: { cmd, parse: "(\\d+)", source: "t", tol: 1 }, reference_source_exempt: { reason: "t" } } }, c("architect"))
   await expect(spec(["python", "anchor.py"])).rejects.toThrow(/shim/)
   await expect(spec(["python", "-c", "import candidate; print(1)"])).rejects.toThrow(/shim/)
   await expect(spec(["perl", "-e", "print 3"])).rejects.toThrow(/shim/)
@@ -972,7 +972,7 @@ test("a spec with an anchor needs reference_source (or an exemption)", async () 
   const root = mkd(join(tmpdir(), "rh-refsrc-"))
   const { tools, cfg } = setup(root)
   addSignoff(statePaths(cfg).provPath)
-  const p = (extra: any) => tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: ["expr", "1", "+", "1"], parse: "(\\d+)", source: "t", tol: 1 }, ...extra } }, c("architect"))
+  const p = (extra: any) => tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, min_effect: 1e-9, external_reference: { cmd: ["expr", "1", "+", "1"], parse: "(\\d+)", source: "t", tol: 1 }, ...extra } }, c("architect"))
   await expect(p({})).rejects.toThrow(/reference_source/)
   await expect(p({ reference_source_exempt: { reason: "t" } })).resolves.toBeDefined()
   await expect(p({ reference_source: { cmd: ["expr", "1", "+", "1"], parse: "(\\d+)", source: "t", tol: 1 } })).resolves.toBeDefined()
@@ -989,7 +989,7 @@ test("a reference that imports the candidate is flagged", async () => {
   writeFileSync(join(root, "candidate.py"), "def f():\n    return 1\n")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "anchor", values: [1], source: "t", cmd: ["true"] }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["candidate.py"], reference: ref, oracle_cmd: "true", tolerances: 3, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" } } }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["candidate.py"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 1e-9, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" } } }) + "\n")
   writeFileSync(join(root, "f.log"), "1.0")
   writeFileSync(join(root, "a.log"), "2.0")
   writeFileSync(join(root, "b.log"), "2.0")
@@ -1016,7 +1016,7 @@ test("a declared held-out prediction is required and must be produced", async ()
   writeFileSync(ref, "reference")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "anchor", values: [1], source: "t", cmd: ["true"] }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" }, prediction: { coordinate: "high-x", fit_coordinate: "low-x", truth: 9.9, tol: 0.1 }, held_out: { calibration: "cal.csv", test: "test.csv" } } }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 1e-9, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" }, prediction: { coordinate: "high-x", fit_coordinate: "low-x", truth: 9.9, tol: 0.1 }, held_out: { calibration: "cal.csv", test: "test.csv" } } }) + "\n")
   writeFileSync(join(root, "f.log"), "1.0")
   writeFileSync(join(root, "a.log"), "2.0")
   writeFileSync(join(root, "b.log"), "2.0")
@@ -1073,7 +1073,7 @@ test("the anchor must predate the oracle", async () => {
   const ref = join(root, "ref.py")
   writeFileSync(ref, "r")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, external_reference: { cmd: ["expr", "2", "+", "3"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" } } }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 1e-9, external_reference: { cmd: ["expr", "2", "+", "3"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" } } }) + "\n")
   writeFileSync(join(root, "f.log"), "1.0")
   writeFileSync(join(root, "a.log"), "2.0")
   writeFileSync(join(root, "b.log"), "2.0")
