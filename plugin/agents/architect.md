@@ -54,8 +54,9 @@ anchor, so the binding is independent. This is what binds correctness to somethi
 `coordinate` with its fit parameters **frozen** (a `prediction` record), so a
 flexible fit can't refit the held-out point — "predicts, not fits". Declare any
 **property** the change must satisfy as `params.properties: [{name, max|baseline}]` (a
-memory/cost/error bound — `baseline` makes it a cut below the unchanged value), recorded
-in `oracle.params.properties.<name>` and checked
+memory/cost/error bound; a `resource` task requires `baseline` — the unchanged value —
+so the property is a real cut, and it must appear in the frame's baseline run log),
+recorded in `oracle.params.properties.<name>` and checked
 *separately* from the `results` correctness number — so "cut memory, keep output" has
 two quantities, not one. The reference must be
 independent of the candidate: if it legitimately names a candidate module, declare

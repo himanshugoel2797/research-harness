@@ -551,12 +551,14 @@ function effectProblem(
     const bound = Math.min(Number.isFinite(Number(pr.max)) ? Number(pr.max) : Infinity, Number.isFinite(base) ? base : Infinity)
     const eps = (x: number) => Math.max(1e-9, Math.abs(x) * 1e-9)
     const inALog = (x: number) => (cand.params.logs as any[]).some((l) => logHasNumberWithin(cfg.root, String(l), x, eps(x)))
-    // Guard the *binding* bound (min of max/baseline); scale floored at 1 so a cut-to-zero
-    // or a tight ceiling isn't false-rejected.
-    if (vacuous(bound, Math.max(Math.abs(val), 1), 0, cfg.limits.vacuousFactor))
-      return `property \`${pr.name}\` bound (${bound}) is far larger than the value (${val}) — the bound is vacuous`
+    // Guard the binding bound; scale on the baseline when declared (a large honest cut is
+    // fine), floored at 1 so a cut-to-zero isn't false-rejected.
+    if (vacuous(bound, Math.max(Number.isFinite(base) ? Math.abs(base) : Math.abs(val), 1), 0, cfg.limits.vacuousFactor))
+      return `property \`${pr.name}\` bound (${bound}) is far larger than the scale — the bound is vacuous`
     if (!inALog(val)) return `property \`${pr.name}\` (${val}) must appear in a produced seed log — it must be measured`
-    if (Number.isFinite(base) && !inALog(base)) return `property \`${pr.name}\` baseline (${base}) must appear in a produced log — it must be measured`
+    // The baseline must be the *reproduced* one (in the frame's baseline run), not typed.
+    if (Number.isFinite(base) && !logHasNumberWithin(cfg.root, String(frame.params?.baseline?.log ?? ""), base, eps(base)))
+      return `property \`${pr.name}\` baseline (${base}) must appear in the frame's reproduced baseline log — it must be measured, not typed`
     if (val > bound) return `property \`${pr.name}\` (${val}) exceeds its bound (${bound}) — the change does not meet the spec`
     if (Number.isFinite(base) && !(val < base)) return `property \`${pr.name}\` (${val}) is not below its baseline (${base}) — the resource was not cut`
   }
