@@ -931,9 +931,10 @@ test("record({kind:'anchor'}) is validated (values + a produced log)", async () 
   const root = mkd(join(tmpdir(), "rh-anchorrec-"))
   const { tools } = setup(root)
   await expect(tools.record.execute({ kind: "anchor", params: { values: [1] } }, c("verifier"))).rejects.toThrow(/log_path/)
-  const r = await tools.run.execute({ command: "echo", args: ["x"] }, c())
+  const r = await tools.run.execute({ command: "echo", args: ["1"] }, c())
   const lp = JSON.parse(String(r.content)).log_path
   await expect(tools.record.execute({ kind: "anchor", params: { values: [1], log_path: lp } }, c("verifier"))).resolves.toBeDefined()
+  await expect(tools.record.execute({ kind: "anchor", params: { values: [9], log_path: lp } }, c("verifier"))).rejects.toThrow(/measured|appear/)
 })
 
 test("the anchor tool flags a program created after the spec (name-before-create)", async () => {
@@ -1012,7 +1013,7 @@ test("a declared held-out prediction is required and must be produced", async ()
   await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   const v = { pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/prediction/)
-  const r = await tools.run.execute({ command: "echo", args: ["predicted", "9.9"] }, c())
+  const r = await tools.run.execute({ command: "echo", args: ["predicted", "a=1", "9.9"] }, c())
   const plp = JSON.parse(String(r.content)).log_path
   const rf = await tools.run.execute({ command: "echo", args: ["fit", "a=1"] }, c())
   const flp = JSON.parse(String(rf.content)).log_path

@@ -388,8 +388,11 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
         return "the fit must be a produced run (its log_path is not a run)"
       if (resolve(cfg.root, flp) === resolve(cfg.root, plp)) return "the fit log must differ from the prediction log"
       const pv = Object.values(fit.params?.params ?? {}).map(Number).filter(Number.isFinite)
-      if (pv.length && !pv.every((v) => logHasNumber(cfg.root, flp, v)))
+      if (pv.length && !pv.every((v) => logHasNumberWithin(cfg.root, flp, v, Math.max(1e-9, Math.abs(v) * 1e-9))))
         return "the fit log must report the fit params (they must appear in its log)"
+      const fpv = Object.values(pr.params?.frozen ?? {}).map(Number).filter(Number.isFinite)
+      if (fpv.length && !fpv.every((v) => logHasNumberWithin(cfg.root, plp, v, Math.max(1e-9, Math.abs(v) * 1e-9))))
+        return "the prediction log must report the frozen params (the run must have used them)"
       if (!pr.params?.frozen || canon(pr.params.frozen) !== canon(fit.params?.params))
         return "the prediction's frozen params must equal the fit record's params — otherwise it is a refit"
       const truth = Number(spec.params.prediction.truth)
@@ -1089,7 +1092,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         if (kind === "anchor") {
           const vals = Array.isArray(p.values) ? p.values : null
           if (!vals || !vals.length || vals.some((v: any) => !Number.isFinite(Number(v)))) throw new Error("anchor needs params.values (numeric, machine-read from the program)")
-          if (!p.log_path || !existsSync(resolve(cfg.root, String(p.log_path)))) throw new Error("anchor needs params.log_path (a produced run) — a typed value is not an anchor")
+          const lp = String(p.log_path ?? "")
+          if (!lp || !existsSync(resolve(cfg.root, lp))) throw new Error("anchor needs params.log_path (a produced run) — a typed value is not an anchor")
+          if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, lp)))
+            throw new Error("anchor params.log_path must be a produced run")
+          if (!vals.every((v: any) => logHasNumber(cfg.root, lp, v))) throw new Error("anchor values must appear in its log — they must be measured")
           const spec = recs.filter((r) => r.kind === "spec").at(-1)
           const er = spec?.params?.external_reference
           if (er && Array.isArray(er.cmd) && !er.shim) {
