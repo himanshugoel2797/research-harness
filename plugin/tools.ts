@@ -1269,6 +1269,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           }
           if (p.min_effect != null && !(Number.isFinite(Number(p.min_effect)) && Number(p.min_effect) > 0)) throw new Error("params.min_effect must be a positive number")
           if (p.min_effect == null) throw new Error("spec needs params.min_effect (the smallest effect worth detecting)")
+          // Sanity-bound it against the baseline scale: a min_effect far larger than
+          // the baseline makes `supported` unreachable (|effect| can never exceed it).
+          const base0 = Number(recs.filter((r) => r.kind === "frame").at(-1)?.params?.baseline?.result)
+          if (Number.isFinite(base0) && Number(p.min_effect) > Math.max(Math.abs(base0), 1) * 1e3)
+            throw new Error(`params.min_effect (${p.min_effect}) is >1000x the baseline scale (${base0}) — \`supported\` may be unreachable`)
           if (p.anchor_exempt && !String(p.anchor_exempt.reason ?? "").trim()) throw new Error("anchor_exempt needs a reason")
           if (p.reference_source_exempt && !String(p.reference_source_exempt.reason ?? "").trim()) throw new Error("reference_source_exempt needs a reason")
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
