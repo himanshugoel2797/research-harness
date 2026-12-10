@@ -41,6 +41,25 @@ literally instead of the structure being revised:
 | `verdictProblem` was a 333-line monolith | split into stages: `oracleGate`, `effectProblem`, `predictionProblem` (verdictProblem now 143) |
 | reference independence was a regex with no override | the architect may declare `params.reference_independent: true` (the regex is the default) — the `held_out.header` pattern |
 
+## Class audit: gates that didn't gate, measures that didn't measure
+
+The recurring theme. Each was fixed to actually feed the outcome, or explicitly
+accepted as a signal:
+
+| Item | Was | Now |
+| --- | --- | --- |
+| effect `noise` | `std` — size-invariant, so replication was inert | **standard error** (∝1/√n) |
+| effect threshold | 1 SE (~32% false positive on a null) | 2 SE (~95%) |
+| deterministic seeds (spread 0) | `noise=0`; the seeds were decorative | falls back to the oracle's **declared** tolerance floor |
+| `seeds_needed` | scaled from `minSeeds` | scales from the *current* n |
+| cross-check | could be `echo <mean>` (a relay) | must be a computing program |
+| cross-check | could be the candidate's own code | flags a cross script that imports a candidate module |
+| `maxAttempts` message | "record a concluding claim" (impossible — the evidence forces `undetermined`) | "re-frame (resets the budget)" |
+| `run_tests` `measure` | peak RSS never recorded on some hosts | test guarded on `/usr/bin/time`; runner container fixed |
+
+Accepted (recorded, not a code gate): `out_of_scope` (the verifier prompt acts on it);
+`metrics`/`outputs`/`note`/`hardware`/`source` (human provenance, no evaluator).
+
 ## Fixed
 
 | Item | Commit |

@@ -453,6 +453,12 @@ function oracleGate(
   if (argvMatches(ccmd, ccRun.argv)) return { problem: "cross_check_log must be a *different* command than the oracle (an independent method)", ctx: null }
   if (cmdRelaysValue(ccRun.argv.join(" "), [mean]))
     return { problem: "the cross_check command relays its argument (e.g. `echo <mean>`) — it is not an independent computation; use a program that computes the number", ctx: null }
+  // A cross-check script that names a candidate module may *be* the candidate (shared bugs).
+  const ccProg = String((ccRun.argv ?? [])[0] ?? "")
+  if (ccProg && existsSync(resolve(cfg.root, ccProg)) && !spec.params.reference_independent) {
+    const rip = referenceImportsCandidate(ccProg, files, cfg.root)
+    if (rip) return { problem: `the cross-check may reuse the candidate's code (${rip}) — it must be an independent method`, ctx: null }
+  }
   const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
   if (refLogs.includes(resolve(cfg.root, cc))) return { problem: "cross_check_log must differ from the reference logs (the cross-check must not be the reference)", ctx: null }
   const cstol = Number.isFinite(Number(spec.params.cross_check_tolerance)) ? Number(spec.params.cross_check_tolerance) : (Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6))
