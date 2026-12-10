@@ -95,13 +95,15 @@ function anchorShimProblem(cmd: string[], root: string): string | null {
   }
   if (isAgentProgram(prog)) return `the anchor program \`${prog}\` is agent code — a shim (use a pre-existing program on PATH, or set shim:true)`
   const args = cmd.slice(1)
-  const INTERP = new Set(["python", "python3", "python2", "node", "deno", "bun", "ruby", "perl", "php", "bash", "sh", "zsh", "awk", "gawk", "mawk", "sed"])
+  const INTERP = new Set(["python", "python3", "python2", "node", "deno", "bun", "ruby", "perl", "php", "bash", "sh", "zsh", "awk", "gawk", "mawk", "sed", "dc", "bc", "tclsh", "wish", "lua", "julia", "Rscript", "octave", "gnuplot", "escript", "raku"])
+  const SRC = /\.(py|pyx|js|mjs|cjs|ts|rb|pl|pm|php|sh|bash|zsh|tcl|lua|jl|r|R|awk|sed|scala|clj|groovy|rs|go|c|cc|cpp|h|hpp)$/i
   if (INTERP.has(basename(prog)))
     return `the anchor runs the interpreter \`${prog}\` — inline/script code is agent-authored (use a pre-existing program, or set shim:true)`
   for (const a of args) {
+    if (/^-{1,2}(c|e|E|m|module|eval|command)$/.test(a)) return `the anchor passes inline/module code (\`${a}\`) — a shim (set shim:true to accept)`
     if (a.startsWith("-")) continue
     if (isRepoFile(a)) return `the anchor cmd invokes the repo file \`${a}\` — a shim (set shim:true to accept)`
-    if (/\.(py|js|mjs|ts|sh|bash|rb|pl)$/i.test(a) && existsSync(resolve(root, a))) return `the anchor cmd runs the script \`${a}\` — a shim (set shim:true to accept)`
+    if (SRC.test(a) && existsSync(resolve(root, a))) return `the anchor cmd runs the script \`${a}\` — a shim (set shim:true to accept)`
   }
   return null
 }
@@ -370,6 +372,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       const rstol = Number(rs.tol)
       if (Number.isFinite(rstol) && rsVals.length) {
         const rsMean = rsVals.map(Number).reduce((a, b) => a + b, 0) / rsVals.length
+        if (rstol > 1e7 * Math.max(Math.abs(rsMean), 1)) return "reference_source.tol is far larger than the paper value — the check becomes vacuous"
         if (Math.abs(refMean - rsMean) > rstol)
           return `the reference does not match the paper's published value (|${refMean.toPrecision(4)} − ${rsMean.toPrecision(4)}| > ${rstol}) — the reference may be a strawman`
       }
