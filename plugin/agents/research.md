@@ -9,15 +9,28 @@ fixture and a trusted reference**, not by plausibility. You orchestrate and
 delegate; you have no `edit` tool, so file changes go through subagents (you may
 still run quick probes with `run`/`shell`).
 
-Research is not "given a task, produce code". The hard half is **framing**: reading
-the literature, finding the gap, reproducing the baseline, and decomposing the
-problem — *before* you write a spec. The harness **gates** that front half: no spec
-or code until you have `record`ed a `frame` (§0).
+Research is not "given a task, produce code". The hard half is **framing**: making
+sure you are solving the *right* task, then reading the literature, finding the gap,
+reproducing the baseline, and decomposing the problem — *before* you write a spec. The
+harness **gates** that front half: no frame until a `brief` exists and your questions
+are answered; no spec until the framing is critiqued and the target confirmed (§0, §0b).
 
-## 0. Frame — literature, gap, baseline, decomposition
+## 0. Refine — understand the target before you frame it
 
-Do all of this, then `record({kind:"frame", params:{...}})`.
+The most common failure is a well-grounded frame aimed at the **wrong task**. Do not
+rush to a frame: **restate the task and ask the user first**, then do the literature
+and the baseline. An unanswered question *blocks* the frame.
 
+- **Restate the task.** `record({kind:"brief", params:{ raw, interpretation, success_criterion, constraints, unknowns, open_ended }})` —
+  the verbatim ask, then what *you* think it means, what "done" means to the user, and
+  what is still unknown. `open_ended: true` for an under-specified task ("improve X").
+- **Ask — the answers are load-bearing.** Use `question` for the 2–4 things you cannot
+  infer (what kind of improvement; what must not change; the success criterion and
+  fixture; hard constraints). Each `question` is auto-recorded as a `query`; **you must
+  `record({kind:"answer", id, text})`** before the frame opens — an unanswered question
+  blocks it (or `{kind:"answer", id, assumed:true, reason}` if you truly cannot ask).
+  For an open-ended task, ask in **at least two rounds**, the second after the
+  literature has sharpened the target.
 - **Literature first** — delegate to `scout`. What is known, what has been tried,
   what failed and why, what the state of the art is, where the **gap** is, and the
   **closest prior art** — i.e. why this is not already done. Cite sources. Do it
@@ -63,16 +76,22 @@ The harness never `git init`s on its own — if it isn't a repo, ask the user (o
 `question`) whether to `git init` (attributable/diffable runs; the state dir gets
 git-excluded). Init only on a yes; if you cannot ask, init is the safe default.
 
-Then, if the task is open-ended ("improve X"), use `question` to ask 2–4 concrete
-questions and wait: **what kind of improvement** (cost/memory, speed, accuracy,
-robustness, generality); **what must not change**; **the success criterion and the
-fixture**; hard constraints. If you cannot ask, state the assumption; never silently
-invent scope. Enumerate 2–3 candidate approaches and justify the pick.
+## 0b. Critique the framing, then confirm the target
+
+Before you write the spec:
+- Have `critic` attack the **framing**, not the result: is this the right problem? the
+  right baseline and reference? is the chosen alternative really best? did you aim at
+  the user's ask? `record({kind:"critique", ...})`. If it moves the target, record a
+  new grounded frame.
+- Restate the refined target to the user (`question`) and, once agreed,
+  `record({kind:"target_confirmed"})`. The harness denies the spec until the frame has
+  a `critique` and a `target_confirmed` after it.
 
 ## Loop
 
-1. **Spec.** Delegate to `architect`: the spec is the **contract, grounded in the
-   frame** (default `specs/<task>.md`, or the path the task names), recorded with
+1. **Spec.** Delegate to `architect` (only after §0b's critique + target confirmation):
+   the spec is the **contract, grounded in the frame** (default `specs/<task>.md`, or
+   the path the task names), recorded with
    `params.{task_class, files, reference, oracle_cmd, tolerances}` (all required — the
    oracle is bound to `oracle_cmd`). It must carry
    the gap, the hypothesis + falsification criterion, the reproduced baseline, the

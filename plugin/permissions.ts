@@ -12,7 +12,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { treeHash } from "./exec"
-import { isDoneVerdict, RESEARCH_AGENTS } from "./hooks"
+import { hasOpenQuery, isDoneVerdict, RESEARCH_AGENTS } from "./hooks"
 import { SPAWNABLE } from "./roles"
 import { statePaths } from "./tools"
 
@@ -109,6 +109,21 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
         // The verdict is written by the verifier *subagent* (its own session), and
         // runs are done by subagents too — so judge the project, not this session.
         const recs = provRecords(cfg)
+        // An asked-but-unanswered question is load-bearing: nudge with it.
+        if (hasOpenQuery(recs)) {
+          const q = recs.filter((r) => r.kind === "query").at(-1)
+          const sig = `q|${String(q?.ts ?? "")}`
+          if (reminded.get(sid) !== sig) {
+            reminded.set(sid, sig)
+            try {
+              await ctx.session.prompt({
+                sessionID: sid,
+                text: "Harness gate: you asked the user a question but never recorded an answer — read their reply and record({kind:'answer', id, text}) before continuing (or {kind:'answer', id, assumed:true, reason} if you truly cannot ask).",
+              })
+            } catch {}
+          }
+          continue
+        }
         const workTs = recs
           .filter((r) => r.kind === "run" || r.kind === "run_tests" || r.kind === "shell")
           .map((r) => String(r.ts ?? ""))

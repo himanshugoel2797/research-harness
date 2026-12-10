@@ -78,12 +78,16 @@ The plugin is **global** — one install in your user config serves every projec
 tools/hooks. The harness tools are research-only and `build`/`plan` are otherwise
 untouched.
 
-The agent runs one loop: **frame** (literature → gap → hypothesis → reproduce the
-baseline → decompose) → spec + oracle → **check in** → implement → falsify → verify →
-write up. There are **no slash-commands** to learn (OpenCode's `/` commands): you
-switch to the agent and describe the task; it delegates to subagents.
+The agent runs one loop: **refine** (restate the task → ask you → literature → gap →
+hypothesis → reproduce the baseline → decompose → critique the framing → confirm the
+target) → spec + oracle → **check in** → implement → falsify → verify → write up. There
+are **no slash-commands** to learn (OpenCode's `/` commands): you switch to the agent
+and describe the task; it delegates to subagents.
 
-**The front half is gated.** No spec or code until the agent has read the literature
+**The front half is gated.** No `frame` until the agent has restated the task in a
+`brief` and **every question it asked you has an answer** (an open question blocks the
+frame); no spec until a `critic` has attacked the framing and **you confirm the target**.
+Then no spec or code until the agent has read the literature
 (`scout`, which records a `lit` note), found the gap, reproduced the baseline,
 stated a falsifiable hypothesis, and decomposed the task into milestones —
 `record`ed as a `frame` that must carry those fields, with a `lit` note (with
@@ -305,6 +309,9 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "auto_approve": true,                  // answer permission asks for research
         "require_spec": true,                  // spec-before-code gate
         "require_frame": true,                 // frame-before-spec gate (lit+baseline)
+        "require_brief": true,                 // restate the task + answer questions before the frame
+        "require_target_confirm": true,        // critique the framing + confirm the target before the spec
+        "require_answers": true,               // an open question blocks the frame
         "require_confirm": true,               // confirm the plan before implementing
         "require_replication": true,           // a PASS needs >=2 seeds (mean ± spread)
         "max_attempts": 5,                     // inconclusive→replicate oracles before a forced decision (0 = unlimited)

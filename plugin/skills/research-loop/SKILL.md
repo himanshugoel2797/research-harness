@@ -18,9 +18,12 @@ implement → validate → falsify → verify → write up.**
 Scale the *depth* to the task, but never skip the frame: a small task does a quick
 literature check and a one-line baseline, not a full survey.
 
-## 0. Frame — literature, gap, baseline, decomposition
+## 0. Refine — understand the target, then frame
 
-Do this first, then `record({kind:"frame", params:{...}})`.
+The most common failure is a well-grounded frame aimed at the **wrong task**. First
+**restate the task** (`record({kind:"brief", params:{interpretation, success_criterion, open_ended}})`)
+and **ask the user** (`question`, auto-recorded as a `query`; you must
+`record({kind:"answer", ...})` — an open question blocks the frame). Then:
 
 - **Literature first** (`scout`): what is known, tried, failed, the SOTA, the
   **gap**. Cite it. It is the map of the method space — do it *before* the
@@ -49,6 +52,13 @@ Then, if the task is open-ended ("improve X"), ask the user 2–4 concrete quest
 (`question`) before speccing: what kind of improvement? what must not change? the
 success criterion and fixture? If you cannot ask, state the assumption. Enumerate
 2–3 candidate approaches and justify the pick.
+
+## 0b. Critique the framing, then confirm the target
+
+Have `critic` attack the **framing** (right problem? right baseline/reference? best
+alternative?), `record({kind:"critique"})`, and revise the frame if it moves the target.
+Restate the refined target to the user and `record({kind:"target_confirmed"})`. The spec
+is denied until the frame has both.
 
 ## 1. Spec (the contract), grounded in the frame
 
@@ -125,11 +135,12 @@ produce a short artifact whose claims link to the runs that produced them.
 
 ## Discipline the harness enforces
 
-- **No spec or code until a `frame` exists** (literature + gap + hypothesis +
-  direction + baseline + decomposition), grounded by a `lit` note, a run whose argv
-  matches `baseline.cmd` and whose log reports that number (numeric `baseline.result`),
-  and a replicated `baseline` record; **no implementation until the plan is
-  `confirmed`**.
+- **Refine first**: no `frame` until a `brief` exists and your questions are answered;
+  no spec until the framing has a `critique` and a user `target_confirmed` after the
+  frame; **no implementation until the plan is `confirmed`**. The frame itself must be
+  grounded (literature + gap + hypothesis + direction + baseline + decomposition, a
+  `lit` note, a run whose argv matches `baseline.cmd` and whose log reports that number,
+  and a replicated `baseline` record).
 - `run` is argv-only; `run_tests` is cached; full logs are kept; provenance is
   appended.
 - The verifier cannot edit; a confined subagent may only edit inside the project

@@ -42,6 +42,7 @@ function baselineRecs(root: string, cmd: string, results: number[]): any[] {
     return lp
   })
   out.push({ ts: "aB", kind: "baseline", params: { cmd, seeds: results.map((_, i) => i), results, logs } })
+  out.push({ ts: "aA", kind: "brief", params: { raw: "task", interpretation: "restate", success_criterion: "done", open_ended: false } })
   return out
 }
 
@@ -378,6 +379,36 @@ test("the baseline must be replicated (>=2 seeds), not a single run", () => {
   expect(gate()).toBe("deny")
   // add a replicated baseline -> allowed
   put([{ ts: "t0", kind: "lit", params: { sources: ["s"] } }, { ts: "t1", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }, ...baselineRecs(root, "c", [1, 1]), frame])
+  expect(gate()).toBeUndefined()
+})
+
+test("front half: a brief is required, an open question blocks, and the target must be confirmed", () => {
+  const root = mkd(join(tmpdir(), "rh-front-"))
+  const hooks = harness(root, { requireFrame: true, requireTargetConfirm: true })
+  const prov = join(root, ".research", "prov", "runs.jsonl")
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "x"), "1")
+  const put = (recs: any[]) => writeFileSync(prov, recs.map((r) => JSON.stringify(r)).join("\n") + "\n")
+  const gate = () => {
+    const e = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
+    hooks.evaluate(e)
+    return e.effect
+  }
+  const frame = { ts: "t2", kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "1", log: "x" }, milestones: ["m"], alternatives: ["a"], direction: "higher" } }
+  const base = [{ ts: "t0", kind: "lit", params: { sources: ["s"] } }, { ts: "t1", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }, ...baselineRecs(root, "c", [1, 1])]
+  const q = { ts: "t1c", kind: "query", text: "which target?" }
+  const a = { ts: "t1d", kind: "answer", text: "this one" }
+  // no brief -> deny
+  put([...base.filter((r) => r.kind !== "brief"), frame])
+  expect(gate()).toBe("deny")
+  // brief, but an unanswered question -> deny
+  put([...base, q, frame])
+  expect(gate()).toBe("deny")
+  // answered, but no critique / target-confirmation -> deny
+  put([...base, q, a, frame])
+  expect(gate()).toBe("deny")
+  // critique + target-confirmed -> allow
+  put([...base, q, a, frame, { ts: "t3", kind: "critique", note: "x" }, { ts: "t4", kind: "target_confirmed" }])
   expect(gate()).toBeUndefined()
 })
 

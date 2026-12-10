@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "bun:test"
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { registerTools, statePaths } from "./tools"
@@ -34,6 +34,7 @@ const c = (agent = "verifier") => ({ sessionID: "ses_test", agent, messageID: "m
 
 /** A replicated baseline: one run per seed (argv = cmd) + a `baseline` record. */
 function addBaseline(p: string, root: string, cmd: string, results: number[]) {
+  appendFileSync(p, JSON.stringify({ kind: "brief", params: { raw: "task", interpretation: "restate", success_criterion: "done", open_ended: false } }) + "\n")
   const logs = results.map((r, i) => {
     const lp = join(root, `base${i}.log`)
     writeFileSync(lp, `baseline ${r}`)
@@ -83,11 +84,19 @@ function addSpec(p: string, root: string, oracle_cmd = "true", tolerances: any =
   return ref
 }
 
+/** The framing is critiqued and the target signed off (before the spec). */
+function addSignoff(p: string) {
+  mkdirSync(dirname(p), { recursive: true })
+  appendFileSync(p, JSON.stringify({ kind: "critique", note: "reviewed the target" }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "target_confirmed", note: "user ok" }) + "\n")
+}
+
 test("record and verdict append provenance with a tree_hash", async () => {
   const root = mkd(join(tmpdir(), "rh-tools-"))
   const { tools, cfg } = setup(root)
-  await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"], params: { task_class: "numeric", files: ["x"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: "1" } }, c("architect"))
+  addSignoff(statePaths(cfg).provPath)
   writeFileSync(join(root, "ref.py"), "reference")
+  await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"], params: { task_class: "numeric", files: ["x"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: "1" } }, c("architect"))
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "ref.py"), argv: ["python", join(root, "ref.py")], exit_code: 0 }) + "\n")
   writeFileSync(join(root, "o.log"), "result 0.1")
   writeFileSync(join(root, "n.log"), "result 0.2")
@@ -137,6 +146,7 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
   writeFileSync(join(root, "base.py"), "1")
   g("add -A")
   g("commit -qm x")
+  addSignoff(statePaths(cfg).provPath)
   await tools.record.execute({ kind: "spec", agent: "architect", params: { task_class: "numeric", files: ["base.py"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: "1" } }, c("architect"))
   writeFileSync(join(root, "ref.py"), "reference")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "ref.py"), argv: ["python", join(root, "ref.py")], exit_code: 0 }) + "\n")
@@ -574,8 +584,9 @@ test("a null result is inconclusive, not refuted", async () => {
 
 test("a spec must carry its contract fields", async () => {
   const root = mkd(join(tmpdir(), "rh-specval-"))
-  const { tools } = setup(root)
+  const { tools, cfg } = setup(root)
   await expect(tools.record.execute({ kind: "spec" }, c("architect"))).rejects.toThrow(/spec must carry/)
+  addSignoff(statePaths(cfg).provPath)
   await expect(
     tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: "1e-3" } }, c("architect")),
   ).resolves.toBeDefined()
@@ -674,8 +685,9 @@ test("a concluding verdict needs a spec record, and the oracle must cite its ref
 
 test("spec tolerances may be an object but must be numeric", async () => {
   const root = mkd(join(tmpdir(), "rh-tolobj-"))
-  const { tools } = setup(root)
+  const { tools, cfg } = setup(root)
   const spec = (tolerances: any) => tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances } }, c("architect"))
+  addSignoff(statePaths(cfg).provPath)
   await expect(spec("loose")).rejects.toThrow(/tolerances/)
   await expect(spec({ rel: 0.5 })).resolves.toBeDefined()
 })
@@ -793,6 +805,13 @@ test("the cross-check must be produced by a run record", async () => {
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).rejects.toThrow(/run\/run_tests/)
+})
+
+test("a brief must restate the task and success criterion", async () => {
+  const root = mkd(join(tmpdir(), "rh-brief-"))
+  const { tools } = setup(root)
+  await expect(tools.record.execute({ kind: "brief", params: { raw: "x" } }, c())).rejects.toThrow(/brief/)
+  await expect(tools.record.execute({ kind: "brief", params: { interpretation: "i", success_criterion: "s" } }, c())).resolves.toBeDefined()
 })
 
 test("log reads a captured file", async () => {  const root = mkd(join(tmpdir(), "rh-log-"))

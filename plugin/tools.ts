@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, tailLines, treeHash } from "./exec"
-import { argvMatches, FRAME_FIELDS, frameProblem, lastDone, lastTs, logHasNumber, logHasNumberWithin, RESEARCH_AGENTS } from "./hooks"
+import { argvMatches, FRAME_FIELDS, frameProblem, lastDone, lastTs, logHasNumber, logHasNumberWithin, RESEARCH_AGENTS, targetProblem } from "./hooks"
 
 interface CacheEntry {
   status: string
@@ -567,6 +567,10 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           recs = readFileSync(provPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
         } catch {}
         const p: any = input.params ?? {}
+        if (kind === "brief") {
+          if (!p.interpretation || !String(p.interpretation).trim() || !p.success_criterion || !String(p.success_criterion).trim())
+            throw new Error("brief must carry params.interpretation (the task in your own words) and params.success_criterion (what 'done' means to the user)")
+        }
         if (kind === "spec") {
           const need = ["task_class", "reference", "oracle_cmd", "tolerances"].filter((k) => {
             const v = p[k]
@@ -576,6 +580,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             throw new Error(`spec must carry params.task_class, params.files, params.reference, params.oracle_cmd, params.tolerances (missing: ${[...need, ...(Array.isArray(p.files) && p.files.length ? [] : ["files"])].join(", ")})`)
           if (!Number.isFinite(tolValue(p.tolerances)))
             throw new Error("spec params.tolerances must be a number or an object with a numeric `rel`/`abs`")
+          const tp = targetProblem(recs, lastTs(recs, (r) => r.kind === "frame"))
+          if (tp) throw new Error(`spec rejected: ${tp}`)
         }
         if (kind === "frame") {
           const prob = frameProblem(recs, { ts, params: input.params }, lastDone(recs), cfg.root)

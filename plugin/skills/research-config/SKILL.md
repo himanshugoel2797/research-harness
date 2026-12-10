@@ -59,6 +59,10 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
   `build`/`plan` are left to you.
 - `require_spec` — deny `implementer`/`checker`/`drafter` writes until a spec exists
   (the spec-before-code gate).
+- `require_brief` — no `frame` until a `brief` (a task restatement) exists.
+- `require_answers` — an asked `question` with no recorded `answer` blocks the frame.
+- `require_target_confirm` — no spec until the frame has a `critique` and a
+  `target_confirmed` after it.
 - `freeze_spec` — once a spec exists, only the architect may revise it.
 - `require_verdict` — nudge a research session that goes idle with work done but no
   recorded PASS `verdict`.

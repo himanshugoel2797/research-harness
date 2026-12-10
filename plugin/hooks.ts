@@ -195,6 +195,38 @@ function baselineProblem(recs: any[], frame: any, root: string): string | null {
   return null
 }
 
+/** Is there an asked question (`query`) with no later `answer`? */
+export function hasOpenQuery(recs: any[]): boolean {
+  const ts = (r: any) => String(r.ts ?? "")
+  return lastTs(recs, (r) => r.kind === "query") > lastTs(recs, (r) => r.kind === "answer")
+}
+
+/** Why the frame's *brief* is missing/weak: the task must be restated in the agent's
+ *  own words, and an open-ended task refined with >=2 answered questions, first. */
+function briefProblem(recs: any[], frame: any): string | null {
+  const ts = (r: any) => String(r.ts ?? "")
+  const brief = recs.filter((r) => r.kind === "brief" && ts(r) <= ts(frame)).at(-1)
+  if (!brief)
+    return "no brief — restate the task in your own words and ask the user first: record({kind:'brief', params:{raw, interpretation, success_criterion, open_ended}})"
+  const p = brief.params ?? {}
+  if (!p.interpretation || !String(p.interpretation).trim()) return "brief must carry params.interpretation (the task, in your own words)"
+  if (!p.success_criterion || !String(p.success_criterion).trim()) return "brief must carry params.success_criterion (what 'done' means to the user)"
+  if (p.open_ended && recs.filter((r) => r.kind === "answer").length < 2)
+    return "an open-ended task needs >=2 answered questions before the frame — refine the target with the user"
+  return null
+}
+
+/** Why the framing is not signed off: needs a `critique` and a user
+ *  `target_confirmed` after the frame, before the spec. */
+export function targetProblem(recs: any[], frameTs: string): string | null {
+  const ts = (r: any) => String(r.ts ?? "")
+  if (!recs.some((r) => r.kind === "critique" && ts(r) >= frameTs))
+    return "no critique of the framing — have `critic` attack the target (right problem? right baseline? best alternative?) and record({kind:'critique'})"
+  if (!recs.some((r) => r.kind === "target_confirmed" && ts(r) >= frameTs))
+    return "target not confirmed — restate the target to the user (question), then record({kind:'target_confirmed'})"
+  return null
+}
+
 /** Why a frame is not *grounded*: needs a `lit` note (with sources) and a successful
  *  captured run matching `params.baseline` (cmd + log + reproduced result), both
  *  after `afterTs`, plus a replicated baseline record. */
@@ -224,6 +256,9 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
     return "no successful captured run whose argv matches baseline.cmd and whose log contains baseline.result before it — run the baseline with `run` and cite its log_path"
   const bp = baselineProblem(recs, frame, root)
   if (bp) return bp
+  const brp = briefProblem(recs, frame)
+  if (brp) return brp
+  if (hasOpenQuery(recs)) return "an asked question is unanswered — record({kind:'answer', id, text}) before framing"
   return null
 }
 
@@ -346,6 +381,17 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
           "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline:{cmd,result,log},milestones,direction}}); the frame must carry those fields, with a `lit` note, a successful run whose argv matches `baseline.cmd` and whose log reports that number (numeric baseline.result), and a replicated `baseline` record (>=2 seeds) predating it (require_frame=false to skip)"
         return
       }
+      // Target signed off: a critique of the framing and a user target-confirm
+      // must follow the frame, before the spec.
+      if (cfg.limits.requireTargetConfirm && FRAME_FIRST_AGENTS.has(agent)) {
+        const recs = readProv(cfg.root, cfg.paths.stateDir)
+        const tp = targetProblem(recs, lastTs(recs, (r) => r.kind === "frame"))
+        if (tp) {
+          event.effect = "deny"
+          event.message = `${tp} (require_target_confirm=false to skip)`
+          return
+        }
+      }
       // Spec before code: an implementer/oracle/drafter may not write until a
       // *current* spec exists — except a spec file itself (bootstrap).
       if (
@@ -378,6 +424,19 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       event.effect = "deny"
       event.message = "no valid frame — the front half must be recorded before running (require_frame=false to skip)"
       return
+    }
+    if (
+      (event.action === "run" || event.action === "run_tests" || event.action === "shell") &&
+      cfg.limits.requireTargetConfirm &&
+      FRAME_FIRST_AGENTS.has(agent)
+    ) {
+      const recs = readProv(cfg.root, cfg.paths.stateDir)
+      const tp = targetProblem(recs, lastTs(recs, (r) => r.kind === "frame"))
+      if (tp) {
+        event.effect = "deny"
+        event.message = `${tp} (require_target_confirm=false to skip)`
+        return
+      }
     }
     // Spec before *any* work, not just edits: a spec-first agent may not `run`
     // or `shell` either until a spec exists (covers the run/shell bypass).
@@ -424,14 +483,21 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
   try {
     ctx.tool.hook("execute.before", (event: any) => {
       if (!event.agent || !RESEARCH_AGENTS.has(event.agent)) return
-      if (event.tool !== "bash" && event.tool !== "shell") return
+      if (event.tool !== "bash" && event.tool !== "shell" && event.tool !== "question") return
       try {
         const prov = join(cfg.root, cfg.paths.stateDir, "prov", "runs.jsonl")
         mkdirSync(dirname(prov), { recursive: true })
-        appendFileSync(
-          prov,
-          JSON.stringify({ ts: new Date().toISOString(), kind: "shell", agent: event.agent, command: String(event.input?.command ?? "") }) + "\n",
-        )
+        if (event.tool === "question") {
+          appendFileSync(
+            prov,
+            JSON.stringify({ ts: new Date().toISOString(), kind: "query", agent: event.agent, text: JSON.stringify(event.input ?? {}).slice(0, 800) }) + "\n",
+          )
+        } else {
+          appendFileSync(
+            prov,
+            JSON.stringify({ ts: new Date().toISOString(), kind: "shell", agent: event.agent, command: String(event.input?.command ?? "") }) + "\n",
+          )
+        }
       } catch {}
     })
   } catch {}
