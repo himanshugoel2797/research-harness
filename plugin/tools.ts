@@ -369,7 +369,7 @@ function predictionProblem(recs: any[], spec: any, cfg: ResearchConfig, cur: str
     )
     if (!tr) return "the held-out truth must be machine-read: a produced run on the test data (distinct from the prediction run) must report it"
     if ((tr as any).tree_hash && (tr as any).tree_hash !== cur) return "stale truth run: it ran on a different tree"
-    if (cmdRelaysValue(((tr as any).argv ?? []).join(" "), [truth0])) return "the truth run relays its argument — machine-read the truth from a computing program"
+    if (!spec.params.allow_relay && cmdRelaysValue(((tr as any).argv ?? []).join(" "), [truth0])) return "the truth run relays its argument — machine-read the truth from a computing program"
   }
   const truth = Number(spec.params.prediction.truth)
   const ptol = Number(spec.params.prediction.tol)
@@ -451,7 +451,7 @@ function oracleGate(
   if (!ccRun) return { problem: "cross_check_log must be produced by a run/run_tests record (so the independent-check checks fire)", ctx: null }
   if (ccRun.tree_hash && ccRun.tree_hash !== cur) return { problem: "stale cross-check: it ran on a different tree", ctx: null }
   if (argvMatches(ccmd, ccRun.argv)) return { problem: "cross_check_log must be a *different* command than the oracle (an independent method)", ctx: null }
-  if (cmdRelaysValue(ccRun.argv.join(" "), [mean]))
+  if (!spec.params.allow_relay && cmdRelaysValue(ccRun.argv.join(" "), [mean]))
     return { problem: "the cross_check command relays its argument (e.g. `echo <mean>`) — it is not an independent computation; use a program that computes the number", ctx: null }
   // A cross-check script that names a candidate module may *be* the candidate (shared bugs).
   const ccProg = String((ccRun.argv ?? [])[0] ?? "")
@@ -619,8 +619,10 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     if (Number.isFinite(maxS) || Number.isFinite(maxRss)) {
       for (const l of cand.params.logs as any[]) {
         const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
-        if (Number.isFinite(maxS) && run?.duration_s != null && Number(run.duration_s) > maxS)
-          return `a seed run took ${run.duration_s}s > spec.params.max_seconds (${maxS})`
+        if (Number.isFinite(maxS)) {
+          if (run?.duration_s == null) return `spec.params.max_seconds is set but a seed run recorded no duration`
+          if (Number(run.duration_s) > maxS) return `a seed run took ${run.duration_s}s > spec.params.max_seconds (${maxS})`
+        }
         if (Number.isFinite(maxRss)) {
           if (run?.peak_rss_kb == null) return `spec.params.max_rss_kb is set but a seed run recorded no RSS — run with measure:true (needs /usr/bin/time on Linux)`
           if (Number(run.peak_rss_kb) > maxRss) return `a seed run used ${run.peak_rss_kb} KB > spec.params.max_rss_kb (${maxRss})`
@@ -959,7 +961,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           }
         }
         if (!values.length) throw new Error(`the anchor produced no parseable number (parse=${JSON.stringify(parse)}, exit ${res.code})`)
-        if (cmdRelaysValue(argv.join(" "), values)) throw new Error("the anchor value appears in the cmd — the program relays its argument; use a program that computes it")
+        if (!spec.params.allow_relay && cmdRelaysValue(argv.join(" "), values)) throw new Error("the anchor value appears in the cmd — the program relays its argument; use a program that computes it")
         const data = dataHashes(argv, cfg.root)
         // Pin the anchor program itself (incl. a bare PATH name) so it can't change.
         const pp = programPath(argv[0], cfg.root)
@@ -1381,6 +1383,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (p.anchor_exempt && !String(p.anchor_exempt.reason ?? "").trim()) throw new Error("anchor_exempt needs a reason")
           if (p.reference_source_exempt && !String(p.reference_source_exempt.reason ?? "").trim()) throw new Error("reference_source_exempt needs a reason")
           if (p.reference_independent != null && typeof p.reference_independent !== "boolean") throw new Error("params.reference_independent must be a boolean")
+          if (p.allow_relay != null && typeof p.allow_relay !== "boolean") throw new Error("params.allow_relay must be a boolean")
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
           if (p.max_seconds != null && !(Number.isFinite(Number(p.max_seconds)) && Number(p.max_seconds) > 0)) throw new Error("params.max_seconds must be a positive number")
           if (p.max_rss_kb != null && !(Number.isFinite(Number(p.max_rss_kb)) && Number(p.max_rss_kb) > 0)) throw new Error("params.max_rss_kb must be a positive number")
@@ -1472,7 +1475,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             } catch {}
           }
           const cmd2 = cmd
-          if (cmd2 && cmdRelaysValue(cmd2, vals.map(Number)))
+          if (cmd2 && !spec?.params?.allow_relay && cmdRelaysValue(cmd2, vals.map(Number)))
             throw new Error("the anchor value appears numerically in the cmd — the program just relays its argument; use a program that computes it")
           if (!vals.every((v: any) => logHasNumber(cfg.root, lp, v))) throw new Error("anchor values must appear in its log — they must be measured")
           if (er && Array.isArray(er.cmd) && !er.shim) {
