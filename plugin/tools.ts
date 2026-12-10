@@ -378,6 +378,7 @@ function predictionProblem(recs: any[], spec: any, cfg: ResearchConfig, cur: str
   }
   const truth = Number(spec.params.prediction.truth)
   const ptol = Number(spec.params.prediction.tol)
+  if (vacuous(ptol, truth)) return `prediction.tol (${ptol}) is far larger than the truth (${truth}) — the prediction check is vacuous`
   if (Math.abs(Number(pr.params?.value) - truth) > ptol)
     return `the held-out prediction (${pr.params?.value}) is off the truth (${truth} ± ${ptol}) — the candidate does not predict the held-out coordinate`
   return null
@@ -458,9 +459,10 @@ function oracleGate(
   if (argvMatches(ccmd, ccRun.argv)) return { problem: "cross_check_log must be a *different* command than the oracle (an independent method)", ctx: null }
   if (!spec.params.allow_relay && cmdRelaysValue(ccRun.argv.join(" "), [mean]))
     return { problem: "the cross_check command relays its argument (e.g. `echo <mean>`) — it is not an independent computation; use a program that computes the number", ctx: null }
-  // A cross-check script that names a candidate module may *be* the candidate (shared bugs).
-  const ccProg = String((ccRun.argv ?? [])[0] ?? "")
-  if (ccProg && existsSync(resolve(cfg.root, ccProg)) && !spec.params.reference_independent) {
+  // A cross-check script (any argv token that resolves in-tree, e.g. `python cross.py`) that
+  // names a candidate module may *be* the candidate (shared bugs).
+  const ccProg = (ccRun.argv ?? []).map(String).find((a) => a && !a.startsWith("-") && existsSync(resolve(cfg.root, a)))
+  if (ccProg && !spec.params.reference_independent) {
     const rip = referenceImportsCandidate(ccProg, files, cfg.root)
     if (rip) return { problem: `the cross-check may reuse the candidate's code (${rip}) — it must be an independent method`, ctx: null }
   }
@@ -578,7 +580,7 @@ function effectProblem(
   const pass = claim === "undetermined" ? true : claim === "refuted" ? (dir === "any" ? !cand_ref : cand_ref && ref_anchor) : correct
   if ((input.pass === true) !== pass)
     return `pass=${input.pass === true} but the matrix says ${pass} (claim "${claim}", parity "${parity}") — supported/reproduced need correctness, a directional refuted needs cand≈ref (${cand_ref}) and ref≈anchor (${ref_anchor})`
-    return null
+  return null
 }
 
 /** Why a verdict is not sound. Shared by the `verdict` tool and `record({kind:"verdict"})`
@@ -1166,7 +1168,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             }),
           }
         }
-        if (!force && runs >= (cfg.limits.maxTestRunsPerTask || Infinity)) {
+        // `0` (the config floor) means *unlimited*, not "no runs" — make it explicit.
+        if (!force && runs >= (cfg.limits.maxTestRunsPerTask > 0 ? cfg.limits.maxTestRunsPerTask : Infinity)) {
           prov("throttled", { log_path: prior?.logPath })
           return {
             content: JSON.stringify({
@@ -1300,7 +1303,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const text = String(p.text ?? p.reply ?? input.note ?? "").trim()
           if (!text)
             throw new Error("answer needs text — record({kind:'answer', params:{text}}); use params.assumed:true + params.reason when the user cannot be reached")
-          appendProv(provPath, { ts, kind: "answer", via: "assumed", agent: context.agent, text, assumed: p.assumed === true, reason: p.reason })
+          appendProv(provPath, { ts, kind: "answer", via: p.assumed === true ? "assumed" : "record", agent: context.agent, text, assumed: p.assumed === true, reason: p.reason })
           return { content: JSON.stringify({ recorded: ts, path: provPath }) }
         }
         if (kind === "brief") {
@@ -1308,6 +1311,13 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             throw new Error("brief must carry params.raw (verbatim ask), params.interpretation (your words) and params.success_criterion (what 'done' means)")
         }
         if (kind === "spec") {
+          // The spec must be grounded in a *current* frame (when the frame gate is on).
+          if (cfg.limits.requireFrame) {
+            const fr = recs.filter((r) => r.kind === "frame").at(-1)
+            if (!fr) throw new Error("spec rejected: no frame — record the front half first")
+            const fp = frameProblem(recs, fr, lastDone(recs), cfg.root)
+            if (fp) throw new Error(`spec rejected: the frame is not current/grounded: ${fp}`)
+          }
           const need = ["task_class", "reference", "oracle_cmd", "tolerances"].filter((k) => {
             const v = p[k]
             return v == null || (typeof v === "string" ? !v.trim() : Array.isArray(v) ? !v.length : false)

@@ -1644,7 +1644,7 @@ test("a cross-check that imports the candidate is flagged as not independent", a
   writeFileSync(join(root, "control.log"), "ORACLE: FAIL")
   w({ kind: "run", log_path: join(root, "control.log"), argv: ["true"], exit_code: 1 })
   writeFileSync(join(root, "cross.log"), "cross 2.0")
-  w({ kind: "run", log_path: join(root, "cross.log"), argv: ["xcheck.py"], exit_code: 0 })
+  w({ kind: "run", log_path: join(root, "cross.log"), argv: ["python", "xcheck.py"], exit_code: 0 })
   await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
@@ -1685,4 +1685,25 @@ test("max_seconds needs a recorded duration (not silently skipped)", async () =>
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).rejects.toThrow(/duration/)
+})
+
+test("max_test_runs_per_task:0 means unlimited (not zero)", async () => {
+  const root = mkd(join(tmpdir(), "rh-rt0-"))
+  const { tools } = setup(root, { maxTestRunsPerTask: 0 })
+  await tools.run_tests.execute({}, c())
+  const r = JSON.parse(String((await tools.run_tests.execute({ paths: ["x"] }, c())).content))
+  expect(r.action).toBe("run")
+})
+
+test("with require_frame, a spec cannot be recorded before a grounded frame", async () => {
+  const root = mkd(join(tmpdir(), "rh-specframe-"))
+  const { tools, cfg } = setup(root, { requireFrame: true })
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  const ref = join(root, "ref.py")
+  writeFileSync(ref, "r")
+  const spec = { kind: "spec", params: { task_class: "numeric", files: ["x"], reference: ref, oracle_cmd: "true", tolerances: 1, min_effect: 0.1, anchor_exempt: { reason: "t" } } }
+  await expect(tools.record.execute(spec, c("architect"))).rejects.toThrow(/frame/)
+  addFrame(p, root, "true", 1.0)
+  await expect(tools.record.execute(spec, c("architect"))).resolves.toBeDefined()
 })
