@@ -207,7 +207,7 @@ test("leaves a non-research primary to the user", async () => {
 test("auto-approves a subagent whose parent is a research session", async () => {
   const r = await driveApprover([
     { type: "session.created", data: { sessionID: "p", agent: "research" } },
-    { type: "session.created", data: { sessionID: "c", agent: "checker", parentID: "p" } },
+    { type: "session.created", data: { sessionID: "c", agent: "explore", parentID: "p" } },
     { type: "permission.asked", data: { sessionID: "c", id: "p2" } },
   ])
   expect(r.map((x) => x.requestID)).toEqual(["p2"])
@@ -230,4 +230,31 @@ test("auto_approve=false registers no approver", () => {
   const root = mkd(join(tmpdir(), "rh-approff-"))
   const ctx: any = { event: { subscribe: () => (async function* () {})() }, permission: { reply: async () => {} } }
   expect(registerAutoApprover(ctx, { ...cfg(root), limits: { autoApprove: false } } as any)).toBeUndefined()
+})
+
+test("leaves a subagent whose parent is non-research", async () => {
+  const r = await driveApprover([
+    { type: "session.created", data: { sessionID: "p", agent: "build" } },
+    { type: "session.created", data: { sessionID: "c", agent: "explore", parentID: "p" } },
+    { type: "permission.asked", data: { sessionID: "c", id: "p2" } },
+  ])
+  expect(r.length).toBe(0)
+})
+
+test("a reply failure is swallowed", async () => {
+  const root = mkd(join(tmpdir(), "rh-apprerr-"))
+  const ctx: any = {
+    event: { subscribe: () => (async function* () { yield { type: "session.created", data: { sessionID: "s1", agent: "research" } }; yield { type: "permission.asked", data: { sessionID: "s1", id: "p1" } } })() },
+    permission: { reply: async () => { throw new Error("boom") } },
+  }
+  registerAutoApprover(ctx, cfg(root))
+  await new Promise((r) => setTimeout(r, 200))
+})
+
+test("the approver returns a cleanup that aborts", () => {
+  const root = mkd(join(tmpdir(), "rh-apprcleanup-"))
+  const ctx: any = { event: { subscribe: () => (async function* () {})() }, permission: { reply: async () => {} } }
+  const stop = registerAutoApprover(ctx, cfg(root))
+  expect(typeof stop).toBe("function")
+  stop!()
 })

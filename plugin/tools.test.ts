@@ -1556,3 +1556,18 @@ test("run_tests with measure records peak RSS", async () => {
   const rec = recs.find((x) => x.kind === "run_tests" && x.status)
   expect(rec?.peak_rss_kb).toBeGreaterThan(0)
 })
+
+test("record validates the prediction / fit / ref_source / anchor shapes", async () => {
+  const root = mkd(join(tmpdir(), "rh-recval-"))
+  const { tools } = setup(root)
+  await expect(tools.record.execute({ kind: "prediction", params: {} }, c())).rejects.toThrow(/value/)
+  await expect(tools.record.execute({ kind: "prediction", params: { value: 1 } }, c())).rejects.toThrow(/log_path/)
+  await expect(tools.record.execute({ kind: "prediction", params: { value: 1, log_path: "x" } }, c())).rejects.toThrow(/frozen/)
+  await expect(tools.record.execute({ kind: "fit", params: {} }, c())).rejects.toThrow(/coordinate/)
+  await expect(tools.record.execute({ kind: "fit", params: { coordinate: "c" } }, c())).rejects.toThrow(/params/)
+  await expect(tools.record.execute({ kind: "fit", params: { coordinate: "c", params: { a: 1 } } }, c())).rejects.toThrow(/log_path/)
+  await expect(tools.record.execute({ kind: "ref_source", params: {} }, c())).rejects.toThrow(/values/)
+  await expect(tools.record.execute({ kind: "anchor", params: {} }, c())).rejects.toThrow(/values/)
+  await expect(tools.record.execute({ kind: "anchor", params: { values: [1] } }, c())).rejects.toThrow(/log_path/)
+  await expect(tools.record.execute({ kind: "brief", params: {} }, c())).rejects.toThrow(/brief/)
+})
