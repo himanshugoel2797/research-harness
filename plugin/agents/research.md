@@ -33,15 +33,16 @@ Do all of this, then `record({kind:"frame", params:{...}})`.
   argv must match the command. A successful captured run must predate the frame.
 - **Hypothesis + falsification criterion.** State the claim so a run can kill it
   ("M gives ≤X at equal accuracy"), and what result would refute it. A claim that
-  cannot fail is not a hypothesis.
+  cannot fail is not a hypothesis. State the `direction` (`higher`/`lower`) so the
+  harness judges the effect the right way.
 - **Decompose.** Split the task into ordered milestones; take the smallest
   self-contained contribution first; one method per axis (a task may need several,
   not one). Sequence the rest.
 - Then `record({kind:"frame", params:{ gap, novelty, sources, hypothesis, falsification, baseline:{cmd,result,log}, milestones }})`
   (all seven are required). The harness also requires a `lit` note and a **successful**
-  captured `run` whose argv matches `baseline.cmd` and whose log contains
-  `baseline.result` to predate the frame — so do the literature and run the baseline
-  *first*, not after. A frame that is later refuted is spent: record a new one.
+  captured `run` whose argv matches `baseline.cmd` and whose log contains that number
+  (numeric `baseline.result`) to predate the frame — so do the literature and run the
+  baseline *first*, not after. A frame that is later refuted is spent: record a new one.
 
 **Scope the reading to the project.** Everything needed is usually inside it (the
 task clones what it needs). Read outside only *deliberately* — a parent or sibling

@@ -12,8 +12,8 @@ Do exactly this:
 
 1. **Reproduce the baseline first** — run the existing implementation on the
    fixture and confirm it produces the baseline number the spec recorded (the number
-   must appear in the run's log). If it doesn't, stop and say so: nothing downstream
-   is trustworthy.
+   must appear *as a number* in the run's log). If it doesn't, stop and say so:
+   nothing downstream is trustworthy.
 2. **Find the trusted reference** — an established computation of the *same thing*:
    the existing implementation, an analytic limit, or a measured value. It must
    **not** have been written by the solver.
@@ -43,6 +43,6 @@ results. Record the oracle scripts and the per-seed outcomes **and the run log o
 each seed run** for provenance:
 `record({ kind: "oracle", outputs: [<script paths>], params: { seeds: [<seeds>], results: [<one numeric outcome per seed>], logs: [<run log_path per seed>] } })`
 (a PASS needs >=2; seeds and logs must be distinct; each `logs` entry must be a log a
-`run` actually produced, and each result must *appear* in its log). If the seeds give
-identical results, state `params.tolerance`. Ground every number in the fixture —
-never "the function is the oracle".
+`run` actually produced, and each result must *appear as a number* in its log). If the
+seeds give identical results, state `params.tolerance`. Ground every number in the
+fixture — never "the function is the oracle".

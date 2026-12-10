@@ -179,6 +179,27 @@ test("verdict pass requires the effect to beat the spread (or reproduce within t
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/spread|tolerance|effect/)
 })
 
+test("the effect is directional when the frame states params.direction", async () => {
+  const root = mkd(join(tmpdir(), "rh-dir-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "0.5")
+  writeFileSync(join(root, "b.log"), "0.6")
+  writeFileSync(join(root, "o.log"), "x")
+  writeFileSync(join(root, "n.log"), "y")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", params: { sources: ["s"] } })
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  for (const f of ["a", "b", "o", "n"]) w({ kind: "run", log_path: join(root, `${f}.log`) })
+  const v = { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") }
+  // mean 0.55 vs baseline 1.0, spread 0.1: |diff| 0.45 > spread but it is LOWER, want higher
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.5, 0.6], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker"))
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/higher|spread/)
+})
+
 test("after an inconclusive verdict, a new frame may reuse the lit/run (record uses lastDone)", async () => {
   const root = mkd(join(tmpdir(), "rh-inconframe-"))
   const { tools, cfg } = setup(root)

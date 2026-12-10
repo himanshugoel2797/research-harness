@@ -122,8 +122,8 @@ produce a short artifact whose claims link to the runs that produced them.
 
 - **No spec or code until a `frame` exists** (literature + gap + hypothesis +
   baseline + decomposition), grounded by a `lit` note and a run whose argv matches
-  `baseline.cmd` and whose log contains `baseline.result`; **no implementation until
-  the plan is `confirmed`**.
+  `baseline.cmd` and whose log contains that number (numeric `baseline.result`); **no
+  implementation until the plan is `confirmed`**.
 - `run` is argv-only; `run_tests` is cached; full logs are kept; provenance is
   appended.
 - The verifier cannot edit; a confined subagent may only edit inside the project
@@ -132,6 +132,7 @@ produce a short artifact whose claims link to the runs that produced them.
 - The verifier records a `verdict`; a recorded PASS (or a refuted result) is done.
 - A PASS needs a fresh `oracle` with `params.seeds`, `params.results`, and
   `params.logs` (≥2 each; distinct seeds and *produced* logs, one per seed; each
-  numeric result appearing in its log) — and the effect must beat the spread or
-  reproduce within a stated tolerance. Replicate, don't pass on one seed.
+  numeric result appearing **as a number** in its log) — and the effect must beat the
+  spread in the stated `direction` (or reproduce within a stated tolerance).
+  Replicate, don't pass on one seed.
 - State (frame + spec + status) lives in files, not in one context window.

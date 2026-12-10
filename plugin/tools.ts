@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, tailLines, treeHash } from "./exec"
-import { FRAME_FIELDS, frameProblem, lastDone, lastTs, logContains, RESEARCH_AGENTS } from "./hooks"
+import { FRAME_FIELDS, frameProblem, lastDone, lastTs, logHasNumber, RESEARCH_AGENTS } from "./hooks"
 
 interface CacheEntry {
   status: string
@@ -70,12 +70,13 @@ export function oracleProblem(rec: any, root: string, produced: Set<string>, min
   if (new Set(seeds.map(String)).size !== seeds.length) return "params.seeds must be distinct — [7,7] is not two seeds"
   if (!Array.isArray(results) || results.length !== seeds.length) return "needs one params.results entry per seed"
   if (results.some((v: any) => v == null || !Number.isFinite(Number(v)))) return "params.results must be numeric (the measured outcome per seed)"
+  if (p.tolerance != null && !(Number.isFinite(Number(p.tolerance)) && Number(p.tolerance) > 0)) return "params.tolerance must be a positive number"
   if (!Array.isArray(logs) || logs.length !== seeds.length) return "needs one params.logs entry per seed"
   if (new Set(logs.map((l: any) => resolve(root, String(l)))).size !== logs.length) return "params.logs must be distinct — one run per seed"
   for (let i = 0; i < logs.length; i++) {
     const lp = String(logs[i])
     if (!produced.has(resolve(root, lp))) return `params.logs[${i}] is not a produced run log`
-    if (!logContains(root, lp, results[i])) return `params.results[${i}] (${results[i]}) does not appear in its run log — the number must be measured`
+    if (!logHasNumber(root, lp, results[i])) return `params.results[${i}] (${results[i]}) does not appear as a number in its run log — the number must be measured`
   }
   const nums = results.map(Number)
   const spread = Math.max(...nums) - Math.min(...nums)
@@ -377,20 +378,27 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
                 `verdict pass requires a fresh \`oracle\` record (after the last spec/verdict): ${prob} — replicate, don't PASS on one seed (require_replication=false to skip)`,
               )
             }
-            // The effect must be real: it either beats the baseline beyond the
-            // spread, or reproduces the baseline within the stated tolerance.
+            // The effect must be real and in the right direction: it either beats
+            // the baseline beyond the spread, or reproduces within tolerance.
             const nums = (cand.params.results as any[]).map(Number)
             const mean = nums.reduce((a, b) => a + b, 0) / nums.length
             const spread = Math.max(...nums) - Math.min(...nums)
             const tol = Number(cand.params.tolerance)
             const hasTol = Number.isFinite(tol) && tol > 0
             const frame = recs.filter((r) => r.kind === "frame").at(-1)
-            const base = Number(frame?.params?.baseline?.result)
-            if (Number.isFinite(base)) {
-              const effect = Math.abs(mean - base)
-              if (!(effect > spread || (hasTol && effect <= tol))) {
+            if (frame) {
+              const raw = frame.params?.baseline?.result
+              const base = Number(raw)
+              if (!Number.isFinite(base)) {
+                throw new Error(`baseline.result ("${raw}") is not numeric — the effect cannot be compared to the spread`)
+              }
+              const dir = String(frame.params?.direction ?? "").toLowerCase()
+              const diff = mean - base
+              const beats = dir === "higher" ? diff > spread : dir === "lower" ? -diff > spread : Math.abs(diff) > spread
+              const reproduces = hasTol && Math.abs(diff) <= tol
+              if (!(beats || reproduces)) {
                 throw new Error(
-                  `the effect (|mean ${mean.toPrecision(4)} - baseline ${base}| = ${effect.toPrecision(4)}) neither beats the spread (${spread.toPrecision(4)}) nor reproduces within tolerance (${hasTol ? tol : "none stated"}) — replicate with more seeds or state params.tolerance (require_replication=false to skip)`,
+                  `the effect (mean ${mean.toPrecision(4)} vs baseline ${base}${dir ? `, want ${dir}` : ""}; spread ${spread.toPrecision(4)}) neither beats the spread nor reproduces within tolerance (${hasTol ? tol : "none stated"}) — replicate with more seeds, fix the direction, or state params.tolerance (require_replication=false to skip)`,
                 )
               }
             }

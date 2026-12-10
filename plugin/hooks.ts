@@ -92,16 +92,23 @@ export const isDoneVerdict = (r: any) =>
   r.kind === "verdict" && r.agent === "verifier" && r.pass === true && r.claim !== "inconclusive"
 export const lastDone = (recs: any[]) => lastTs(recs, isDoneVerdict)
 
-/** Does a log file actually contain a value? The harness *reads the number* — a
- *  claimed result must appear in the log the run produced, not be free text. */
-export function logContains(root: string, logPath: string, value: unknown): boolean {
-  const v = String(value ?? "").trim()
-  if (!v) return false
+/** Does the log contain a *number* equal to `value` (within a small epsilon)? A
+ *  numeric match, so result `0` does NOT match `0.5`, but `0.3` matches `0.30`. */
+export function logHasNumber(root: string, logPath: string, value: unknown): boolean {
+  const target = Number(value)
+  if (!Number.isFinite(target)) return false
+  let text: string
   try {
-    return readFileSync(resolve(root, String(logPath)), "utf8").includes(v)
+    text = readFileSync(resolve(root, String(logPath)), "utf8")
   } catch {
     return false
   }
+  const eps = Math.max(1e-12, Math.abs(target) * 1e-9)
+  for (const m of text.matchAll(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g)) {
+    const n = Number(m[0])
+    if (Number.isFinite(n) && Math.abs(n - target) <= eps) return true
+  }
+  return false
 }
 
 /** Does a run's argv execute `cmd`? Every cmd token must appear in argv, in order,
@@ -127,7 +134,7 @@ function baselineRunOk(run: any, baseline: any, root: string): boolean {
   if (!(rl === log || rl.endsWith(log) || log.endsWith(rl))) return false
   const cmd = Array.isArray(baseline?.cmd) ? baseline.cmd.join(" ") : String(baseline?.cmd ?? "")
   if (!cmd || !argvMatches(cmd, run.argv)) return false
-  return logContains(root, rl, baseline?.result)
+  return logHasNumber(root, rl, baseline?.result)
 }
 
 /** Why a frame is not *grounded*: needs a `lit` note (with sources) and a successful
@@ -139,6 +146,8 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
   const b = frame.params?.baseline ?? {}
   if (!b.cmd || !b.log || b.result == null || String(b.result).trim() === "")
     return "baseline must cite the command, the reproduced result, and the run's log_path: baseline:{cmd,result,log}"
+  if (!Number.isFinite(Number(b.result)))
+    return "baseline.result must be a number (the reproduced value), so the effect can be compared to the spread"
   const t = ts(frame)
   if (!recs.some((r) => r.kind === "lit" && Array.isArray(r.params?.sources) && r.params.sources.length && ts(r) >= afterTs && ts(r) <= t))
     return "no `lit` note (with sources) before it — delegate to `scout`"
@@ -271,7 +280,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       if (cfg.limits.requireFrame && FRAME_FIRST_AGENTS.has(agent) && !frameOk(agent, cfg.root, cfg.paths.stateDir)) {
         event.effect = "deny"
         event.message =
-          "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline:{cmd,result,log},milestones}}); the frame must carry those fields, with a `lit` note and a successful run whose argv matches `baseline.cmd` and whose log contains `baseline.result` predating it (require_frame=false to skip)"
+          "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline:{cmd,result,log},milestones}}); the frame must carry those fields, with a `lit` note and a successful run whose argv matches `baseline.cmd` and whose log contains that number (numeric baseline.result) predating it (require_frame=false to skip)"
         return
       }
       // Spec before code: an implementer/oracle/drafter may not write until a
