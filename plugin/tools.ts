@@ -1207,6 +1207,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const obs = pts.map((x: any) => Number(x.observable))
           const diffs = obs.slice(1).map((o: number, i: number) => Math.abs(o - obs[i]))
           if (!diffs.every((d: number, i: number) => i === 0 || d <= diffs[i - 1])) throw new Error("the observable must converge monotonically — each refinement's change must not grow")
+          if (!diffs.some((d: number, i: number) => i > 0 && d < diffs[i - 1])) throw new Error("the observable must actually shrink, not just plateau")
           const clp = String(p.log_path ?? "")
           if (!clp || !existsSync(resolve(cfg.root, clp))) throw new Error("convergence needs params.log_path (a produced run reporting the observables)")
           if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, clp)))
