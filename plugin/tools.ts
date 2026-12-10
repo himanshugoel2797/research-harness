@@ -293,7 +293,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   try {
     ncText = readFileSync(resolve(cfg.root, nc), "utf8")
   } catch {}
-  const failed = typeof ncRun?.exit_code === "number" ? ncRun.exit_code !== 0 : /\b(fail|failed|failure|traceback)\b/i.test(ncText)
+  const failed = typeof ncRun?.exit_code === "number" ? ncRun.exit_code !== 0 : /\b(fail|failed|failure|traceback|refut)/i.test(ncText)
   if (!failed) return "negative_control_log must be a run that FAILED (non-zero exit or a FAIL marker) — it proves the oracle is discriminating"
   const cur = treeHash(cfg.root, { stateDir: cfg.paths.stateDir })
   if (ncRun?.tree_hash && ncRun.tree_hash !== cur) return "stale negative control: it ran on a different tree — re-run it"
@@ -1197,7 +1197,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         }
         if (kind === "oracle" && cfg.limits.requireReplication) {
           const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
-          const prob = oracleProblem({ params: input.params }, recs, cfg.root, produced, 1)
+          const prob = oracleProblem({ params: input.params }, recs, cfg.root, produced, cfg.limits.requireReplication ? cfg.limits.minSeeds : 1)
           if (prob) throw new Error(`oracle record rejected: ${prob} (require_replication=false to skip)`)
         }
         if (kind === "convergence") {

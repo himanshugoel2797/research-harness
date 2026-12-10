@@ -217,11 +217,11 @@ test("verdict pass requires an oracle record with >=2 seeds", async () => {
   const v = { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/oracle/)
   // a seed list with no per-seed results is rejected at record time
-  await expect(tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1] } }, c("checker"))).rejects.toThrow(/results/)
+  await expect(tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2] } }, c("checker"))).rejects.toThrow(/results/)
   // results with no logs are rejected (the seed runs must be produced)
-  await expect(tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1], results: [0.1] } }, c("checker"))).rejects.toThrow(/logs/)
-  // one seed with a result+log: recorded, but a PASS needs >=2
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1], results: [0.1], logs: [join(root, "o.log")], reference_results: [0.1], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.1]) } }, c("checker"))
+  await expect(tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.1, 0.2] } }, c("checker"))).rejects.toThrow(/logs/)
+  // one seed with a result+log: rejected at record time (the floor is minSeeds)
+  await expect(tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1], results: [0.1], logs: [join(root, "o.log")], reference_results: [0.1], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.1]) } }, c("checker"))).rejects.toThrow(/seed/)
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/oracle/)
   // a fresh oracle with >=2 distinct seeds, results, and produced logs unblocks the pass
   await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")], reference_results: [0.1, 0.2], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.1, 0.2]) } }, c("checker"))
