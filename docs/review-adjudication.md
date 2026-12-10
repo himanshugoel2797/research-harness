@@ -109,6 +109,12 @@ veto (was a no-op) and the schema `required` matches the gate; the re-run must b
 `run` (not a cache hit) whose *own* log reproduces the mean; `properties.baseline` is
 validated and is a real cut (`val < baseline`).
 
+**Round 6 (round-5 residue — "wrong-referent comparison"):** the reference relay guard
+now checks each reference run against *its own* per-seed result (not the mean), so a
+per-seed relaying reference is caught; `properties.baseline` must appear in a produced
+log (it is measured, not just typed) and the vacuity guard targets the baseline; the
+`validation` skill documents `resource`.
+
 ## Patterns checked (from the review history)
 
 | Pattern | Status |
