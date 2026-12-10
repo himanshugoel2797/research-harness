@@ -441,6 +441,29 @@ test("the frame needs a real question (a tool-origin query), not just an answer"
   expect(gate()).toBeUndefined()
 })
 
+test("each question needs its own answer (one answer does not close two)", () => {
+  const root = mkd(join(tmpdir(), "rh-1to1-"))
+  const hooks = harness(root, { requireFrame: true })
+  const prov = join(root, ".research", "prov", "runs.jsonl")
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "x"), "1")
+  const put = (recs: any[]) => writeFileSync(prov, recs.map((r) => JSON.stringify(r)).join("\n") + "\n")
+  const gate = () => {
+    const e = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
+    hooks.evaluate(e)
+    return e.effect
+  }
+  const frame = { ts: "t2", kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "1", log: "x" }, milestones: ["m"], alternatives: ["a"], direction: "higher" } }
+  const lit = { ts: "t0", kind: "lit", agent: "scout", params: { sources: ["s"] } }
+  const run = { ts: "t1", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }
+  const q2 = { ts: "t1c", kind: "question", agent: "research", text: "second?" }
+  const base = baselineRecs(root, "c", [1, 1])
+  put([...base, lit, run, q2, frame])
+  expect(gate()).toBe("deny")
+  put([...base, lit, run, q2, { ts: "t1d", kind: "answer", agent: "research", text: "x" }, frame])
+  expect(gate()).toBeUndefined()
+})
+
 test("the literature must be authored by scout, not self-recorded", () => {
   const root = mkd(join(tmpdir(), "rh-litby-"))
   const hooks = harness(root, { requireFrame: true })

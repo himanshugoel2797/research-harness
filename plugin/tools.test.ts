@@ -826,6 +826,12 @@ test("a verdict must be recorded by the verifier", async () => {
   await expect(tools.verdict.execute(v, c("research"))).rejects.toThrow(/verifier/)
 })
 
+test("record({kind:'question'}) is rejected — the tool records questions", async () => {
+  const root = mkd(join(tmpdir(), "rh-qrec-"))
+  const { tools } = setup(root)
+  await expect(tools.record.execute({ kind: "question" }, c())).rejects.toThrow(/question tool/)
+})
+
 test("log reads a captured file", async () => {  const root = mkd(join(tmpdir(), "rh-log-"))
   const { tools, cfg } = setup(root)
   await tools.record.execute({ kind: "note", note: "hello" }, c())

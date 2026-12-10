@@ -80,8 +80,8 @@ independent implement → oracle → falsify → verify → write up**:
 
 - **Refine gate**: no `frame` until a `brief` (a restatement of the task) exists and a
   **tool-origin `question`** has been asked and answered (an open query blocks the
-  frame, so the researcher must actually consult the user). An open-ended brief needs
-  ≥2 asked questions.
+  frame, one-to-one, so the researcher must actually consult the user). `record` cannot
+  write `kind:"question"` — only the tool. An open-ended brief needs ≥2 asked questions.
 - **Target gate**: no spec until the frame has a `critique` (a `critic` pass on the
   framing), a target `question` to the user **after** that critique, its `answer`, and a
   user `target_confirmed`.

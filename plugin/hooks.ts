@@ -196,16 +196,19 @@ function baselineProblem(recs: any[], frame: any, root: string): string | null {
 }
 
 /** Is there a *tool-origin* question (`kind:"question"`) with no later `answer`?
- *  Optionally only up to `before`. Paired, not counted. */
-export function hasOpenQuery(recs: any[], before = ""): boolean {
+ *  One-to-one (greedy pairing), optionally windowed to `[after, before]`. */
+export function hasOpenQuery(recs: any[], before = "", after = ""): boolean {
   const ts = (r: any) => String(r.ts ?? "")
-  const win = (r: any) => !before || ts(r) <= before
-  return recs.some(
-    (q) =>
-      q.kind === "question" &&
-      win(q) &&
-      !recs.some((a) => a.kind === "answer" && (!a.agent || a.agent === "research") && ts(a) >= ts(q) && win(a)),
-  )
+  const inWin = (r: any) => ts(r) >= after && (!before || ts(r) <= before)
+  const qs = recs.filter((r) => r.kind === "question" && inWin(r)).map(ts).sort()
+  const as = recs.filter((r) => r.kind === "answer" && (!r.agent || r.agent === "research") && inWin(r)).map(ts).sort()
+  let j = 0
+  for (const q of qs) {
+    while (j < as.length && as[j] < q) j++
+    if (j < as.length) j++
+    else return true
+  }
+  return false
 }
 
 /** Why the frame's *brief* is missing/weak: the task must be restated (raw + own
@@ -237,9 +240,9 @@ export function targetProblem(recs: any[], frameTs: string): string | null {
   const critTs = crit.map(ts).sort().at(-1)!
   const tq = recs.filter((r) => r.kind === "question" && ts(r) >= critTs).map(ts).sort()[0]
   if (tq === undefined) return "the target was never put to the user — ask (`question`) after the critique"
-  if (!recs.some((r) => r.kind === "answer" && (!r.agent || r.agent === "research") && ts(r) >= tq))
-    return "the target question is unanswered — record the user's reply (record({kind:'answer', text}))"
-  if (!recs.some((r) => r.kind === "target_confirmed" && (!r.agent || r.agent === "research") && ts(r) >= tq))
+  const ans = recs.filter((r) => r.kind === "answer" && (!r.agent || r.agent === "research") && ts(r) >= tq).map(ts).sort()[0]
+  if (ans === undefined) return "the target question is unanswered — record the user's reply (record({kind:'answer', text}))"
+  if (!recs.some((r) => r.kind === "target_confirmed" && (!r.agent || r.agent === "research") && ts(r) >= ans))
     return "target not confirmed — restate the refined target to the user, then record({kind:'target_confirmed'})"
   return null
 }
@@ -275,7 +278,7 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
   if (bp) return bp
   const brp = briefProblem(recs, frame, afterTs)
   if (brp) return brp
-  if (hasOpenQuery(recs, ts(frame))) return "an asked question is unanswered — record({kind:'answer', text}) before framing"
+  if (hasOpenQuery(recs, ts(frame), afterTs)) return "an asked question is unanswered — record({kind:'answer', text}) before framing"
   return null
 }
 

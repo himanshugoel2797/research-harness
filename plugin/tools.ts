@@ -568,6 +568,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           recs = readFileSync(provPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
         } catch {}
         const p: any = input.params ?? {}
+        if (kind === "question") throw new Error("`question` is recorded by the question tool — call `question`, not record()")
         if (kind === "brief") {
           if (!p.raw || !String(p.raw).trim() || !p.interpretation || !String(p.interpretation).trim() || !p.success_criterion || !String(p.success_criterion).trim())
             throw new Error("brief must carry params.raw (verbatim ask), params.interpretation (your words) and params.success_criterion (what 'done' means)")
