@@ -202,13 +202,18 @@ function answerOk(r: any): boolean {
   return t.length > 0 && t !== "(question error)"
 }
 
-/** Is there a *tool-origin* question (`kind:"question"`) with no later `answer`?
- *  One-to-one (greedy pairing), optionally windowed to `[after, before]`. */
+/** A real question: tool-origin, with non-empty text. */
+function questionOk(r: any): boolean {
+  return r.kind === "question" && String(r.text ?? "").trim().length > 0 && String(r.text) !== "{}"
+}
+
+/** Is there a *tool-origin* question with no later `answer`? One-to-one (greedy),
+ *  paired against *all* tool answers so an errored question consumes its own marker. */
 export function hasOpenQuery(recs: any[], before = "", after = ""): boolean {
   const ts = (r: any) => String(r.ts ?? "")
   const inWin = (r: any) => ts(r) >= after && (!before || ts(r) <= before)
-  const qs = recs.filter((r) => r.kind === "question" && inWin(r)).map(ts).sort()
-  const as = recs.filter((r) => answerOk(r) && inWin(r)).map(ts).sort()
+  const qs = recs.filter((r) => questionOk(r) && inWin(r)).map(ts).sort()
+  const as = recs.filter((r) => r.kind === "answer" && r.via === "tool" && inWin(r)).map(ts).sort()
   let j = 0
   for (const q of qs) {
     while (j < as.length && as[j] < q) j++
@@ -231,8 +236,9 @@ function briefProblem(recs: any[], frame: any, afterTs: string): string | null {
   if (!p.raw || !String(p.raw).trim()) return "brief must carry params.raw (the verbatim ask)"
   if (!p.interpretation || !String(p.interpretation).trim()) return "brief must carry params.interpretation (the task, in your own words)"
   if (!p.success_criterion || !String(p.success_criterion).trim()) return "brief must carry params.success_criterion (what 'done' means to the user)"
-  const q = recs.filter((r) => r.kind === "question" && inWin(r)).length
-  if (q < 1) return "no question was asked — use `question` (it records a `question`) and record({kind:'answer', text}) before the frame"
+  const q = recs.filter((r) => questionOk(r) && inWin(r)).length
+  if (q < 1) return "no question was asked — use `question` (it records a `question`) before the frame"
+  if (!recs.some((r) => answerOk(r) && inWin(r))) return "no usable reply — the question errored/was empty; ask the user again"
   if (p.open_ended && q < 2) return "an open-ended task needs >=2 asked questions before the frame — refine the target"
   return null
 }
@@ -245,7 +251,7 @@ export function targetProblem(recs: any[], frameTs: string): string | null {
   if (!crit.length)
     return "no critique by `critic` of the framing — have it attack the target (right problem? right baseline? best alternative?) and record({kind:'critique', note})"
   const critTs = crit.map(ts).sort().at(-1)!
-  const tq = recs.filter((r) => r.kind === "question" && ts(r) >= critTs).map(ts).sort()[0]
+  const tq = recs.filter((r) => questionOk(r) && ts(r) >= critTs).map(ts).sort()[0]
   if (tq === undefined) return "the target was never put to the user — ask (`question`) after the critique"
   const ans = recs.filter((r) => answerOk(r) && ts(r) >= tq).map(ts).sort()[0]
   if (ans === undefined) return "the target question is unanswered — record the user's reply (record({kind:'answer', text}))"
@@ -515,10 +521,10 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
         const prov = join(cfg.root, cfg.paths.stateDir, "prov", "runs.jsonl")
         mkdirSync(dirname(prov), { recursive: true })
         if (event.tool === "question") {
-          appendFileSync(
-            prov,
-            JSON.stringify({ ts: new Date().toISOString(), kind: "question", agent: event.agent, text: JSON.stringify(event.input ?? {}).slice(0, 800) }) + "\n",
-          )
+          const inp: any = event.input ?? {}
+          const q = inp.question ?? (Array.isArray(inp.questions) ? inp.questions.map((x: any) => x?.question ?? x).join("; ") : "")
+          const text = String(q ?? "").trim() || JSON.stringify(inp)
+          appendFileSync(prov, JSON.stringify({ ts: new Date().toISOString(), kind: "question", agent: event.agent, text }) + "\n")
         } else {
           appendFileSync(
             prov,

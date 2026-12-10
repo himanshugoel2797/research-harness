@@ -574,10 +574,6 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (!p.raw || !String(p.raw).trim() || !p.interpretation || !String(p.interpretation).trim() || !p.success_criterion || !String(p.success_criterion).trim())
             throw new Error("brief must carry params.raw (verbatim ask), params.interpretation (your words) and params.success_criterion (what 'done' means)")
         }
-        if (kind === "answer") {
-          if ((!p.text || !String(p.text).trim()) && !(p.assumed === true && p.reason && String(p.reason).trim()))
-            throw new Error("answer must carry params.text (or params.assumed:true + params.reason)")
-        }
         if (kind === "spec") {
           const need = ["task_class", "reference", "oracle_cmd", "tolerances"].filter((k) => {
             const v = p[k]
