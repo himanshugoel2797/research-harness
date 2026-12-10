@@ -1094,11 +1094,13 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (!vals || !vals.length || vals.some((v: any) => !Number.isFinite(Number(v)))) throw new Error("anchor needs params.values (numeric, machine-read from the program)")
           const lp = String(p.log_path ?? "")
           if (!lp || !existsSync(resolve(cfg.root, lp))) throw new Error("anchor needs params.log_path (a produced run) — a typed value is not an anchor")
-          if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, lp)))
-            throw new Error("anchor params.log_path must be a produced run")
-          if (!vals.every((v: any) => logHasNumber(cfg.root, lp, v))) throw new Error("anchor values must appear in its log — they must be measured")
+          const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, lp))
+          if (!run) throw new Error("anchor params.log_path must be a produced run")
           const spec = recs.filter((r) => r.kind === "spec").at(-1)
           const er = spec?.params?.external_reference
+          const cmd = Array.isArray(er?.cmd) ? er.cmd.join(" ") : ""
+          if (cmd && !argvMatches(cmd, run.argv)) throw new Error("the anchor log must be produced by the spec's external_reference.cmd")
+          if (!vals.every((v: any) => logHasNumber(cfg.root, lp, v))) throw new Error("anchor values must appear in its log — they must be measured")
           if (er && Array.isArray(er.cmd) && !er.shim) {
             const shim = anchorShimProblem(er.cmd.map(String), cfg.root)
             if (shim) throw new Error(`anchor: ${shim}`)
