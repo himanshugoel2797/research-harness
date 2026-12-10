@@ -310,6 +310,8 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const pass = claim === "refuted" || claim === "undetermined" ? true : correct
     if ((input.pass === true) !== pass)
       return `pass=${input.pass === true} but the matrix says ${pass} (claim "${claim}", parity "${parity}") — supported/reproduced need correctness; refuted/undetermined are valid terminals`
+    if (spec.params.convergence && (claim === "supported" || claim === "reproduced") && !recs.some((r) => r.kind === "convergence"))
+      return "spec.params.convergence is set — record a convergence study ({kind:'convergence', params:{knob, points}}) before a positive verdict"
   }
   if (cfg.limits.maxAttempts > 0) {
     const frameTs = lastTs(recs, (r) => r.kind === "frame")
@@ -818,6 +820,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           }
           if (p.min_effect != null && !(Number.isFinite(Number(p.min_effect)) && Number(p.min_effect) > 0)) throw new Error("params.min_effect must be a positive number")
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
+          if (p.convergence && !String(p.convergence.knob ?? "").trim()) throw new Error("params.convergence needs a knob (the refinement parameter)")
           if (cfg.limits.requireTargetConfirm) {
             const tp = targetProblem(recs, lastTs(recs, (r) => r.kind === "frame"))
             if (tp) throw new Error(`spec rejected: ${tp}`)
@@ -831,6 +834,16 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
           const prob = oracleProblem({ params: input.params }, recs, cfg.root, produced, 1)
           if (prob) throw new Error(`oracle record rejected: ${prob} (require_replication=false to skip)`)
+        }
+        if (kind === "convergence") {
+          const pts = p.points
+          if (!Array.isArray(pts) || pts.length < 3) throw new Error("convergence needs params.points: >=3 {knob, observable} refinements")
+          if (pts.some((x: any) => x == null || !Number.isFinite(Number(x.knob)) || !Number.isFinite(Number(x.observable))))
+            throw new Error("each convergence point needs a numeric knob and observable")
+          const obs = pts.map((x: any) => Number(x.observable))
+          const first = Math.abs(obs[1] - obs[0])
+          const last = Math.abs(obs[obs.length - 1] - obs[obs.length - 2])
+          if (!(last < first)) throw new Error("the observable must converge — the finest-interval change must shrink below the coarsest")
         }
         // A verdict written through `record` must clear the same gate as the `verdict`
         // tool, or the gate is bypassable.

@@ -916,6 +916,14 @@ test("parity match requires the candidate to match the external anchor", async (
   ).rejects.toThrow(/match|disagree/)
 })
 
+test("a convergence study must shrink (record validation)", async () => {
+  const root = mkd(join(tmpdir(), "rh-conv-"))
+  const { tools } = setup(root)
+  await expect(tools.record.execute({ kind: "convergence", params: { knob: "h", points: [{ knob: 1, observable: 1 }, { knob: 0.5, observable: 1.1 }] } }, c())).rejects.toThrow(/points/)
+  await expect(tools.record.execute({ kind: "convergence", params: { knob: "h", points: [{ knob: 1, observable: 1 }, { knob: 0.5, observable: 1.1 }, { knob: 0.25, observable: 1.12 }] } }, c())).resolves.toBeDefined()
+  await expect(tools.record.execute({ kind: "convergence", params: { knob: "h", points: [{ knob: 1, observable: 1 }, { knob: 0.5, observable: 1.1 }, { knob: 0.25, observable: 1.3 }] } }, c())).rejects.toThrow(/converge/)
+})
+
 test("the anchor must predate the oracle", async () => {
   const root = mkd(join(tmpdir(), "rh-anchorpredate-"))
   const { tools, cfg } = setup(root)
