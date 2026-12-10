@@ -49,7 +49,7 @@ function addControl(p: string, root: string) {
   writeFileSync(lp, "ORACLE: FAIL")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: lp, exit_code: 1 }) + "\n")
   const xp = join(root, "cross.log")
-  writeFileSync(xp, "cross 0.0")
+  writeFileSync(xp, "cross 1.0")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: xp, argv: ["cross.py"], exit_code: 0 }) + "\n")
   return lp
 }
@@ -71,13 +71,14 @@ function addFrame(p: string, root: string, cmd: string, result: number, directio
   appendFileSync(p, JSON.stringify({ kind: "lit", params: { sources: ["s"] } }) + "\n")
   addBaseline(p, root, cmd, [result, result])
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: lp, argv: cmd.split(" "), exit_code: 0 }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd, result: String(result), log: lp }, milestones: ["m"], direction } }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd, result: String(result), log: lp }, milestones: ["m"], alternatives: ["a"], direction } }) + "\n")
 }
 
 /** Append a `spec` record (the contract) with a trusted reference under root. */
-function addSpec(p: string, root: string, oracle_cmd = "true", tolerances = 1) {
+function addSpec(p: string, root: string, oracle_cmd = "true", tolerances: any = 3) {
   const ref = join(root, "ref.py")
   writeFileSync(ref, "reference")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd, tolerances } }) + "\n")
   return ref
 }
@@ -85,8 +86,9 @@ function addSpec(p: string, root: string, oracle_cmd = "true", tolerances = 1) {
 test("record and verdict append provenance with a tree_hash", async () => {
   const root = mkd(join(tmpdir(), "rh-tools-"))
   const { tools, cfg } = setup(root)
-  await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"], params: { task_class: "numeric", files: ["x"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: "0.5" } }, c("architect"))
+  await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"], params: { task_class: "numeric", files: ["x"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: "1" } }, c("architect"))
   writeFileSync(join(root, "ref.py"), "reference")
+  appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "ref.py"), argv: ["python", join(root, "ref.py")], exit_code: 0 }) + "\n")
   writeFileSync(join(root, "o.log"), "result 0.1")
   writeFileSync(join(root, "n.log"), "result 0.2")
   // produced run logs that the verdict will cite
@@ -135,8 +137,9 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
   writeFileSync(join(root, "base.py"), "1")
   g("add -A")
   g("commit -qm x")
-  await tools.record.execute({ kind: "spec", agent: "architect", params: { task_class: "numeric", files: ["base.py"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: "0.5" } }, c("architect"))
+  await tools.record.execute({ kind: "spec", agent: "architect", params: { task_class: "numeric", files: ["base.py"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: "1" } }, c("architect"))
   writeFileSync(join(root, "ref.py"), "reference")
+  appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "ref.py"), argv: ["python", join(root, "ref.py")], exit_code: 0 }) + "\n")
   writeFileSync(join(root, "base.py"), "2") // in scope
   writeFileSync(join(root, "evil.py"), "1") // out of scope
   g("add -A")
@@ -161,7 +164,7 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
 test("record rejects an ungrounded frame; accepts a grounded one", async () => {
   const root = mkd(join(tmpdir(), "rh-framerec-"))
   const { tools, cfg } = setup(root)
-  const base = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "echo 0", result: "0" }, milestones: ["m"], direction: "higher" }
+  const base = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "echo 0", result: "0" }, milestones: ["m"], alternatives: ["a"], direction: "higher" }
   await expect(tools.record.execute({ kind: "frame", params: base }, c())).rejects.toThrow(/not grounded/)
   await tools.record.execute({ kind: "lit", params: { sources: ["s"] }, note: "x" }, c())
   addBaseline(statePaths(cfg).provPath, root, "echo 0", [0, 0])
@@ -235,7 +238,7 @@ test("verdict pass requires the effect to beat the spread (or reproduce within t
   w({ kind: "lit", params: { sources: ["s"] } })
   addBaseline(p, root, "true", [1.0, 1.0])
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
   for (const f of ["a", "b", "o", "n"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
   const v = { pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }
@@ -259,7 +262,7 @@ test("the effect is directional when the frame states params.direction", async (
   w({ kind: "lit", params: { sources: ["s"] } })
   addBaseline(p, root, "true", [1.0, 1.0])
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
   for (const f of ["a", "b", "o", "n"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
   const v = { pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }
@@ -281,7 +284,7 @@ test("attempt budget bounds the inconclusive→replicate loop", async () => {
   w({ kind: "lit", params: { sources: ["s"] } })
   addBaseline(p, root, "true", [1.0, 1.0])
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
   w({ kind: "run", log_path: join(root, "o.log") })
   w({ kind: "run", log_path: join(root, "n.log") })
   addControl(p, root)
@@ -309,7 +312,7 @@ test("after an inconclusive verdict, a new frame may reuse the lit/run (record u
   addBaseline(statePaths(cfg).provPath, root, "echo 0", [0, 0])
   const r = await tools.run.execute({ command: "echo", args: ["0"] }, c())
   const log = JSON.parse(String(r.content)).log_path
-  const frame = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "echo 0", result: "0", log }, milestones: ["m"], direction: "higher" }
+  const frame = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "echo 0", result: "0", log }, milestones: ["m"], alternatives: ["a"], direction: "higher" }
   await tools.record.execute({ kind: "frame", params: frame }, c())
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ ts: "z", kind: "verdict", pass: true, claim: "inconclusive", agent: "verifier" }) + "\n")
   await expect(tools.record.execute({ kind: "frame", params: frame }, c())).resolves.toBeDefined()
@@ -330,7 +333,7 @@ test("the effect is two-sided: a noisy baseline widens the noise", async () => {
   w({ kind: "lit", params: { sources: ["s"] } })
   addBaseline(p, root, "true", [1.0, 1.4]) // baseline mean 1.2, spread 0.4
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.2", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.2", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
   for (const f of ["a", "b", "o", "n"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
   const v = { pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }
@@ -352,7 +355,7 @@ test("a refuted claim is reachable when the candidate goes the wrong way", async
   w({ kind: "lit", params: { sources: ["s"] } })
   addBaseline(p, root, "true", [1.0, 1.0])
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
   // mean 0.55 vs 1.0, noise 0.1 -> opposite beyond noise -> refuted is honest
@@ -376,7 +379,7 @@ test("oracle_log must be one of the fresh oracle's own seed logs", async () => {
   w({ kind: "lit", params: { sources: ["s"] } })
   addBaseline(p, root, "true", [1.0, 1.0])
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
   for (const f of ["a", "b", "extra"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
   await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
@@ -399,7 +402,7 @@ test("the negative control must be a run that actually failed", async () => {
   w({ kind: "lit", params: { sources: ["s"] } })
   addBaseline(p, root, "true", [1.0, 1.0])
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   w({ kind: "run", log_path: join(root, "control.log"), exit_code: 0 })
   await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
@@ -421,7 +424,7 @@ test("a stale oracle (code changed after it ran) is rejected", async () => {
   w({ kind: "lit", params: { sources: ["s"] } })
   addBaseline(p, root, "true", [1.0, 1.0])
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
   await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
@@ -445,7 +448,7 @@ test("record({kind:'verdict'}) clears the same gate (no bypass)", async () => {
   w({ kind: "lit", params: { sources: ["s"] } })
   addBaseline(p, root, "true", [1.0, 1.0])
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
   await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
@@ -467,7 +470,7 @@ test("tolerance cannot make a wrong-direction result 'supported'", async () => {
   w({ kind: "lit", params: { sources: ["s"] } })
   addBaseline(p, root, "true", [1.0, 1.0])
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
   // mean 0.55 vs 1.0, noise 0.1, tolerance 0.6: reproduce, but it is opposite -> not supported
@@ -491,7 +494,7 @@ test("a control with no exit code and no FAIL marker is not a failing control", 
   w({ kind: "lit", params: { sources: ["s"] } })
   addBaseline(p, root, "true", [1.0, 1.0])
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   w({ kind: "run", log_path: join(root, "control.log") }) // no exit_code, no FAIL marker
   await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
@@ -559,7 +562,7 @@ test("a null result is inconclusive, not refuted", async () => {
   w({ kind: "lit", params: { sources: ["s"] } })
   addBaseline(p, root, "true", [1.0, 1.0])
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
   w({ kind: "run", log_path: join(root, "a.log"), argv: ["true", "a"], exit_code: 0 })
   w({ kind: "run", log_path: join(root, "b.log"), argv: ["true", "b"], exit_code: 0 })
   addControl(p, root)
@@ -609,7 +612,7 @@ test("the oracle cmd must match the spec's oracle_cmd", async () => {
   w({ kind: "lit", params: { sources: ["s"] } })
   addBaseline(p, root, "true", [1.0, 1.0])
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
   w({ kind: "run", log_path: join(root, "a.log"), argv: ["true", "a"], exit_code: 0 })
   w({ kind: "run", log_path: join(root, "b.log"), argv: ["true", "b"], exit_code: 0 })
   addControl(p, root)
@@ -633,7 +636,7 @@ test("a concluding verdict needs a spec record, and the oracle must cite its ref
     w({ kind: "lit", params: { sources: ["s"] } })
     addBaseline(p, root, "true", [1.0, 1.0])
     w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-    w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+    w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
     for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
     addControl(p, root)
     return { root, tools, p, w }
@@ -691,7 +694,7 @@ test("a verdict needs an independent cross-check on a different command", async 
     w({ kind: "lit", params: { sources: ["s"] } })
     addBaseline(p, root, "true", [1.0, 1.0])
     w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-    w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+    w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
     for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
     addControl(p, root)
     return { root, tools, w }
@@ -718,6 +721,53 @@ test("a verdict needs an independent cross-check on a different command", async 
     await tools.record.execute(oracle(root), c("checker"))
     await expect(tools.verdict.execute(base(root), c())).resolves.toBeDefined()
   }
+})
+
+test("the cross-check must confirm the oracle's result", async () => {
+  const root = mkd(join(tmpdir(), "rh-crossconfirm-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  addSpec(p, root, "true", 1)
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  addControl(p, root)
+  writeFileSync(join(root, "cross.log"), "cross 9.9") // off by 7.9, far beyond tolerance 1
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await expect(
+    tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
+  ).rejects.toThrow(/confirm/)
+})
+
+test("the reference must be executed, not merely cited", async () => {
+  const root = mkd(join(tmpdir(), "rh-refexec-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "ref.py"), "reference")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: 1 } }) + "\n")
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  addControl(p, root)
+  // no run whose argv contains ref.py
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await expect(
+    tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
+  ).rejects.toThrow(/executed/)
 })
 
 test("log reads a captured file", async () => {  const root = mkd(join(tmpdir(), "rh-log-"))

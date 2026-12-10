@@ -23,6 +23,8 @@ and the repo:
    - **Baseline** — the reproduced existing number/behaviour (command + result) the
      candidate is compared against.
    - **Decomposition** — ordered milestones, smallest first.
+   - **Alternatives** — the 2–3 candidate approaches considered and why the pick wins
+     (so the loop searches, not just executes).
    - **Contract** — exact interfaces/signatures, files to touch, style anchor
      (`follow <file>`).
    - **Constraints** — what must not change.

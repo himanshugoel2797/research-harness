@@ -41,7 +41,8 @@ Prefer running over reading. Record your decision with the `verdict` tool
 (`pass` = evidence is sound; `claim` = supported|refuted|inconclusive; `oracle_log`
 must be one of the oracle's own seed logs; `negative_control_log` must be a run that
 *actually failed*; `cross_check_log` must be a produced run on a **different command**
-— the independent cross-check; `note`). The gate is **claim-aware**: `supported`
+that **reports the oracle's result** within tolerance — the independent cross-check;
+`note`). The gate is **claim-aware**: `supported`
 must beat the noise in the frame's direction, `refuted` must be opposite or null, and
 `inconclusive` must be within the noise — so a wrong-direction result is a refutation,
 not a pass. A sound **refuted** hypothesis is a valid completed result. End your final

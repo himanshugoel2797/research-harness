@@ -33,6 +33,8 @@ Do this first, then `record({kind:"frame", params:{...}})`.
 - **Hypothesis + falsification criterion**: a claim a run can kill, and what would
   refute it.
 - **Decompose**: ordered milestones, smallest first, one method per axis.
+- **Alternatives**: list the 2–3 candidate approaches you will weigh and why the pick
+  wins — the loop should *search*, not just execute the first idea.
 
 Read the code and the **existing examples/machinery** the work must fit (delegate a
 fresh-context sweep to `explore`); the fixture comes from here. **Keep reading inside
@@ -145,7 +147,8 @@ produce a short artifact whose claims link to the runs that produced them.
 - A concluding `verdict` is **claim-aware and evidence-bound** (whether via the
   `verdict` tool or `record({kind:"verdict"})`): a fresh oracle on the *current tree*,
   its own `oracle_log`, a negative control that *actually failed*, and a
-  `cross_check_log` on a **different command** (an independent method); `supported`
+  `cross_check_log` on a **different command** whose log **reports the result** (an
+  independent confirmation); `supported`
   beats the noise in `direction` (tolerance does not rescue an opposite effect),
   `refuted` is opposite/null, `inconclusive` is within the noise.
 - State (frame + spec + status) lives in files, not in one context window.

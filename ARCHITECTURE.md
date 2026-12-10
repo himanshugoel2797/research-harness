@@ -80,7 +80,7 @@ independent implement → oracle → falsify → verify → write up**:
 
 - **Frame gate**: no spec or code (`edit`) by `architect`/`implementer`/`checker`/
   `drafter` until a *valid, grounded* `frame` exists — it must carry
-  `gap/novelty/sources/hypothesis/falsification/baseline{cmd,result,log}/milestones/direction`,
+  `gap/novelty/sources/hypothesis/falsification/baseline{cmd,result,log}/milestones/alternatives/direction`,
   with a `lit` note (with `sources`) and a **successful** captured run whose argv
   matches `baseline.cmd` and whose log **contains that number** (numeric
   `baseline.result`), plus a replicated **`baseline` record** (>=2 seeds) whose mean
@@ -103,7 +103,9 @@ independent implement → oracle → falsify → verify → write up**:
   rejected), whose cited `oracle_log` is one of the oracle's own seed logs, plus a
   `negative_control_log` that *actually failed* on the current tree and a
   `cross_check_log` — a produced run on a **different command** (the independent
-  cross-check). The spec's `tolerances` (a number or `{rel|abs}`) bound the oracle's.
+  cross-check) whose log must **report the oracle's result** within tolerance. The
+  oracle's `reference` must be *executed* (a run whose argv contains it). The spec's
+  `tolerances` (a number or `{rel|abs}`) bound the oracle's.
   The effect test is
   claim-aware: `supported` must beat the noise in the frame's direction (an opposite
   effect is not rescued by tolerance), `refuted` must be opposite, `inconclusive` must

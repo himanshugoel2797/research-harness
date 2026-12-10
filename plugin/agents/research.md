@@ -42,8 +42,9 @@ Do all of this, then `record({kind:"frame", params:{...}})`.
 - **Decompose.** Split the task into ordered milestones; take the smallest
   self-contained contribution first; one method per axis (a task may need several,
   not one). Sequence the rest.
-- Then `record({kind:"frame", params:{ gap, novelty, sources, hypothesis, falsification, baseline:{cmd,result,log}, milestones, direction }})`
-  (all eight are required; `direction` is `higher`/`lower`/`any`). The harness also
+- Then `record({kind:"frame", params:{ gap, novelty, sources, hypothesis, falsification, baseline:{cmd,result,log}, milestones, alternatives, direction }})`
+  (all nine are required; `alternatives` lists the 2–3 candidate approaches you will
+  weigh, so the loop *searches*; `direction` is `higher`/`lower`/`any`). The harness also
   requires a `lit` note, a **successful** captured `run` whose argv matches
   `baseline.cmd` and whose log reports that number (numeric `baseline.result`), and a
   replicated **`baseline` record** (≥2 seeds) whose mean equals `baseline.result`, all

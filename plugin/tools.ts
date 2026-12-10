@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, tailLines, treeHash } from "./exec"
-import { argvMatches, FRAME_FIELDS, frameProblem, lastDone, lastTs, logHasNumber, RESEARCH_AGENTS } from "./hooks"
+import { argvMatches, FRAME_FIELDS, frameProblem, lastDone, lastTs, logHasNumber, logHasNumberWithin, RESEARCH_AGENTS } from "./hooks"
 
 interface CacheEntry {
   status: string
@@ -169,6 +169,8 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       return n !== "" && (refRel === n || refRel.startsWith(n + "/"))
     }))
       return "the oracle's reference is under the spec's files — it may be the solver's own code, not a trusted reference"
+    if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && (r.argv ?? []).some((t: any) => basename(String(t)) === basename(String(ref)))))
+      return "the reference must be *executed* — a produced run whose argv contains it, not just cited"
     const stol = tolValue(spec.params.tolerances)
     if (Number.isFinite(stol)) {
       if (cand.params.tolerance != null) {
@@ -185,6 +187,11 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const ccRun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, cc))
     if (ccRun?.tree_hash && ccRun.tree_hash !== cur) return "stale cross-check: it ran on a different tree"
     if (ccRun && argvMatches(ccmd, ccRun.argv)) return "cross_check_log must be a *different* command than the oracle (an independent method)"
+    if (ccRun) {
+      const cstol = Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6)
+      if (!logHasNumberWithin(cfg.root, cc, mean, cstol))
+        return `the cross_check_log must *confirm* — report the oracle's mean (${mean.toPrecision(4)}) within the spec tolerance; a bare run is not an independent check`
+    }
     // The oracle's seed runs must have executed on the current tree.
     for (const l of cand.params.logs as any[]) {
       const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))

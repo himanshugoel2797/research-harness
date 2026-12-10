@@ -69,7 +69,7 @@ function specOk(agent: string, root: string, stateDir: string): boolean {
 }
 
 /** Fields a `frame` must carry to count (validated at `record` time too). */
-export const FRAME_FIELDS = ["gap", "novelty", "sources", "hypothesis", "falsification", "baseline", "milestones", "direction"]
+export const FRAME_FIELDS = ["gap", "novelty", "sources", "hypothesis", "falsification", "baseline", "milestones", "alternatives", "direction"]
 
 /** A frame is *valid* when every front-half field is present and non-empty. */
 export function isFrame(r: any): boolean {
@@ -114,6 +114,23 @@ export function logHasNumber(root: string, logPath: string, value: unknown): boo
   const tagged = [...text.matchAll(TAG)].map((m) => m[1])
   const candidates = tagged.length ? tagged : (text.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).slice(-1)
   return candidates.some(eq)
+}
+
+/** Does the log report a number within `tol` of `target`? (For cross-check corroboration.) */
+export function logHasNumberWithin(root: string, logPath: string, target: number, tol: number): boolean {
+  if (!Number.isFinite(target) || !Number.isFinite(tol)) return false
+  let text: string
+  try {
+    text = readFileSync(resolve(root, String(logPath)), "utf8")
+  } catch {
+    return false
+  }
+  const eps = Math.max(1e-12, Math.abs(tol))
+  for (const m of text.matchAll(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g)) {
+    const n = Number(m[0])
+    if (Number.isFinite(n) && Math.abs(n - target) <= eps) return true
+  }
+  return false
 }
 
 /** Does a run's argv execute `cmd`? The cmd tokens must be a *prefix* of argv
