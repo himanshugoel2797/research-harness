@@ -405,6 +405,16 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
         }
       }
     }
+    if (spec.params.held_out_hashes && spec.params.held_out) {
+      for (const [k, h] of Object.entries(spec.params.held_out_hashes as Record<string, string>)) {
+        try {
+          const cur2 = createHash("sha256").update(readFileSync(resolve(cfg.root, String(spec.params.held_out[k])))).digest("hex")
+          if (cur2 !== h) return `the held-out ${k} data changed since the spec — re-run the anchor/fit`
+        } catch {
+          return `the held-out ${k} data is missing`
+        }
+      }
+    }
     // The reference validated against the paper's published curve, if declared.
     const rs: any = spec.params.reference_source ?? {}
     if (rs.cmd) {
@@ -412,6 +422,16 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       if (!rsRec) return "spec.params.reference_source is set — run it (anchor({which:'reference_source'})) so the reference is validated against the paper"
       const rsVals: any[] = Array.isArray(rsRec.values) ? rsRec.values : (rsRec.params?.values ?? [])
       const rstol = Number(rs.tol)
+      if (rsRec.data ?? rsRec.params?.data) {
+        for (const [dp, dh] of Object.entries((rsRec.data ?? rsRec.params?.data) as Record<string, string>)) {
+          try {
+            const cur2 = createHash("sha256").update(readFileSync(resolve(cfg.root, dp))).digest("hex")
+            if (cur2 !== dh) return `the paper data \`${dp}\` changed since the ref_source ran`
+          } catch {
+            return `the paper data \`${dp}\` is missing`
+          }
+        }
+      }
       if (Number.isFinite(rstol) && rsVals.length) {
         const rsMean = rsVals.map(Number).reduce((a, b) => a + b, 0) / rsVals.length
         if (rstol > 1e7 * Math.max(Math.abs(rsMean), 1)) return "reference_source.tol is far larger than the paper value — the check becomes vacuous"
@@ -449,7 +469,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
         return "the prediction's frozen params must equal the fit record's params — otherwise it is a refit"
       const cal = String(spec.params.held_out?.calibration ?? "")
       const test = String(spec.params.held_out?.test ?? "")
-      const names = (run: any, p: string) => !!p && (run?.argv ?? []).some((t: any) => String(t) === p || basename(String(t)) === basename(p))
+      const names = (run: any, p: string) => !!p && (run?.argv ?? []).some((t: any) => { const s = String(t); const v = s.includes("=") ? s.slice(s.indexOf("=") + 1) : s; return v === p || basename(v) === basename(p) })
       if (cal && !names(frun, cal)) return "the fit run must name the held-out calibration data (spec.held_out.calibration)"
       if (test && !names(prun, test)) return "the prediction run must name the held-out test data (spec.held_out.test)"
       const truth0 = Number(spec.params.prediction.truth)
@@ -615,16 +635,18 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             stderr: fd,
             detached: true,
           })
+          const h = { proc, logPath, argv, tree, started: Date.now(), cwd, env: input.env, timedOut: false }
           if (timeoutMs && timeoutMs > 0) {
             const t = setTimeout(() => {
+              h.timedOut = true
               try {
                 process.kill(-proc.pid, "SIGKILL")
               } catch {}
             }, timeoutMs)
-            ;(proc as any).__timer = t
+            void proc.exited.then(() => clearTimeout(t))
           }
           closeSync(fd)
-          detached.set(logPath, { proc, logPath, argv, tree, started: Date.now(), cwd, env: input.env })
+          detached.set(logPath, h)
           // Persist the handle so a config reload / restart does not lose the run.
           try {
             const cache = readCache(cachePath)
@@ -837,6 +859,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           argv: h.argv,
           tree_hash: h.tree,
           exit_code: typeof code === "number" ? code : 127,
+          timed_out: h.timedOut === true,
           peak_rss_kb: rss ? Number(rss[1]) : undefined,
           duration_s: +((Date.now() - h.started) / 1000).toFixed(3),
           log_path: h.logPath,
@@ -1145,9 +1168,12 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             const h1 = createHash("sha256").update(readFileSync(resolve(cfg.root, String(p.held_out.calibration)))).digest("hex")
             const h2 = createHash("sha256").update(readFileSync(resolve(cfg.root, String(p.held_out.test)))).digest("hex")
             if (h1 === h2) throw new Error("held_out calibration and test must differ in content")
+            p.held_out_hashes = { calibration: h1, test: h2 }
           }
           if (p.min_effect != null && !(Number.isFinite(Number(p.min_effect)) && Number(p.min_effect) > 0)) throw new Error("params.min_effect must be a positive number")
           if (p.min_effect == null) throw new Error("spec needs params.min_effect (the smallest effect worth detecting)")
+          if (p.anchor_exempt && !String(p.anchor_exempt.reason ?? "").trim()) throw new Error("anchor_exempt needs a reason")
+          if (p.reference_source_exempt && !String(p.reference_source_exempt.reason ?? "").trim()) throw new Error("reference_source_exempt needs a reason")
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
           if (p.convergence && !String(p.convergence.knob ?? "").trim()) throw new Error("params.convergence needs a knob (the refinement parameter)")
           if (cfg.limits.requireTargetConfirm) {
@@ -1189,6 +1215,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const rsc = spec?.params?.reference_source?.cmd
           if (Array.isArray(rsc) && norm(run.argv.join(" ")) !== norm(rsc.join(" "))) throw new Error("the ref_source log's argv must equal the spec's reference_source.cmd")
           if (!p.values.every((v: any) => logHasNumber(cfg.root, lp, v))) throw new Error("ref_source values must appear in its log")
+          p.data = dataHashes((run.argv ?? []).slice(1), cfg.root)
         }
         if (kind === "fit") {
           if (!String(p.coordinate ?? "").trim()) throw new Error("fit needs params.coordinate (where the parameters were fit)")
