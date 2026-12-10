@@ -72,13 +72,9 @@ autonomous work land is the *task interface*: a **contract** and a
   >1 resource) is `ask`/`deny` per `limits.compound_shell`, for research agents.
 - **Write scope**: a confined subagent may `edit` any path inside the project; the
   harness state dir is excluded (harness-owned); writes outside are `deny` (temp
-  dir and absolute `write_roots` excepted). `external_directory` is statically
-  allowed so the hook — not a blanket deny — applies the policy. The orchestrating
-  `research` agent is free.
-- **Read scope**: the hook sets `external_directory` (any access outside the
-  project) to `ask` unless `confine_reads=false`; the auto-approver leaves those
-  asks to the user, so a fresh run can't silently read prior work in a sibling
-  folder.
+  dir and absolute `write_roots` excepted). `external_directory` is allowed so the
+  hook — not a blanket deny — applies the policy. The orchestrating `research`
+  agent is free.
 - **Timeouts**: `run`/`run_tests` default to `limits.run_gate_seconds`; a hung
   command is killed and reported (`timed_out`), never blocks the task.
 - **Log preservation**: full logs on disk; the model sees a bounded tail; `log`

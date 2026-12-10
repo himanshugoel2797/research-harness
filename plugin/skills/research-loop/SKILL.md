@@ -22,8 +22,7 @@ probe; form a rough expectation of the answer. The fixture comes from here.
 
 **Keep recon inside the project.** Read outside only deliberately: a parent or
 sibling folder often holds a *previous attempt at the same task*, and reading it
-leaks the method. Reads outside are **permission-gated** (the harness asks before
-external access), so sweep the project root first; if you look outside, say so and
+leaks the method. Sweep the project root first; if you look outside, say so and
 re-derive rather than assert. If the task says "don't read outside", obey it.
 
 Then read the wider prior art (`scout`). First check the ground: is the project a

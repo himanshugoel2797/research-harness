@@ -24,9 +24,7 @@ and reading it leaks the method — you stop deriving and start remembering. So:
 - Sweep the **project root** first; that is where the machinery belongs (the task
   clones what it needs).
 - If you do look outside, list the neighbours and ask *is this prior work on this
-  same task?* If the task says "don't read outside", obey it literally. (Reads
-  outside the project are **permission-gated**: the harness asks before any
-  `external_directory` access, so stepping out is deliberate by construction.)
+  same task?* If the task says "don't read outside", obey it literally.
 - **Say what you read.** State plainly whether your "expectation" is your own
   derivation or lifted from prior work, and re-derive rather than assert it.
 
