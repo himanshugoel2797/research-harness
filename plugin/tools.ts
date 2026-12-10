@@ -50,6 +50,15 @@ function std(xs: number[]): number {
   return Math.sqrt(xs.reduce((a, b) => a + (b - m) * (b - m), 0) / (n - 1))
 }
 
+/** True when a value appears numerically among the command's tokens — the program
+ *  merely relays its argument rather than computing it (e.g. `echo 3.14`). */
+function cmdRelaysValue(cmd: string, values: number[]): boolean {
+  const nums = cmd
+    .split(" ")
+    .flatMap((t) => (t.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).map(Number))
+  return values.some((v) => nums.some((n) => Math.abs(n - v) <= Math.max(1e-9, Math.abs(v) * 1e-9)))
+}
+
 /** Best-effort "the anchor cmd is agent code (a shim)": the *program* is a repo file or
  *  a non-system path (e.g. /tmp, ~/bin); or the interpreter runs inline code (`-c`) or a
  *  repo module (`-m`); or an argument is a repo file or a source script. A pre-existing
@@ -693,6 +702,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           }
         }
         if (!values.length) throw new Error(`the anchor produced no parseable number (parse=${JSON.stringify(parse)}, exit ${res.code})`)
+        if (cmdRelaysValue(argv.join(" "), values)) throw new Error("the anchor value appears in the cmd — the program relays its argument; use a program that computes it")
         appendProv(provPath, {
           ts: new Date().toISOString(),
           kind: which === "external" ? "anchor" : "ref_source",
@@ -1117,8 +1127,9 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const er = spec?.params?.external_reference
           const cmd = Array.isArray(er?.cmd) ? er.cmd.join(" ") : ""
           if (cmd && norm(run.argv.join(" ")) !== norm(cmd)) throw new Error("the anchor log's argv must equal the spec's external_reference.cmd (no smuggled args)")
-          const toks = new Set(cmd.split(" ").filter(Boolean))
-          if (cmd && vals.some((v: any) => toks.has(String(v)))) throw new Error("the anchor value appears literally in the cmd — the program just echoes its argument; use a program that computes it")
+          const cmd2 = cmd
+          if (cmd2 && cmdRelaysValue(cmd2, vals.map(Number)))
+            throw new Error("the anchor value appears numerically in the cmd — the program just relays its argument; use a program that computes it")
           if (!vals.every((v: any) => logHasNumber(cfg.root, lp, v))) throw new Error("anchor values must appear in its log — they must be measured")
           if (er && Array.isArray(er.cmd) && !er.shim) {
             const shim = anchorShimProblem(er.cmd.map(String), cfg.root)

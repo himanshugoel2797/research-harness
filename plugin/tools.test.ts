@@ -890,13 +890,13 @@ test("the anchor tool machine-reads the external program's stdout", async () => 
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
   addSignoff(p)
   await tools.record.execute(
-    { kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: ["echo", "anchor=4.2"], parse: "anchor=([0-9.]+)", source: "t", tol: 0.1 } } },
+    { kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: ["expr", "2", "*", "3"], parse: "(\\d+)", source: "t", tol: 0.1 } } },
     c("architect"),
   )
   const out = await tools.anchor.execute({}, c("verifier"))
-  expect(JSON.parse(String(out.content)).values).toEqual([4.2])
+  expect(JSON.parse(String(out.content)).values).toEqual([6])
   const recs = readFileSync(p, "utf8").trim().split("\n").map((l) => JSON.parse(l))
-  expect(recs.some((r) => r.kind === "anchor" && r.values?.[0] === 4.2)).toBe(true)
+  expect(recs.some((r) => r.kind === "anchor" && r.values?.[0] === 6)).toBe(true)
 })
 
 test("parity match requires the candidate to match the external anchor", async () => {
@@ -931,15 +931,15 @@ test("record({kind:'anchor'}) is validated (values + a produced log from the spe
   const root = mkd(join(tmpdir(), "rh-anchorrec-"))
   const { tools, cfg } = setup(root)
   addSignoff(statePaths(cfg).provPath)
-  await tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: ["printf", "3.14\\n"], parse: "([0-9.]+)", source: "t", tol: 1 } } }, c("architect"))
+  await tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: ["expr", "1", "+", "1"], parse: "(\\d+)", source: "t", tol: 1 } } }, c("architect"))
   await expect(tools.record.execute({ kind: "anchor", params: { values: [1] } }, c("verifier"))).rejects.toThrow(/log_path/)
-  const r = await tools.run.execute({ command: "printf", args: ["3.14\\n"] }, c())
+  const r = await tools.run.execute({ command: "expr", args: ["1", "+", "1"] }, c())
   const lp = JSON.parse(String(r.content)).log_path
-  await expect(tools.record.execute({ kind: "anchor", params: { values: [3.14], log_path: lp } }, c("verifier"))).resolves.toBeDefined()
+  await expect(tools.record.execute({ kind: "anchor", params: { values: [2], log_path: lp } }, c("verifier"))).resolves.toBeDefined()
   await expect(tools.record.execute({ kind: "anchor", params: { values: [9], log_path: lp } }, c("verifier"))).rejects.toThrow(/measured|appear/)
   const r2 = await tools.run.execute({ command: "true", args: [] }, c())
   const lp2 = JSON.parse(String(r2.content)).log_path
-  await expect(tools.record.execute({ kind: "anchor", params: { values: [3.14], log_path: lp2 } }, c("verifier"))).rejects.toThrow(/external_reference/)
+  await expect(tools.record.execute({ kind: "anchor", params: { values: [2], log_path: lp2 } }, c("verifier"))).rejects.toThrow(/external_reference/)
 })
 
 test("the anchor tool flags a program created after the spec (name-before-create)", async () => {
@@ -1061,7 +1061,7 @@ test("the anchor must predate the oracle", async () => {
   const ref = join(root, "ref.py")
   writeFileSync(ref, "r")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, external_reference: { cmd: ["echo", "5"], parse: "(\\d+)", source: "t", tol: 1e6 } } }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, external_reference: { cmd: ["expr", "2", "+", "3"], parse: "(\\d+)", source: "t", tol: 1e6 } } }) + "\n")
   writeFileSync(join(root, "f.log"), "1.0")
   writeFileSync(join(root, "a.log"), "2.0")
   writeFileSync(join(root, "b.log"), "2.0")
