@@ -1059,6 +1059,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           }
           if (p.prediction) {
             if (!String(p.prediction.coordinate ?? "").trim()) throw new Error("params.prediction needs a coordinate (a held-out quantity not fit)")
+            if (!p.held_out) throw new Error("params.prediction needs params.held_out {calibration, test} — a prediction without a held-out split is unbound")
             if (!String(p.prediction.fit_coordinate ?? "").trim()) throw new Error("params.prediction needs fit_coordinate (where the params were fit)")
             if (String(p.prediction.coordinate) === String(p.prediction.fit_coordinate)) throw new Error("prediction coordinate must differ from fit_coordinate (a held-out point)")
             if (!Number.isFinite(Number(p.prediction.truth))) throw new Error("params.prediction needs a numeric truth (the held-out value)")
@@ -1116,6 +1117,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const er = spec?.params?.external_reference
           const cmd = Array.isArray(er?.cmd) ? er.cmd.join(" ") : ""
           if (cmd && norm(run.argv.join(" ")) !== norm(cmd)) throw new Error("the anchor log's argv must equal the spec's external_reference.cmd (no smuggled args)")
+          const toks = new Set(cmd.split(" ").filter(Boolean))
+          if (cmd && vals.some((v: any) => toks.has(String(v)))) throw new Error("the anchor value appears literally in the cmd — the program just echoes its argument; use a program that computes it")
           if (!vals.every((v: any) => logHasNumber(cfg.root, lp, v))) throw new Error("anchor values must appear in its log — they must be measured")
           if (er && Array.isArray(er.cmd) && !er.shim) {
             const shim = anchorShimProblem(er.cmd.map(String), cfg.root)

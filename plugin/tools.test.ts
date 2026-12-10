@@ -931,15 +931,15 @@ test("record({kind:'anchor'}) is validated (values + a produced log from the spe
   const root = mkd(join(tmpdir(), "rh-anchorrec-"))
   const { tools, cfg } = setup(root)
   addSignoff(statePaths(cfg).provPath)
-  await tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: ["echo", "1"], parse: "(\\d+)", source: "t", tol: 1 } } }, c("architect"))
+  await tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: ["printf", "3.14\\n"], parse: "([0-9.]+)", source: "t", tol: 1 } } }, c("architect"))
   await expect(tools.record.execute({ kind: "anchor", params: { values: [1] } }, c("verifier"))).rejects.toThrow(/log_path/)
-  const r = await tools.run.execute({ command: "echo", args: ["1"] }, c())
+  const r = await tools.run.execute({ command: "printf", args: ["3.14\\n"] }, c())
   const lp = JSON.parse(String(r.content)).log_path
-  await expect(tools.record.execute({ kind: "anchor", params: { values: [1], log_path: lp } }, c("verifier"))).resolves.toBeDefined()
+  await expect(tools.record.execute({ kind: "anchor", params: { values: [3.14], log_path: lp } }, c("verifier"))).resolves.toBeDefined()
   await expect(tools.record.execute({ kind: "anchor", params: { values: [9], log_path: lp } }, c("verifier"))).rejects.toThrow(/measured|appear/)
   const r2 = await tools.run.execute({ command: "true", args: [] }, c())
   const lp2 = JSON.parse(String(r2.content)).log_path
-  await expect(tools.record.execute({ kind: "anchor", params: { values: [1], log_path: lp2 } }, c("verifier"))).rejects.toThrow(/external_reference/)
+  await expect(tools.record.execute({ kind: "anchor", params: { values: [3.14], log_path: lp2 } }, c("verifier"))).rejects.toThrow(/external_reference/)
 })
 
 test("the anchor tool flags a program created after the spec (name-before-create)", async () => {
