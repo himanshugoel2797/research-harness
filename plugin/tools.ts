@@ -1086,6 +1086,17 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (!p.params || typeof p.params !== "object" || !Object.keys(p.params).length) throw new Error("fit needs params.params (the fitted parameters)")
           if (!p.log_path) throw new Error("fit needs params.log_path (a produced run whose log reports the fit)")
         }
+        if (kind === "anchor") {
+          const vals = Array.isArray(p.values) ? p.values : null
+          if (!vals || !vals.length || vals.some((v: any) => !Number.isFinite(Number(v)))) throw new Error("anchor needs params.values (numeric, machine-read from the program)")
+          if (!p.log_path || !existsSync(resolve(cfg.root, String(p.log_path)))) throw new Error("anchor needs params.log_path (a produced run) — a typed value is not an anchor")
+          const spec = recs.filter((r) => r.kind === "spec").at(-1)
+          const er = spec?.params?.external_reference
+          if (er && Array.isArray(er.cmd) && !er.shim) {
+            const shim = anchorShimProblem(er.cmd.map(String), cfg.root)
+            if (shim) throw new Error(`anchor: ${shim}`)
+          }
+        }
         // A verdict written through `record` must clear the same gate as the `verdict`
         // tool, or the gate is bypassable.
         if (kind === "verdict") {

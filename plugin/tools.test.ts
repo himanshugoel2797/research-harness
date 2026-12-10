@@ -927,6 +927,15 @@ test("parity match requires the candidate to match the external anchor", async (
   ).rejects.toThrow(/match|disagree/)
 })
 
+test("record({kind:'anchor'}) is validated (values + a produced log)", async () => {
+  const root = mkd(join(tmpdir(), "rh-anchorrec-"))
+  const { tools } = setup(root)
+  await expect(tools.record.execute({ kind: "anchor", params: { values: [1] } }, c("verifier"))).rejects.toThrow(/log_path/)
+  const r = await tools.run.execute({ command: "echo", args: ["x"] }, c())
+  const lp = JSON.parse(String(r.content)).log_path
+  await expect(tools.record.execute({ kind: "anchor", params: { values: [1], log_path: lp } }, c("verifier"))).resolves.toBeDefined()
+})
+
 test("the anchor tool flags a program created after the spec (name-before-create)", async () => {
   const root = mkd(join(tmpdir(), "rh-anchorlate-"))
   const { tools, cfg } = setup(root)
