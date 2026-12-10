@@ -303,7 +303,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
       "options": {
         "python": ".env/bin/python",          // else auto-detected, else python3
         "test_command": ["python", "-m", "pytest", "-q"], // else auto-detected
-        "models": { "verifier": "provider/model" }, // per-role model; set a *different* model for `verifier` so the independent read isn't the same model
+        "models": { "verifier": "provider/model" }, // per-role model; by default every role uses `main` — set a *different* model for `verifier` so its read isn't the same model
         "subagent_steps": { "implementer": 40 }, // per-role step cap
         "write_roots": [],                     // extra writable paths outside the project
         "role_write_roots": { "checker": ["tests"] }, // pin a role's writes

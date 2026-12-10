@@ -63,8 +63,8 @@ is denied until the frame has both.
 ## 1. Spec (the contract), grounded in the frame
 
 The spec (default `specs/<task>.md`, or the path the task names), via the
-`architect`, must contain: **Goal**; **Task class** (`numeric | refactor | security
-| ui | data | proof | literature` — selects the validation recipe); **Gap**;
+`architect`, must contain: **Goal**; **Task class** (`numeric | resource | refactor
+| security | ui | data | proof | literature` — selects the validation recipe); **Gap**;
 **Hypothesis**; **Falsification criterion**; **Baseline** (the reproduced command +
 number); **Decomposition** (ordered milestones); **Contract** (interfaces, files, a
 **style anchor** — "follow `<existing file>`"); **Constraints**; **Definition of

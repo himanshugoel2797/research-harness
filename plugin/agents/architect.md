@@ -12,7 +12,7 @@ and the repo:
    name the file explicitly — the style anchor.
 2. Write the spec (default `specs/<task>.md`, or the path the task names) with:
    - **Goal** — one sentence.
-   - **Task class** — `numeric | refactor | security | ui | data | proof | literature`
+   - **Task class** — `numeric | resource | refactor | security | ui | data | proof | literature`
      (picks the validation recipe; see the `validation` skill).
    - **Gap** — what is unknown / unaddressed, from the literature.
    - **Novelty** — the closest prior art and why this is not already done.

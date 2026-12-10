@@ -462,20 +462,19 @@ function oracleGate(
   // A cross-check script (any argv token that resolves in-tree, e.g. `python cross.py`) that
   // names a candidate module may *be* the candidate (shared bugs).
   const ccProg = (ccRun.argv ?? []).map(String).find((a) => /\.(py|js|ts|mjs|cjs|rb|pl|sh)$/i.test(a) && existsSync(resolve(cfg.root, a)))
-  if (ccProg && !spec.params.reference_independent) {
+  if (ccProg && !spec.params.reference_independent && input.attest?.reference_independent !== true) {
     const rip = referenceImportsCandidate(ccProg, files, cfg.root)
     if (rip) return { problem: `the cross-check may reuse the candidate's code (${rip}) — it must be an independent method`, ctx: null }
   }
   // The verifier must *re-execute* the oracle itself (not just read the checker's record),
   // after the oracle ran — a fresh execution.
-  const vrun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && r.agent === "verifier" && ts(r) >= ts(cand) && argvMatches(scmd, r.argv))
-  if (!vrun) return { problem: "the verifier must re-run the oracle itself — record a `run` of the spec's oracle_cmd so the verdict rests on an independent execution", ctx: null }
-  if (vrun.exit_code !== 0) return { problem: "the verifier's re-run exited nonzero — it did not reproduce the oracle", ctx: null }
-  if ((cand.params.logs as any[]).some((l) => resolve(cfg.root, String(l)) === resolve(cfg.root, String(vrun.log_path))))
-    return { problem: "the verifier's re-run must produce its *own* log (not reuse a seed log)", ctx: null }
+  const vruns = recs.filter((r) => (r.kind === "run" || r.kind === "run_tests") && r.agent === "verifier" && ts(r) >= ts(cand) && argvMatches(scmd, r.argv))
+  // a successful one (a `cached_pass` has no exit_code) — the *last*, so a later success wins
+  const vrun = vruns.filter((r) => r.exit_code == null || r.exit_code === 0).at(-1)
+  if (!vrun) return { problem: "the verifier must successfully re-run the oracle itself (a `run` of the spec's oracle_cmd, exit 0) — the verdict rests on an independent execution", ctx: null }
   const vtol = Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6)
   if (!logConfirms(cfg.root, String(vrun.log_path), mean, vtol))
-    return { problem: "the verifier's re-run must confirm the oracle's result — its log does not reproduce the mean", ctx: null }
+    return { problem: "the verifier's re-run must reproduce the oracle's result — its log does not report the mean", ctx: null }
   if (vrun.tree_hash && vrun.tree_hash !== cur) return { problem: "stale verifier re-run: it ran on a different tree — re-run the oracle", ctx: null }
   const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
   if (refLogs.includes(resolve(cfg.root, cc))) return { problem: "cross_check_log must differ from the reference logs (the cross-check must not be the reference)", ctx: null }
@@ -524,10 +523,13 @@ function effectProblem(
   for (const pr of Array.isArray(spec.params.properties) ? spec.params.properties : []) {
     const val = Number(cand.params?.properties?.[pr.name])
     if (!Number.isFinite(val)) return `spec declares property \`${pr.name}\` — record its measured value in oracle.params.properties.${pr.name}`
-    if (vacuous(Number(pr.max), val, 0, cfg.limits.vacuousFactor)) return `property \`${pr.name}\` bound (${pr.max}) is far larger than the value (${val}) — the bound is vacuous`
+    const base = Number(pr.baseline)
+    if (vacuous(Number(pr.max), Number.isFinite(base) ? base : val, 0, cfg.limits.vacuousFactor))
+      return `property \`${pr.name}\` bound (${pr.max}) is far larger than the value — the bound is vacuous`
     if (!(cand.params.logs as any[]).some((l) => logHasNumberWithin(cfg.root, String(l), val, Math.max(1e-9, Math.abs(val) * 1e-9))))
       return `property \`${pr.name}\` (${val}) must appear in a produced seed log — it must be measured`
     if (val > Number(pr.max)) return `property \`${pr.name}\` (${val}) exceeds its bound (${pr.max}) — the change does not meet the spec`
+    if (Number.isFinite(base) && !(val < base)) return `property \`${pr.name}\` (${val}) is not below its baseline (${base}) — the resource was not cut`
   }
   // For an improvement task the control must be the *unchanged* solution, so any
   // number it reports must be the baseline's.
@@ -681,9 +683,11 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     {
       const a: any = input.attest
       if (!a || typeof a !== "object") return "a verdict needs an `attest` — the verifier's read of {reference_independent, anchor_external, control_valid, log_confirms}"
-      for (const k of ["reference_independent", "control_valid", "log_confirms"] as const)
+      for (const k of ["control_valid", "log_confirms"] as const)
         if (a[k] !== true) return `the verifier must attest \`${k}\` (read it and confirm) — attest.${k} is not true`
       if (hasAnchor && a.anchor_external !== true) return "the verifier must attest `anchor_external` (read the anchor program) — attest.anchor_external is not true"
+      // `reference_independent` is optional: if omitted, the reference-import heuristic governs;
+      // if set true, it overrides the heuristic (the verifier's read wins).
     }
     const anchorMean = hasAnchor ? anchorVals.map(Number).reduce((a, b) => a + b, 0) / anchorVals.length : NaN
     if (hasAnchor && vacuous(atol, anchorMean, spread, cfg.limits.vacuousFactor))
@@ -1256,7 +1260,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           cross_check_log: { type: "string", description: "log_path of an *independent* cross-check run (a different command/method)." },
           attest: {
             type: "object",
-            description: "The verifier's own read of the semantic properties a regex cannot judge (all must be true for a positive verdict).",
+            description: "The verifier's own read of the semantic properties a regex cannot judge (required for every verdict; `reference_independent` is optional).",
             properties: {
               reference_independent: { type: "boolean", description: "you read the reference — it does not reuse the candidate's code" },
               anchor_external: { type: "boolean", description: "you read the anchor program — it computes an external value" },
@@ -1366,11 +1370,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           })
           if (need.length || !Array.isArray(p.files) || !p.files.length)
             throw new Error(`spec must carry params.task_class, params.files, params.reference, params.oracle_cmd, params.tolerances (missing: ${[...need, ...(Array.isArray(p.files) && p.files.length ? [] : ["files"])].join(", ")})`)
-          const TASK_CLASSES = ["numeric", "resource", "categorical"]
+          const TASK_CLASSES = ["numeric", "resource", "refactor", "security", "ui", "data", "proof", "literature"]
           if (!TASK_CLASSES.includes(String(p.task_class)))
             throw new Error(`params.task_class must be one of ${TASK_CLASSES.join("|")} (got "${p.task_class}")`)
           if (String(p.task_class) === "resource" && !(Array.isArray(p.properties) && p.properties.length))
-            throw new Error("a `resource` task must declare params.properties:[{name,max}] — the resource bound is the point")
+            throw new Error("a `resource` task must declare params.properties:[{name,max,baseline?}] — the resource bound is the point")
           if (!Number.isFinite(tolScaled(p.tolerances, 1)))
             throw new Error("spec params.tolerances must be a number or an object with a numeric `rel`/`abs`")
           // The external anchor: correctness is bound outside the repo (unless exempted).
@@ -1469,7 +1473,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           }
           // Enforce the anchor binding here too, so the agent learns the ordering at
           // record time rather than only at the verdict. Same helper — no drift.
-          const spec0 = recs.filter((r) => r.kind === "spec").at(-1)
+          const spec0 = recs.filter((r) => r.kind === "spec" && String(r.ts ?? "") >= lastDone(recs)).at(-1)
           const abp = anchorBindingProblem(recs, spec0, ts, String(context.agent ?? ""), cfg)
           if (abp) throw new Error(`oracle record rejected: ${abp}`)
         }

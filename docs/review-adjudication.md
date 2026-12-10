@@ -94,6 +94,15 @@ the verifier be a *different model*, so the independent read isn't the same mode
 verdict now uses the **current** spec/frame (after `lastDone`), matching the edit gate;
 `task_class` is validated and a `resource` task must declare `properties`.
 
+**Round 4 (round-3 residue):** `task_class` enum now matches the documented list (a
+documented class was being rejected) + `resource` documented; the reference regex is
+*alive* again — `reference_independent` is optional in the attest (omit → the regex
+decides; `true` → the verifier overrides); the cross-check-import veto consults the
+attest too; the re-run selects the *last successful* run (order-insensitive; a
+`cached_pass` has no exit code); the oracle-record gate uses the *current* spec (no
+drift); `properties` gains a `baseline` (a real cut, not just a ceiling); the attest
+schema description and the `models.verifier` doc are accurate.
+
 ## Patterns checked (from the review history)
 
 | Pattern | Status |

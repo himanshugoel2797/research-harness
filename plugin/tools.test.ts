@@ -1721,9 +1721,11 @@ test("a cross-check that imports the candidate is flagged as not independent", a
   w({ kind: "run", log_path: join(root, "cross.log"), argv: ["python", "xcheck.py"], exit_code: 0 })
   await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   verifierRerun(p, root)
-  await expect(
-    tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }, c()),
-  ).rejects.toThrow(/cross-check/)
+  const v = { pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }
+  // the verifier vetoes independence -> the cross-check-import heuristic rejects
+  await expect(tools.verdict.execute({ ...v, attest: { ...ATT, reference_independent: false } }, c())).rejects.toThrow(/cross-check/)
+  // the verifier attests the reference independent -> it overrides the heuristic
+  await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
 })
 
 test("allow_relay accepts a relaying anchor program", async () => {
@@ -1907,7 +1909,7 @@ test("the verifier's re-run must confirm the oracle's mean", async () => {
   mkdirSync(dirname(lp), { recursive: true })
   writeFileSync(lp, "result 9.0")
   w({ ts: new Date().toISOString(), kind: "run", agent: "verifier", log_path: lp, argv: ["true"], exit_code: 0 })
-  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/confirm/)
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/reproduce|confirm/)
 })
 
 test("anchor_external is not required when the spec has no anchor", async () => {
@@ -1943,4 +1945,29 @@ test("task_class is validated, and a resource task must declare a property", asy
   await expect(p({ task_class: "nonsense" })).rejects.toThrow(/task_class/)
   await expect(p({ task_class: "resource" })).rejects.toThrow(/properties/)
   await expect(p({ task_class: "resource", properties: [{ name: "rss", max: 10 }] })).resolves.toBeDefined()
+})
+
+test("a failed verifier re-run before a successful one does not reject", async () => {
+  const root = mkd(join(tmpdir(), "rh-vrorder-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  addSpec(p, root)
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  addControl(p, root)
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
+  const bad = join(root, ".research", "logs", "bad.log")
+  mkdirSync(dirname(bad), { recursive: true })
+  writeFileSync(bad, "result 2.0")
+  w({ ts: new Date().toISOString(), kind: "run", agent: "verifier", log_path: bad, argv: ["true"], exit_code: 1 })
+  verifierRerun(p, root) // the later, successful one
+  await expect(tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }, c())).resolves.toBeDefined()
 })
