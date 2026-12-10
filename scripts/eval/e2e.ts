@@ -38,7 +38,7 @@ function setup(root: string, limits: Record<string, any> = {}) {
   const cfg = {
     root,
     paths: { writeRoots: [root], roleWriteRoots: {}, stateDir: ".research" },
-    limits: { runGateSeconds: 60, requireReplication: true, minSeeds: 2, requireAnchor: true, ...limits },
+    limits: { runGateSeconds: 60, requireReplication: true, minSeeds: 2, requireAnchor: true, vacuousFactor: 1e7, ...limits },
     env: { python: "python3", test: ["true"] },
   } as unknown as ResearchConfig
   registerTools(ctx, cfg)

@@ -88,6 +88,12 @@ verdict (a `refuted` asserts `cand≈ref` too); `properties` gets a vacuity guar
 read across seed logs, and `record({kind:"verdict"})` persists the `attest`; and the
 `answer`-`via` regression (the headless escape was broken) is fixed.
 
+**Round 3 (remaining concrete items):** `limits.vacuous_factor` (default 1e7) makes the
+vacuity scale configurable per problem; `models.verifier` (existing `models` map) lets
+the verifier be a *different model*, so the independent read isn't the same model; the
+verdict now uses the **current** spec/frame (after `lastDone`), matching the edit gate;
+`task_class` is validated and a `resource` task must declare `properties`.
+
 ## Patterns checked (from the review history)
 
 | Pattern | Status |

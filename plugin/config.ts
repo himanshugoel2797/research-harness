@@ -25,6 +25,7 @@ export interface ResearchConfig {
     requireAnchor: boolean
     minSeeds: number
     maxAttempts: number
+    vacuousFactor: number
     subagentSteps: Record<string, number>
   }
   paths: { writeRoots: string[]; roleWriteRoots: Record<string, string[]>; stateDir: string }
@@ -170,6 +171,7 @@ export function loadConfig(ctx: any): ResearchConfig {
       requireAnchor: bool(o.require_anchor, true),
       minSeeds: Math.max(2, Math.floor(num(o.min_seeds, 3))),
       maxAttempts: Math.max(0, Math.floor(num(o.max_attempts, 5))),
+      vacuousFactor: Math.max(1, num(o.vacuous_factor, 1e7)),
       subagentSteps: steps,
     },
     paths: {

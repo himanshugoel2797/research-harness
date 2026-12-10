@@ -76,3 +76,13 @@ test("state_dir is normalised so git-ignore works", () => {
   expect(loadConfig(ctx({ state_dir: "./state" })).paths.stateDir).toBe("state")
   expect(loadConfig(ctx({ state_dir: ".." })).paths.stateDir).toBe(".research")
 })
+
+test("models can target a specific role (e.g. the verifier) and vacuous_factor is configurable", () => {
+  const root = mkd(join(tmpdir(), "rh-cfg-"))
+  const cfg = loadConfig({ location: { directory: root }, options: { models: { verifier: "anthropic/claude-opus-4", main: "x/y" }, vacuous_factor: 1e4 } })
+  expect(cfg.models.verifier).toBe("anthropic/claude-opus-4")
+  expect(cfg.models.main).toBe("x/y")
+  expect(cfg.limits.vacuousFactor).toBe(1e4)
+  const dflt = loadConfig({ location: { directory: root }, options: {} })
+  expect(dflt.limits.vacuousFactor).toBe(1e7)
+})

@@ -38,7 +38,7 @@ function setup(root: string, limits: Record<string, any> = {}) {
   const cfg = {
     root,
     paths: { writeRoots: [], roleWriteRoots: {}, stateDir: ".research" },
-    limits: { runGateSeconds: 60, requireReplication: true, minSeeds: 2, ...limits },
+    limits: { runGateSeconds: 60, requireReplication: true, minSeeds: 2, vacuousFactor: 1e7, ...limits },
     env: { python: "python3", test: ["true"] },
   } as unknown as ResearchConfig
   registerTools(ctx, cfg)
@@ -728,7 +728,7 @@ test("a concluding verdict needs a spec record, and the oracle must cite its ref
     const { root, tools, p } = mk("rh-nospec-")
     await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   verifierRerun(p, root)
-    await expect(tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }, c())).rejects.toThrow(/spec record/)
+    await expect(tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }, c())).rejects.toThrow(/spec/)
   }
   // reference must be the spec's
   {
@@ -1585,8 +1585,11 @@ test("the anchor pins the data file it reads (re-checked at the verdict)", async
   verifierRerun(p, root)
   const v = { pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }
   await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
-  // change the anchor's input, then re-record the oracle (so only the *anchor's* pin fires)
+  // change the anchor's input, re-record the spec (the first verdict is now the boundary) and a
+  // fresh anchor whose *pin* is stale, then the oracle
   writeFileSync(join(root, "data.txt"), "6")
+  appendFileSync(p, JSON.stringify({ ts: new Date().toISOString(), kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 1, min_effect: 0.1, external_reference: { cmd: ["cat", "data.txt"], shim: true, parse: "(\\d+)", source: "t", tol: 1 }, reference_source_exempt: { reason: "t" } } }) + "\n")
+  appendFileSync(p, JSON.stringify({ ts: new Date().toISOString(), kind: "anchor", agent: "verifier", values: [5], source: "t", cmd: ["cat", "data.txt"], data: { "data.txt": "deadbeef" } }) + "\n")
   await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [5.0, 5.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [5.0, 5.0], reference_logs: refRuns(p, root, [5.0, 5.0]), tolerance: 0.01 } }, c("checker"))
   verifierRerun(p, root)
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/changed/)
@@ -1930,4 +1933,14 @@ test("anchor_external is not required when the spec has no anchor", async () => 
   verifierRerun(p, root)
   // anchor_external omitted (false) — accepted, since there is no anchor
   await expect(tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: { ...ATT, anchor_external: false } }, c())).resolves.toBeDefined()
+})
+
+test("task_class is validated, and a resource task must declare a property", async () => {
+  const root = mkd(join(tmpdir(), "rh-taskclass-"))
+  const { tools, cfg } = setup(root)
+  addSignoff(statePaths(cfg).provPath)
+  const p = (extra: any) => tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, min_effect: 0.1, anchor_exempt: { reason: "t" }, ...extra } }, c("architect"))
+  await expect(p({ task_class: "nonsense" })).rejects.toThrow(/task_class/)
+  await expect(p({ task_class: "resource" })).rejects.toThrow(/properties/)
+  await expect(p({ task_class: "resource", properties: [{ name: "rss", max: 10 }] })).resolves.toBeDefined()
 })

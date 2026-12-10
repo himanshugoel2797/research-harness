@@ -303,7 +303,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
       "options": {
         "python": ".env/bin/python",          // else auto-detected, else python3
         "test_command": ["python", "-m", "pytest", "-q"], // else auto-detected
-        "models": { "verifier": "provider/model" }, // per-role model (an OpenCode "provider/model" id); "main" = default
+        "models": { "verifier": "provider/model" }, // per-role model; set a *different* model for `verifier` so the independent read isn't the same model
         "subagent_steps": { "implementer": 40 }, // per-role step cap
         "write_roots": [],                     // extra writable paths outside the project
         "role_write_roots": { "checker": ["tests"] }, // pin a role's writes
@@ -321,6 +321,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "require_anchor": true,                // require an executed external anchor
         "min_seeds": 3,                        // minimum distinct seeds for a PASS
         "max_attempts": 5,                     // verdicts per frame before a forced re-frame (0 = unlimited)
+        "vacuous_factor": 1e7,                 // a tolerance > factor×scale is "vacuous" — tune to your problem
         "require_verdict": true,               // nudge if idle with no PASS
         "freeze_spec": true                    // only the architect may revise a spec
       } }

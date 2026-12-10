@@ -121,11 +121,11 @@ function programPath(p: string, root: string): string | null {  if (!p || p.star
 
 /** True when a value appears numerically among the command's tokens — the program
  *  merely relays its argument rather than computing it (e.g. `echo 3.14`). */
-// A tolerance far larger than the data it is compared against is vacuous.
-const VACUOUS = 1e7
+// A tolerance far larger than the data it is compared against is vacuous. The factor is
+// `limits.vacuous_factor` — the researcher sets what scale of difference is vacuous here.
 /** Is `tol` so large (vs `scale` and any observed `noise`) that the check is vacuous? */
-const vacuous = (tol: number, scale: number, noise = 0): boolean =>
-  Number.isFinite(tol) && tol > VACUOUS * Math.max(Math.abs(scale), Math.abs(noise), 1e-6)
+const vacuous = (tol: number, scale: number, noise = 0, factor = 1e7): boolean =>
+  Number.isFinite(tol) && tol > factor * Math.max(Math.abs(scale), Math.abs(noise), 1e-6)
 
 function cmdRelaysValue(cmd: string, values: number[]): boolean {
   const nums = cmd
@@ -246,7 +246,7 @@ function appendProv(provPath: string, rec: Record<string, unknown>): void {
  *  *executed* evidence: a `cmd`, >=`minSeeds` distinct seeds, a numeric result per
  *  seed, a distinct *produced* run log per seed whose run executes `cmd` and which
  *  contains that result, and — for a degenerate spread — distinct seed invocations. */
-export function oracleProblem(rec: any, recs: any[], root: string, produced: Set<string>, minSeeds: number): string | null {
+export function oracleProblem(rec: any, recs: any[], root: string, produced: Set<string>, minSeeds: number, vacFactor = 1e7): string | null {
   const p = rec?.params ?? {}
   const cmd = Array.isArray(p.cmd) ? p.cmd.join(" ") : String(p.cmd ?? "")
   if (!cmd) return "needs params.cmd: the command the oracle ran (so the seed runs are tied to it)"
@@ -294,7 +294,7 @@ export function oracleProblem(rec: any, recs: any[], root: string, produced: Set
   if (p.tolerance != null) {
     const tol = Number(p.tolerance)
     const mean = nums.reduce((a, b) => a + b, 0) / nums.length
-    if (vacuous(tol, mean, spread))
+    if (vacuous(tol, mean, spread, vacFactor))
       return `params.tolerance (${tol}) is far larger than the data (spread ${spread.toPrecision(3)}, |mean| ${Math.abs(mean).toPrecision(3)}) — the effect check becomes vacuous`
   }
   if (seeds.length >= 2 && spread === 0) {
@@ -378,7 +378,7 @@ function predictionProblem(recs: any[], spec: any, cfg: ResearchConfig, cur: str
   }
   const truth = Number(spec.params.prediction.truth)
   const ptol = Number(spec.params.prediction.tol)
-  if (vacuous(ptol, truth)) return `prediction.tol (${ptol}) is far larger than the truth (${truth}) — the prediction check is vacuous`
+  if (vacuous(ptol, truth, 0, cfg.limits.vacuousFactor)) return `prediction.tol (${ptol}) is far larger than the truth (${truth}) — the prediction check is vacuous`
   if (Math.abs(Number(pr.params?.value) - truth) > ptol)
     return `the held-out prediction (${pr.params?.value}) is off the truth (${truth} ± ${ptol}) — the candidate does not predict the held-out coordinate`
   return null
@@ -402,7 +402,7 @@ function oracleGate(
   const cand = recs.filter((r) => r.kind === "oracle" && ts(r) >= minTs).at(-1)
   if (!cand) return { problem: "no `oracle` record — a verdict needs an executed oracle", ctx: null }
   const minSeeds = cfg.limits.requireReplication ? cfg.limits.minSeeds : 1
-  const prob = oracleProblem(cand, recs, cfg.root, producedLogs, minSeeds)
+  const prob = oracleProblem(cand, recs, cfg.root, producedLogs, minSeeds, cfg.limits.vacuousFactor)
   if (prob) return { problem: `verdict requires a fresh \`oracle\` record (after the last spec/verdict): ${prob}`, ctx: null }
   const candLogs = (cand.params.logs as any[]).map((l) => resolve(cfg.root, String(l)))
   if (!candLogs.includes(resolve(cfg.root, ol))) return { problem: "oracle_log must be one of the fresh oracle's own params.logs (not an unrelated run)", ctx: null }
@@ -412,8 +412,8 @@ function oracleGate(
   const refMean = rnums.reduce((a, b) => a + b, 0) / rnums.length
   const spread = std(nums)
   // The oracle must run the command the *spec* named, against the spec's reference.
-  const spec = recs.filter((r) => r.kind === "spec").at(-1)
-  if (!spec) return { problem: "no spec record — record({kind:'spec', params:{task_class, files, reference, oracle_cmd, tolerances}}); the oracle is bound to the contract", ctx: null }
+  const spec = recs.filter((r) => r.kind === "spec" && ts(r) >= lastDone(recs)).at(-1)
+  if (!spec) return { problem: "no *current* spec (after the last concluding verdict) — record({kind:'spec', ...}); the oracle is bound to the current contract", ctx: null }
   const scmd = Array.isArray(spec.params.oracle_cmd) ? spec.params.oracle_cmd.join(" ") : String(spec.params.oracle_cmd ?? "")
   const ccmd = Array.isArray(cand.params.cmd) ? cand.params.cmd.join(" ") : String(cand.params.cmd ?? "")
   if (norm(ccmd) !== norm(scmd)) return { problem: `the oracle cmd (\`${ccmd}\`) does not match the spec's oracle_cmd (\`${scmd}\`) — the oracle must run the specified command`, ctx: null }
@@ -480,7 +480,7 @@ function oracleGate(
   const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
   if (refLogs.includes(resolve(cfg.root, cc))) return { problem: "cross_check_log must differ from the reference logs (the cross-check must not be the reference)", ctx: null }
   const cstol = Number.isFinite(Number(spec.params.cross_check_tolerance)) ? Number(spec.params.cross_check_tolerance) : (Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6))
-  if (vacuous(cstol, mean, spread)) return { problem: `cross_check_tolerance (${cstol}) is far larger than the mean — the cross-check becomes vacuous`, ctx: null }
+  if (vacuous(cstol, mean, spread, cfg.limits.vacuousFactor)) return { problem: `cross_check_tolerance (${cstol}) is far larger than the mean — the cross-check becomes vacuous`, ctx: null }
   if (!logConfirms(cfg.root, cc, mean, cstol))
     return { problem: `the cross_check_log must *confirm* — report the oracle's mean (${mean.toPrecision(4)}) within tolerance; a bare run is not an independent check`, ctx: null }
   // The oracle's seed runs must have executed on the current tree.
@@ -506,8 +506,8 @@ function effectProblem(
 ): string | null {
   const { cand, nums, mean, refMean, spread, stol, minSeeds, ncText, hasAnchor, anchorMean, atol, anchorVals } = v
   const ts = (r: any) => String(r.ts ?? "")
-  const frame = recs.filter((r) => r.kind === "frame").at(-1)
-  if (!frame) return "no grounded frame — a concluding verdict must be compared to a baseline"
+  const frame = recs.filter((r) => r.kind === "frame" && ts(r) >= lastDone(recs)).at(-1)
+  if (!frame) return "no *current* grounded frame (after the last concluding verdict) — a concluding verdict must be compared to a current baseline"
   const prob2 = frameProblem(recs, frame, "", cfg.root)
   if (prob2) return `the frame is no longer grounded: ${prob2}`
   const raw = frame.params?.baseline?.result
@@ -524,7 +524,7 @@ function effectProblem(
   for (const pr of Array.isArray(spec.params.properties) ? spec.params.properties : []) {
     const val = Number(cand.params?.properties?.[pr.name])
     if (!Number.isFinite(val)) return `spec declares property \`${pr.name}\` — record its measured value in oracle.params.properties.${pr.name}`
-    if (vacuous(Number(pr.max), val)) return `property \`${pr.name}\` bound (${pr.max}) is far larger than the value (${val}) — the bound is vacuous`
+    if (vacuous(Number(pr.max), val, 0, cfg.limits.vacuousFactor)) return `property \`${pr.name}\` bound (${pr.max}) is far larger than the value (${val}) — the bound is vacuous`
     if (!(cand.params.logs as any[]).some((l) => logHasNumberWithin(cfg.root, String(l), val, Math.max(1e-9, Math.abs(val) * 1e-9))))
       return `property \`${pr.name}\` (${val}) must appear in a produced seed log — it must be measured`
     if (val > Number(pr.max)) return `property \`${pr.name}\` (${val}) exceeds its bound (${pr.max}) — the change does not meet the spec`
@@ -686,7 +686,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       if (hasAnchor && a.anchor_external !== true) return "the verifier must attest `anchor_external` (read the anchor program) — attest.anchor_external is not true"
     }
     const anchorMean = hasAnchor ? anchorVals.map(Number).reduce((a, b) => a + b, 0) / anchorVals.length : NaN
-    if (hasAnchor && vacuous(atol, anchorMean, spread))
+    if (hasAnchor && vacuous(atol, anchorMean, spread, cfg.limits.vacuousFactor))
       return `external_reference.tol (${atol}) is far larger than the anchor (|${anchorMean.toPrecision(3)}|) — parity becomes vacuous`
     if (anchorRec && typeof (anchorRec.data ?? anchorRec.params?.data) === "object") {
       for (const [p, h] of Object.entries((anchorRec.data ?? anchorRec.params?.data) as Record<string, string>)) {
@@ -733,7 +733,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       }
       if (Number.isFinite(rstol) && rsVals.length) {
         const rsMean = rsVals.map(Number).reduce((a, b) => a + b, 0) / rsVals.length
-        if (vacuous(rstol, rsMean, spread)) return "reference_source.tol is far larger than the paper value — the check becomes vacuous"
+        if (vacuous(rstol, rsMean, spread, cfg.limits.vacuousFactor)) return "reference_source.tol is far larger than the paper value — the check becomes vacuous"
         if (Math.abs(refMean - rsMean) > rstol)
           return `the reference does not match the paper's published value (|${refMean.toPrecision(4)} − ${rsMean.toPrecision(4)}| > ${rstol}) — the reference may be a strawman`
       }
@@ -1366,6 +1366,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           })
           if (need.length || !Array.isArray(p.files) || !p.files.length)
             throw new Error(`spec must carry params.task_class, params.files, params.reference, params.oracle_cmd, params.tolerances (missing: ${[...need, ...(Array.isArray(p.files) && p.files.length ? [] : ["files"])].join(", ")})`)
+          const TASK_CLASSES = ["numeric", "resource", "categorical"]
+          if (!TASK_CLASSES.includes(String(p.task_class)))
+            throw new Error(`params.task_class must be one of ${TASK_CLASSES.join("|")} (got "${p.task_class}")`)
+          if (String(p.task_class) === "resource" && !(Array.isArray(p.properties) && p.properties.length))
+            throw new Error("a `resource` task must declare params.properties:[{name,max}] — the resource bound is the point")
           if (!Number.isFinite(tolScaled(p.tolerances, 1)))
             throw new Error("spec params.tolerances must be a number or an object with a numeric `rel`/`abs`")
           // The external anchor: correctness is bound outside the repo (unless exempted).
@@ -1459,7 +1464,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         if (kind === "oracle") {
           if (cfg.limits.requireReplication) {
             const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
-            const prob = oracleProblem({ ts, agent: context.agent, params: input.params }, recs, cfg.root, produced, cfg.limits.minSeeds)
+            const prob = oracleProblem({ ts, agent: context.agent, params: input.params }, recs, cfg.root, produced, cfg.limits.minSeeds, cfg.limits.vacuousFactor)
             if (prob) throw new Error(`oracle record rejected: ${prob} (require_replication=false to skip)`)
           }
           // Enforce the anchor binding here too, so the agent learns the ordering at
