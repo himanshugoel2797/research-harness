@@ -85,7 +85,7 @@ Before you write the spec:
   new grounded frame.
 - Restate the refined target to the user (`question`) and, once agreed,
   `record({kind:"target_confirmed"})`. The harness denies the spec until the frame has
-  a `critique` and a `target_confirmed` after it.
+  a `critique` (by `critic`) and a `target_confirmed` **after a target question**.
 
 ## Loop
 

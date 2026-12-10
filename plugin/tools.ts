@@ -474,6 +474,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           action: "verdict",
           resources: ["verdict"],
         })
+        if (context.agent && context.agent !== "verifier") throw new Error("a verdict must be recorded by the verifier")
         let recs: any[] = []
         try {
           recs = readFileSync(provPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
@@ -568,8 +569,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         } catch {}
         const p: any = input.params ?? {}
         if (kind === "brief") {
-          if (!p.interpretation || !String(p.interpretation).trim() || !p.success_criterion || !String(p.success_criterion).trim())
-            throw new Error("brief must carry params.interpretation (the task in your own words) and params.success_criterion (what 'done' means to the user)")
+          if (!p.raw || !String(p.raw).trim() || !p.interpretation || !String(p.interpretation).trim() || !p.success_criterion || !String(p.success_criterion).trim())
+            throw new Error("brief must carry params.raw (verbatim ask), params.interpretation (your words) and params.success_criterion (what 'done' means)")
+        }
+        if (kind === "answer") {
+          if ((!p.text || !String(p.text).trim()) && p.assumed !== true) throw new Error("answer must carry params.text (or params.assumed:true + reason)")
         }
         if (kind === "spec") {
           const need = ["task_class", "reference", "oracle_cmd", "tolerances"].filter((k) => {
@@ -595,6 +599,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         // A verdict written through `record` must clear the same gate as the `verdict`
         // tool, or the gate is bypassable.
         if (kind === "verdict") {
+          if (context.agent && context.agent !== "verifier") throw new Error("a verdict must be recorded by the verifier")
           const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
           const vp = verdictProblem(
             recs,

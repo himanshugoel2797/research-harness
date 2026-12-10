@@ -195,35 +195,44 @@ function baselineProblem(recs: any[], frame: any, root: string): string | null {
   return null
 }
 
-/** Is there an asked question (`query`) with no later `answer`? */
-export function hasOpenQuery(recs: any[]): boolean {
+/** Is there an asked question (`query`) with no matching `answer`? Count-based, and
+ *  optionally only up to `before` (so a mid-run question doesn't unground an old frame). */
+export function hasOpenQuery(recs: any[], before = ""): boolean {
   const ts = (r: any) => String(r.ts ?? "")
-  return lastTs(recs, (r) => r.kind === "query") > lastTs(recs, (r) => r.kind === "answer")
+  const upto = (r: any) => !before || ts(r) <= before
+  const q = recs.filter((r) => r.kind === "query" && upto(r)).length
+  const a = recs.filter((r) => r.kind === "answer" && upto(r)).length
+  return q > a
 }
 
-/** Why the frame's *brief* is missing/weak: the task must be restated in the agent's
- *  own words, and an open-ended task refined with >=2 answered questions, first. */
+/** Why the frame's *brief* is missing/weak: the task must be restated (raw + own
+ *  words + success criterion), by `research`, after actually asking the user. */
 function briefProblem(recs: any[], frame: any): string | null {
   const ts = (r: any) => String(r.ts ?? "")
   const brief = recs.filter((r) => r.kind === "brief" && ts(r) <= ts(frame)).at(-1)
   if (!brief)
     return "no brief — restate the task in your own words and ask the user first: record({kind:'brief', params:{raw, interpretation, success_criterion, open_ended}})"
+  if (brief.agent && brief.agent !== "research") return "the brief must be recorded by `research`"
   const p = brief.params ?? {}
+  if (!p.raw || !String(p.raw).trim()) return "brief must carry params.raw (the verbatim ask)"
   if (!p.interpretation || !String(p.interpretation).trim()) return "brief must carry params.interpretation (the task, in your own words)"
   if (!p.success_criterion || !String(p.success_criterion).trim()) return "brief must carry params.success_criterion (what 'done' means to the user)"
-  if (p.open_ended && recs.filter((r) => r.kind === "answer").length < 2)
-    return "an open-ended task needs >=2 answered questions before the frame — refine the target with the user"
+  const answers = recs.filter((r) => r.kind === "answer" && ts(r) <= ts(frame)).length
+  if (answers < 1) return "no question was asked — consult the user (`question`) and record({kind:'answer', text}) before the frame"
+  if (p.open_ended && answers < 2) return "an open-ended task needs >=2 answered questions before the frame — refine the target"
   return null
 }
 
-/** Why the framing is not signed off: needs a `critique` and a user
- *  `target_confirmed` after the frame, before the spec. */
+/** Why the framing is not signed off: needs a `critic` critique, a *target* question
+ *  to the user, and the user's `target_confirmed` — all after the frame. */
 export function targetProblem(recs: any[], frameTs: string): string | null {
   const ts = (r: any) => String(r.ts ?? "")
-  if (!recs.some((r) => r.kind === "critique" && ts(r) >= frameTs))
-    return "no critique of the framing — have `critic` attack the target (right problem? right baseline? best alternative?) and record({kind:'critique'})"
-  if (!recs.some((r) => r.kind === "target_confirmed" && ts(r) >= frameTs))
-    return "target not confirmed — restate the target to the user (question), then record({kind:'target_confirmed'})"
+  if (!recs.some((r) => r.kind === "critique" && (!r.agent || r.agent === "critic") && ts(r) >= frameTs && (r.note || (r.params && Object.keys(r.params).length))))
+    return "no critique by `critic` of the framing — have it attack the target (right problem? right baseline? best alternative?) and record({kind:'critique', note})"
+  const tq = lastTs(recs, (r) => r.kind === "query" && ts(r) >= frameTs)
+  if (!recs.some((r) => r.kind === "query" && ts(r) >= frameTs)) return "the target was never put to the user — ask (`question`) after the frame and record the answer"
+  if (!recs.some((r) => r.kind === "target_confirmed" && (!r.agent || r.agent === "research") && ts(r) >= tq))
+    return "target not confirmed — restate the refined target to the user, then record({kind:'target_confirmed'})"
   return null
 }
 
@@ -242,8 +251,8 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
   if (!["higher", "lower", "any"].includes(String(dir ?? "").toLowerCase()))
     return `direction must be "higher", "lower", or "any" (got ${JSON.stringify(dir)}) — so the effect is judged the right way`
   const t = ts(frame)
-  if (!recs.some((r) => r.kind === "lit" && Array.isArray(r.params?.sources) && r.params.sources.length && ts(r) >= afterTs && ts(r) <= t))
-    return "no `lit` note (with sources) before it — delegate to `scout`"
+  if (!recs.some((r) => r.kind === "lit" && (!r.agent || r.agent === "scout") && Array.isArray(r.params?.sources) && r.params.sources.length && ts(r) >= afterTs && ts(r) <= t))
+    return "no `lit` note (with sources) by `scout` before it — delegate the literature"
   if (
     !recs.some(
       (r) =>
@@ -258,7 +267,7 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
   if (bp) return bp
   const brp = briefProblem(recs, frame)
   if (brp) return brp
-  if (hasOpenQuery(recs)) return "an asked question is unanswered — record({kind:'answer', id, text}) before framing"
+  if (hasOpenQuery(recs, ts(frame))) return "an asked question is unanswered — record({kind:'answer', text}) before framing"
   return null
 }
 

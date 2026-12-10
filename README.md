@@ -309,9 +309,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "auto_approve": true,                  // answer permission asks for research
         "require_spec": true,                  // spec-before-code gate
         "require_frame": true,                 // frame-before-spec gate (lit+baseline)
-        "require_brief": true,                 // restate the task + answer questions before the frame
         "require_target_confirm": true,        // critique the framing + confirm the target before the spec
-        "require_answers": true,               // an open question blocks the frame
         "require_confirm": true,               // confirm the plan before implementing
         "require_replication": true,           // a PASS needs >=2 seeds (mean ± spread)
         "max_attempts": 5,                     // inconclusive→replicate oracles before a forced decision (0 = unlimited)
