@@ -507,6 +507,26 @@ test("the literature must be authored by scout, not self-recorded", () => {
   expect(gate()).toBeUndefined()
 })
 
+test("a question without text does not count", () => {
+  const root = mkd(join(tmpdir(), "rh-qtext-"))
+  const hooks = harness(root, { requireFrame: true })
+  const prov = join(root, ".research", "prov", "runs.jsonl")
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "x"), "1")
+  const put = (recs: any[]) => writeFileSync(prov, recs.map((r) => JSON.stringify(r)).join("\n") + "\n")
+  const gate = () => {
+    const e = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
+    hooks.evaluate(e)
+    return e.effect
+  }
+  const frame = { ts: "t2", kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "1", log: "x" }, milestones: ["m"], alternatives: ["a"], direction: "higher" } }
+  const lit = { ts: "t0", kind: "lit", agent: "scout", params: { sources: ["s"] } }
+  const run = { ts: "t1", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }
+  const noQ = baselineRecs(root, "c", [1, 1]).filter((r) => r.kind !== "question" && r.kind !== "answer")
+  put([...noQ, lit, run, { ts: "t1c", kind: "question", agent: "research", text: "" }, { ts: "t1d", kind: "answer", via: "tool", agent: "research", text: "x" }, frame])
+  expect(gate()).toBe("deny")
+})
+
 test("an errored question does not wedge the frame (a good reply still opens it)", () => {
   const root = mkd(join(tmpdir(), "rh-erroredq-"))
   const hooks = harness(root, { requireFrame: true })

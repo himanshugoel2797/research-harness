@@ -204,7 +204,7 @@ function answerOk(r: any): boolean {
 
 /** A real question: tool-origin, with non-empty text. */
 function questionOk(r: any): boolean {
-  return r.kind === "question" && String(r.text ?? "").trim().length > 0 && String(r.text) !== "{}"
+  return r.kind === "question" && String(r.text ?? "").trim().length > 0
 }
 
 /** Is there a *tool-origin* question with no later `answer`? One-to-one (greedy),
@@ -522,9 +522,12 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
         mkdirSync(dirname(prov), { recursive: true })
         if (event.tool === "question") {
           const inp: any = event.input ?? {}
-          const q = inp.question ?? (Array.isArray(inp.questions) ? inp.questions.map((x: any) => x?.question ?? x).join("; ") : "")
-          const text = String(q ?? "").trim() || JSON.stringify(inp)
-          appendFileSync(prov, JSON.stringify({ ts: new Date().toISOString(), kind: "question", agent: event.agent, text }) + "\n")
+          const cand =
+            inp.question ??
+            inp.prompt ??
+            inp.text ??
+            (Array.isArray(inp.questions) ? inp.questions.map((x: any) => (typeof x === "string" ? x : x?.question)).filter(Boolean).join("; ") : "")
+          appendFileSync(prov, JSON.stringify({ ts: new Date().toISOString(), kind: "question", agent: event.agent, text: String(cand ?? "").trim() }) + "\n")
         } else {
           appendFileSync(
             prov,
