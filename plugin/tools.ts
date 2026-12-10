@@ -378,6 +378,185 @@ function predictionProblem(recs: any[], spec: any, cfg: ResearchConfig, cur: str
   return null
 }
 
+/** The oracle stage: a fresh, spec-bound, executed oracle with a replicated reference,
+ *  a failing control, and an independent cross-check — plus the numbers the effect
+ *  stage needs. Returns a problem, or the context. */
+function oracleGate(
+  recs: any[],
+  input: any,
+  cfg: ResearchConfig,
+  producedLogs: Set<string>,
+  cur: string,
+  ncRun: any,
+): { problem: string | null; ctx: { cand: any; spec: any; nums: number[]; mean: number; refMean: number; spread: number; stol: number; minSeeds: number } | null } {
+  const ts = (r: any) => String(r.ts ?? "")
+  const ol = String(input.oracle_log ?? "")
+  const nc = String(input.negative_control_log ?? "")
+  const minTs = [lastTs(recs, (r) => r.kind === "spec"), lastTs(recs, (r) => r.kind === "verdict")].sort().at(-1) ?? ""
+  const cand = recs.filter((r) => r.kind === "oracle" && ts(r) >= minTs).at(-1)
+  if (!cand) return { problem: "no `oracle` record — a verdict needs an executed oracle", ctx: null }
+  const minSeeds = cfg.limits.requireReplication ? cfg.limits.minSeeds : 1
+  const prob = oracleProblem(cand, recs, cfg.root, producedLogs, minSeeds)
+  if (prob) return { problem: `verdict requires a fresh \`oracle\` record (after the last spec/verdict): ${prob}`, ctx: null }
+  const candLogs = (cand.params.logs as any[]).map((l) => resolve(cfg.root, String(l)))
+  if (!candLogs.includes(resolve(cfg.root, ol))) return { problem: "oracle_log must be one of the fresh oracle's own params.logs (not an unrelated run)", ctx: null }
+  const nums = (cand.params.results as any[]).map(Number)
+  const rnums = (cand.params.reference_results as any[]).map(Number)
+  const mean = nums.reduce((a, b) => a + b, 0) / nums.length
+  const refMean = rnums.reduce((a, b) => a + b, 0) / rnums.length
+  const spread = std(nums)
+  // The oracle must run the command the *spec* named, against the spec's reference.
+  const spec = recs.filter((r) => r.kind === "spec").at(-1)
+  if (!spec) return { problem: "no spec record — record({kind:'spec', params:{task_class, files, reference, oracle_cmd, tolerances}}); the oracle is bound to the contract", ctx: null }
+  const scmd = Array.isArray(spec.params.oracle_cmd) ? spec.params.oracle_cmd.join(" ") : String(spec.params.oracle_cmd ?? "")
+  const ccmd = Array.isArray(cand.params.cmd) ? cand.params.cmd.join(" ") : String(cand.params.cmd ?? "")
+  if (norm(ccmd) !== norm(scmd)) return { problem: `the oracle cmd (\`${ccmd}\`) does not match the spec's oracle_cmd (\`${scmd}\`) — the oracle must run the specified command`, ctx: null }
+  // The negative control must be the *same command* (prefix-match tolerates a
+  // `--baseline`/`--perturb` flag) on a wrong/unchanged solution.
+  if (!ncRun || !argvMatches(scmd, ncRun.argv)) return { problem: "the negative control must run the spec's oracle_cmd on a wrong/unchanged solution (a bare `false` is not enough)", ctx: null }
+  const ref = cand.params?.reference
+  if (!ref || !existsSync(resolve(cfg.root, String(ref)))) return { problem: "the oracle must cite the spec's trusted reference (params.reference, an existing path)", ctx: null }
+  if (spec.params.reference && resolve(cfg.root, String(ref)) !== resolve(cfg.root, String(spec.params.reference)))
+    return { problem: "the oracle's reference must be the spec's reference", ctx: null }
+  const files: string[] = Array.isArray(spec.params.files) ? spec.params.files : []
+  const refRel = relative(cfg.root, resolve(cfg.root, String(ref))).replace(/^\.\//, "")
+  if (files.some((f) => {
+    const n = relative(cfg.root, resolve(cfg.root, String(f))).replace(/^\.\//, "").replace(/\/$/, "")
+    return n !== "" && (refRel === n || refRel.startsWith(n + "/"))
+  }))
+    return { problem: "the oracle's reference is under the spec's files — it may be the solver's own code, not a trusted reference", ctx: null }
+  if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && (r.argv ?? []).some((t: any) => basename(String(t)) === basename(String(ref)))))
+    return { problem: "the reference must be *executed* — a produced run whose argv contains it, not just cited", ctx: null }
+  // Reference independence: the architect may *declare* it (`reference_independent`),
+  // else a text heuristic flags a reference that mentions a candidate module.
+  if (!spec.params.reference_independent) {
+    const rip = referenceImportsCandidate(String(ref), files, cfg.root)
+    if (rip) return { problem: `${rip} — or set spec.params.reference_independent:true if the reference is genuinely independent`, ctx: null }
+  }
+  const stol = tolScaled(spec.params.tolerances, refMean)
+  if (Number.isFinite(stol)) {
+    if (cand.params.tolerance != null) {
+      if (!(Number(cand.params.tolerance) <= stol)) return { problem: `the oracle tolerance (${cand.params.tolerance}) exceeds the spec's tolerances (${stol}) — the bound is the contract`, ctx: null }
+    } else if (spread > stol) {
+      return { problem: `the oracle's spread (${spread.toPrecision(3)}) exceeds the spec's tolerances (${stol}) and no params.tolerance is stated`, ctx: null }
+    }
+  }
+  // The independent cross-check must be an executed artifact on a *different* command,
+  // disjoint from the reference logs, and must report the oracle's mean.
+  const cc = String(input.cross_check_log ?? "")
+  if (!cc || !existsSync(resolve(cfg.root, cc))) return { problem: "verdict requires an existing `cross_check_log` (an independent cross-check)", ctx: null }
+  if ([ol, nc].some((x) => resolve(cfg.root, x) === resolve(cfg.root, cc))) return { problem: "cross_check_log must differ from oracle_log and negative_control_log", ctx: null }
+  if (!producedLogs.has(resolve(cfg.root, cc))) return { problem: "cross_check_log must be a produced run log", ctx: null }
+  const ccRun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, cc))
+  if (!ccRun) return { problem: "cross_check_log must be produced by a run/run_tests record (so the independent-check checks fire)", ctx: null }
+  if (ccRun.tree_hash && ccRun.tree_hash !== cur) return { problem: "stale cross-check: it ran on a different tree", ctx: null }
+  if (argvMatches(ccmd, ccRun.argv)) return { problem: "cross_check_log must be a *different* command than the oracle (an independent method)", ctx: null }
+  const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
+  if (refLogs.includes(resolve(cfg.root, cc))) return { problem: "cross_check_log must differ from the reference logs (the cross-check must not be the reference)", ctx: null }
+  const cstol = Number.isFinite(Number(spec.params.cross_check_tolerance)) ? Number(spec.params.cross_check_tolerance) : (Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6))
+  if (cstol > 1e7 * Math.max(Math.abs(mean), 1)) return { problem: `cross_check_tolerance (${cstol}) is far larger than the mean — the cross-check becomes vacuous`, ctx: null }
+  if (!logConfirms(cfg.root, cc, mean, cstol))
+    return { problem: `the cross_check_log must *confirm* — report the oracle's mean (${mean.toPrecision(4)}) within tolerance; a bare run is not an independent check`, ctx: null }
+  // The oracle's seed runs must have executed on the current tree.
+  for (const l of cand.params.logs as any[]) {
+    const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
+    if (run?.tree_hash && run.tree_hash !== cur) return { problem: "stale oracle: a seed run executed on a different tree — re-run the oracle", ctx: null }
+  }
+  if (Array.isArray(cand.params.reference_logs)) {
+    for (const l of cand.params.reference_logs as any[]) {
+      const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
+      if (run?.tree_hash && run.tree_hash !== cur) return { problem: "stale reference: a reference run executed on a different tree — re-run it", ctx: null }
+    }
+  }
+  if (cand.tree_hash && cand.tree_hash !== cur) return { problem: `stale oracle: recorded on tree ${String(cand.tree_hash).slice(0, 8)}, working tree is ${cur.slice(0, 8)} — re-run the oracle`, ctx: null }
+  return { problem: null, ctx: { cand, spec, nums, mean, refMean, spread, stol, minSeeds } }
+}
+
+/** The effect stage: force the claim from the numbers vs the baseline, constrain parity,
+ *  and compute `pass` (the PASS matrix). Returns a problem or null. */
+function effectProblem(
+  recs: any[], spec: any, cfg: ResearchConfig, input: any, claim: string, parity: string,
+  v: { cand: any; nums: number[]; mean: number; refMean: number; spread: number; stol: number; minSeeds: number; ncText: string; hasAnchor: boolean; anchorMean: number; atol: number; anchorVals: any[] },
+): string | null {
+  const { cand, nums, mean, refMean, spread, stol, minSeeds, ncText, hasAnchor, anchorMean, atol, anchorVals } = v
+  const ts = (r: any) => String(r.ts ?? "")
+const frame = recs.filter((r) => r.kind === "frame").at(-1)
+if (!frame) return "no grounded frame — a concluding verdict must be compared to a baseline"
+const prob2 = frameProblem(recs, frame, "", cfg.root)
+if (prob2) return `the frame is no longer grounded: ${prob2}`
+const raw = frame.params?.baseline?.result
+const bnum = Number(raw)
+if (!Number.isFinite(bnum)) return `baseline.result ("${raw}") is not numeric — the effect cannot be compared to the spread`
+const brec = recs.filter((r) => r.kind === "baseline" && (!ts(frame) || ts(r) <= ts(frame))).at(-1)
+const bres: any[] = Array.isArray(brec?.params?.results) ? brec.params.results : []
+const base = bres.length ? bres.map(Number).reduce((a: number, x: number) => a + x, 0) / bres.length : bnum
+const baseSpread = bres.length ? std(bres.map(Number)) : 0
+const minEffect = Number.isFinite(Number(spec.params.min_effect)) ? Number(spec.params.min_effect) : 0
+const dir = String(frame.params?.direction ?? "any").toLowerCase()
+// For an improvement task the control must be the *unchanged* solution, so any
+// number it reports must be the baseline's.
+if (dir !== "any") {
+  const ncNums = (ncText.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).map(Number).filter(Number.isFinite)
+  if (ncNums.length && !ncNums.some((n) => Math.abs(n - base) <= Math.max(baseSpread, Math.abs(base) * 1e-6, 1e-9)))
+    return `the negative control must run the unchanged solution — its number(s) are not the baseline (${base.toPrecision(4)})`
+}
+const diff = mean - base
+const E = Math.abs(diff)
+const noise = spread + baseSpread
+const theta = Math.max(noise, minEffect)
+const dirOk = dir === "higher" ? diff > 0 : dir === "lower" ? diff < 0 : true
+const candRefNow = Number.isFinite(stol) ? Math.abs(mean - refMean) <= stol : true
+let eff: string
+if (minEffect > 0 && noise >= minEffect && E <= noise) eff = "undetermined"
+else if (E > theta) eff = dir === "any" ? (candRefNow ? "supported" : "refuted") : dirOk ? "supported" : "refuted"
+else eff = "reproduced"
+if (claim !== eff)
+  return `claim "${claim}" does not match the evidence (effect is "${eff}", want direction ${dir}): supported needs |effect| > max(noise ${noise.toPrecision(3)}, min_effect ${minEffect}) in the frame's direction, refuted the opposite, reproduced within, undetermined when noise ≥ min_effect`
+if (claim === "undetermined") {
+  if (!(minEffect > 0)) return "an `undetermined` verdict needs spec.params.min_effect (the pre-registered effect floor)"
+  const need = Math.max(Math.ceil(minSeeds * Math.pow(noise / minEffect, 2)), nums.length + 1)
+  const sn = Number(input.seeds_needed)
+  if (!Number.isFinite(sn) || sn < need) return `an underpowered verdict must record seeds_needed >= ${need} (derived from noise/min_effect)`
+}
+
+// ---- Parity + the PASS matrix (a transitive conjunction). ----
+const cand_ref = Number.isFinite(stol) ? Math.abs(mean - refMean) <= stol : true
+const ref_anchor = hasAnchor ? Math.abs(refMean - anchorMean) <= atol : true
+const cand_anchor = hasAnchor ? Math.abs(mean - anchorMean) <= atol : true
+if (claim === "supported" || claim === "reproduced") {
+  if (parity === "match" && !(cand_ref && ref_anchor && cand_anchor))
+    return `parity "match" but the numbers disagree (cand≈ref ${cand_ref}, ref≈anchor ${ref_anchor}, cand≈anchor ${cand_anchor})`
+  if (parity === "diverge") {
+    if (!hasAnchor) return `parity "diverge" needs an external anchor to arbitrate the overturn`
+    if (anchorVals.length < 2) return "a divergence/overturn needs a >=2-point anchor (a curve)"
+    if (!(cand_anchor && !ref_anchor)) return `parity "diverge" needs the candidate to side with the anchor and the reference not to (cand≈anchor ${cand_anchor}, ref≈anchor ${ref_anchor})`
+    if (nums.length < 3) return "a divergence/overturn needs >=3 seeds"
+  }
+}
+if (claim === "refuted" && parity) {
+  // `parity` describes the candidate-vs-reference relation; it must match the
+  // numbers, else a `refuted` stores an unchecked/contradictory parity.
+  const want = cand_ref ? "match" : "diverge"
+  if (parity !== want)
+    return `a refuted with ${cand_ref ? "a reference-matching" : "an off-reference"} candidate must use parity "${want}" (got "${parity}", cand≈ref ${cand_ref})`
+  if (parity === "diverge") {
+    if (!hasAnchor) return "a divergent refutation needs an external anchor"
+    if (!(cand_anchor && !ref_anchor)) return `parity "diverge" needs the candidate to side with the anchor and the reference not to (cand≈anchor ${cand_anchor}, ref≈anchor ${ref_anchor})`
+  }
+}
+const correct = parity === "match" ? cand_ref && ref_anchor && cand_anchor : cand_anchor && !ref_anchor
+// A `refuted` is a claim about the *effect*, so it is only sound if the candidate
+// is a correct implementation: for a directional hypothesis it must match the
+// reference (and the reference must match the anchor, or the reference is a
+// strawman). For `direction:"any"` the hypothesis *is* "matches the reference",
+// so a refutation is the candidate being off it. `undetermined` is a replicate-more
+// terminal — correctness is not yet claimed.
+const pass = claim === "undetermined" ? true : claim === "refuted" ? (dir === "any" ? !cand_ref : cand_ref && ref_anchor) : correct
+if ((input.pass === true) !== pass)
+  return `pass=${input.pass === true} but the matrix says ${pass} (claim "${claim}", parity "${parity}") — supported/reproduced need correctness, a directional refuted needs cand≈ref (${cand_ref}) and ref≈anchor (${ref_anchor})`
+  return null
+}
+
 /** Why a verdict is not sound. Shared by the `verdict` tool and `record({kind:"verdict"})`
  *  so the gate cannot be bypassed. Returns a message or null. */
 export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, producedLogs: Set<string>): string | null {
@@ -410,79 +589,9 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   if (ncRun?.tree_hash && ncRun.tree_hash !== cur) return "stale negative control: it ran on a different tree — re-run it"
 
   {
-    const minTs = [lastTs(recs, (r) => r.kind === "spec"), lastTs(recs, (r) => r.kind === "verdict")].sort().at(-1) ?? ""
-    const cand = recs.filter((r) => r.kind === "oracle" && ts(r) >= minTs).at(-1)
-    if (!cand) return "no `oracle` record — a verdict needs an executed oracle"
-    const minSeeds = cfg.limits.requireReplication ? cfg.limits.minSeeds : 1
-    const prob = oracleProblem(cand, recs, cfg.root, producedLogs, minSeeds)
-    if (prob) return `verdict requires a fresh \`oracle\` record (after the last spec/verdict): ${prob}`
-    const candLogs = (cand.params.logs as any[]).map((l) => resolve(cfg.root, String(l)))
-    if (!candLogs.includes(resolve(cfg.root, ol))) return "oracle_log must be one of the fresh oracle's own params.logs (not an unrelated run)"
-    const nums = (cand.params.results as any[]).map(Number)
-    const rnums = (cand.params.reference_results as any[]).map(Number)
-    const mean = nums.reduce((a, b) => a + b, 0) / nums.length
-    const refMean = rnums.reduce((a, b) => a + b, 0) / rnums.length
-    const spread = std(nums)
-    // The oracle must run the command the *spec* named, against the spec's reference.
-    const spec = recs.filter((r) => r.kind === "spec").at(-1)
-    if (!spec) return "no spec record — record({kind:'spec', params:{task_class, files, reference, oracle_cmd, tolerances}}); the oracle is bound to the contract"
-    const scmd = Array.isArray(spec.params.oracle_cmd) ? spec.params.oracle_cmd.join(" ") : String(spec.params.oracle_cmd ?? "")
-    const ccmd = Array.isArray(cand.params.cmd) ? cand.params.cmd.join(" ") : String(cand.params.cmd ?? "")
-    if (norm(ccmd) !== norm(scmd)) return `the oracle cmd (\`${ccmd}\`) does not match the spec's oracle_cmd (\`${scmd}\`) — the oracle must run the specified command`
-    // The negative control must be the *same command* (prefix-match tolerates a
-    // `--baseline`/`--perturb` flag) on a wrong/unchanged solution.
-    if (!ncRun || !argvMatches(scmd, ncRun.argv)) return "the negative control must run the spec's oracle_cmd on a wrong/unchanged solution (a bare `false` is not enough)"
-    const ref = cand.params?.reference
-    if (!ref || !existsSync(resolve(cfg.root, String(ref)))) return "the oracle must cite the spec's trusted reference (params.reference, an existing path)"
-    if (spec.params.reference && resolve(cfg.root, String(ref)) !== resolve(cfg.root, String(spec.params.reference)))
-      return "the oracle's reference must be the spec's reference"
-    const files: string[] = Array.isArray(spec.params.files) ? spec.params.files : []
-    const refRel = relative(cfg.root, resolve(cfg.root, String(ref))).replace(/^\.\//, "")
-    if (files.some((f) => {
-      const n = relative(cfg.root, resolve(cfg.root, String(f))).replace(/^\.\//, "").replace(/\/$/, "")
-      return n !== "" && (refRel === n || refRel.startsWith(n + "/"))
-    }))
-      return "the oracle's reference is under the spec's files — it may be the solver's own code, not a trusted reference"
-    if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && (r.argv ?? []).some((t: any) => basename(String(t)) === basename(String(ref)))))
-      return "the reference must be *executed* — a produced run whose argv contains it, not just cited"
-    const rip = referenceImportsCandidate(String(ref), files, cfg.root)
-    if (rip) return rip
-    const stol = tolScaled(spec.params.tolerances, refMean)
-    if (Number.isFinite(stol)) {
-      if (cand.params.tolerance != null) {
-        if (!(Number(cand.params.tolerance) <= stol)) return `the oracle tolerance (${cand.params.tolerance}) exceeds the spec's tolerances (${stol}) — the bound is the contract`
-      } else if (spread > stol) {
-        return `the oracle's spread (${spread.toPrecision(3)}) exceeds the spec's tolerances (${stol}) and no params.tolerance is stated`
-      }
-    }
-    // The independent cross-check must be an executed artifact on a *different* command,
-    // disjoint from the reference logs, and must report the oracle's mean.
-    const cc = String(input.cross_check_log ?? "")
-    if (!cc || !existsSync(resolve(cfg.root, cc))) return "verdict requires an existing `cross_check_log` (an independent cross-check)"
-    if ([ol, nc].some((x) => resolve(cfg.root, x) === resolve(cfg.root, cc))) return "cross_check_log must differ from oracle_log and negative_control_log"
-    if (!producedLogs.has(resolve(cfg.root, cc))) return "cross_check_log must be a produced run log"
-    const ccRun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, cc))
-    if (!ccRun) return "cross_check_log must be produced by a run/run_tests record (so the independent-check checks fire)"
-    if (ccRun.tree_hash && ccRun.tree_hash !== cur) return "stale cross-check: it ran on a different tree"
-    if (argvMatches(ccmd, ccRun.argv)) return "cross_check_log must be a *different* command than the oracle (an independent method)"
-    const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
-    if (refLogs.includes(resolve(cfg.root, cc))) return "cross_check_log must differ from the reference logs (the cross-check must not be the reference)"
-    const cstol = Number.isFinite(Number(spec.params.cross_check_tolerance)) ? Number(spec.params.cross_check_tolerance) : (Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6))
-    if (cstol > 1e7 * Math.max(Math.abs(mean), 1)) return `cross_check_tolerance (${cstol}) is far larger than the mean — the cross-check becomes vacuous`
-    if (!logConfirms(cfg.root, cc, mean, cstol))
-      return `the cross_check_log must *confirm* — report the oracle's mean (${mean.toPrecision(4)}) within tolerance; a bare run is not an independent check`
-    // The oracle's seed runs must have executed on the current tree.
-    for (const l of cand.params.logs as any[]) {
-      const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
-      if (run?.tree_hash && run.tree_hash !== cur) return "stale oracle: a seed run executed on a different tree — re-run the oracle"
-    }
-    if (Array.isArray(cand.params.reference_logs)) {
-      for (const l of cand.params.reference_logs as any[]) {
-        const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
-        if (run?.tree_hash && run.tree_hash !== cur) return "stale reference: a reference run executed on a different tree — re-run it"
-      }
-    }
-    if (cand.tree_hash && cand.tree_hash !== cur) return `stale oracle: recorded on tree ${String(cand.tree_hash).slice(0, 8)}, working tree is ${cur.slice(0, 8)} — re-run the oracle`
+    const gate = oracleGate(recs, input, cfg, producedLogs, cur, ncRun)
+    if (gate.problem) return gate.problem
+    const { cand, spec, nums, mean, refMean, spread, stol, minSeeds } = gate.ctx!
 
     // Optional cost/latency budget: if the spec declares one, the *candidate* seed
     // runs must meet it (the reference is a trusted computation; its cost may differ).
@@ -576,80 +685,8 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     if (pp) return pp
 
     // ---- The frame, the baseline, the effect table. ----
-    const frame = recs.filter((r) => r.kind === "frame").at(-1)
-    if (!frame) return "no grounded frame — a concluding verdict must be compared to a baseline"
-    const prob2 = frameProblem(recs, frame, "", cfg.root)
-    if (prob2) return `the frame is no longer grounded: ${prob2}`
-    const raw = frame.params?.baseline?.result
-    const bnum = Number(raw)
-    if (!Number.isFinite(bnum)) return `baseline.result ("${raw}") is not numeric — the effect cannot be compared to the spread`
-    const brec = recs.filter((r) => r.kind === "baseline" && (!ts(frame) || ts(r) <= ts(frame))).at(-1)
-    const bres: any[] = Array.isArray(brec?.params?.results) ? brec.params.results : []
-    const base = bres.length ? bres.map(Number).reduce((a: number, x: number) => a + x, 0) / bres.length : bnum
-    const baseSpread = bres.length ? std(bres.map(Number)) : 0
-    const minEffect = Number.isFinite(Number(spec.params.min_effect)) ? Number(spec.params.min_effect) : 0
-    const dir = String(frame.params?.direction ?? "any").toLowerCase()
-    // For an improvement task the control must be the *unchanged* solution, so any
-    // number it reports must be the baseline's.
-    if (dir !== "any") {
-      const ncNums = (ncText.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).map(Number).filter(Number.isFinite)
-      if (ncNums.length && !ncNums.some((n) => Math.abs(n - base) <= Math.max(baseSpread, Math.abs(base) * 1e-6, 1e-9)))
-        return `the negative control must run the unchanged solution — its number(s) are not the baseline (${base.toPrecision(4)})`
-    }
-    const diff = mean - base
-    const E = Math.abs(diff)
-    const noise = spread + baseSpread
-    const theta = Math.max(noise, minEffect)
-    const dirOk = dir === "higher" ? diff > 0 : dir === "lower" ? diff < 0 : true
-    const candRefNow = Number.isFinite(stol) ? Math.abs(mean - refMean) <= stol : true
-    let eff: string
-    if (minEffect > 0 && noise >= minEffect && E <= noise) eff = "undetermined"
-    else if (E > theta) eff = dir === "any" ? (candRefNow ? "supported" : "refuted") : dirOk ? "supported" : "refuted"
-    else eff = "reproduced"
-    if (claim !== eff)
-      return `claim "${claim}" does not match the evidence (effect is "${eff}", want direction ${dir}): supported needs |effect| > max(noise ${noise.toPrecision(3)}, min_effect ${minEffect}) in the frame's direction, refuted the opposite, reproduced within, undetermined when noise ≥ min_effect`
-    if (claim === "undetermined") {
-      if (!(minEffect > 0)) return "an `undetermined` verdict needs spec.params.min_effect (the pre-registered effect floor)"
-      const need = Math.max(Math.ceil(minSeeds * Math.pow(noise / minEffect, 2)), nums.length + 1)
-      const sn = Number(input.seeds_needed)
-      if (!Number.isFinite(sn) || sn < need) return `an underpowered verdict must record seeds_needed >= ${need} (derived from noise/min_effect)`
-    }
-
-    // ---- Parity + the PASS matrix (a transitive conjunction). ----
-    const cand_ref = Number.isFinite(stol) ? Math.abs(mean - refMean) <= stol : true
-    const ref_anchor = hasAnchor ? Math.abs(refMean - anchorMean) <= atol : true
-    const cand_anchor = hasAnchor ? Math.abs(mean - anchorMean) <= atol : true
-    if (claim === "supported" || claim === "reproduced") {
-      if (parity === "match" && !(cand_ref && ref_anchor && cand_anchor))
-        return `parity "match" but the numbers disagree (cand≈ref ${cand_ref}, ref≈anchor ${ref_anchor}, cand≈anchor ${cand_anchor})`
-      if (parity === "diverge") {
-        if (!hasAnchor) return `parity "diverge" needs an external anchor to arbitrate the overturn`
-        if (anchorVals.length < 2) return "a divergence/overturn needs a >=2-point anchor (a curve)"
-        if (!(cand_anchor && !ref_anchor)) return `parity "diverge" needs the candidate to side with the anchor and the reference not to (cand≈anchor ${cand_anchor}, ref≈anchor ${ref_anchor})`
-        if (nums.length < 3) return "a divergence/overturn needs >=3 seeds"
-      }
-    }
-    if (claim === "refuted" && parity) {
-      // `parity` describes the candidate-vs-reference relation; it must match the
-      // numbers, else a `refuted` stores an unchecked/contradictory parity.
-      const want = cand_ref ? "match" : "diverge"
-      if (parity !== want)
-        return `a refuted with ${cand_ref ? "a reference-matching" : "an off-reference"} candidate must use parity "${want}" (got "${parity}", cand≈ref ${cand_ref})`
-      if (parity === "diverge") {
-        if (!hasAnchor) return "a divergent refutation needs an external anchor"
-        if (!(cand_anchor && !ref_anchor)) return `parity "diverge" needs the candidate to side with the anchor and the reference not to (cand≈anchor ${cand_anchor}, ref≈anchor ${ref_anchor})`
-      }
-    }
-    const correct = parity === "match" ? cand_ref && ref_anchor && cand_anchor : cand_anchor && !ref_anchor
-    // A `refuted` is a claim about the *effect*, so it is only sound if the candidate
-    // is a correct implementation: for a directional hypothesis it must match the
-    // reference (and the reference must match the anchor, or the reference is a
-    // strawman). For `direction:"any"` the hypothesis *is* "matches the reference",
-    // so a refutation is the candidate being off it. `undetermined` is a replicate-more
-    // terminal — correctness is not yet claimed.
-    const pass = claim === "undetermined" ? true : claim === "refuted" ? (dir === "any" ? !cand_ref : cand_ref && ref_anchor) : correct
-    if ((input.pass === true) !== pass)
-      return `pass=${input.pass === true} but the matrix says ${pass} (claim "${claim}", parity "${parity}") — supported/reproduced need correctness, a directional refuted needs cand≈ref (${cand_ref}) and ref≈anchor (${ref_anchor})`
+    const ep = effectProblem(recs, spec, cfg, input, claim, parity, { cand, nums, mean, refMean, spread, stol, minSeeds, ncText, hasAnchor, anchorMean, atol, anchorVals })
+    if (ep) return ep
     if (spec.params.convergence && (claim === "supported" || claim === "reproduced")) {
       const conv = recs.filter((r) => r.kind === "convergence" && ts(r) >= specTs).at(-1)
       if (!conv) return "spec.params.convergence is set — record a fresh convergence study ({kind:'convergence', params:{knob, points}}) before a positive verdict"
@@ -1324,6 +1361,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             throw new Error(`params.min_effect (${p.min_effect}) is >1000x the baseline scale (${base0}) — \`supported\` may be unreachable`)
           if (p.anchor_exempt && !String(p.anchor_exempt.reason ?? "").trim()) throw new Error("anchor_exempt needs a reason")
           if (p.reference_source_exempt && !String(p.reference_source_exempt.reason ?? "").trim()) throw new Error("reference_source_exempt needs a reason")
+          if (p.reference_independent != null && typeof p.reference_independent !== "boolean") throw new Error("params.reference_independent must be a boolean")
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
           if (p.max_seconds != null && !(Number.isFinite(Number(p.max_seconds)) && Number(p.max_seconds) > 0)) throw new Error("params.max_seconds must be a positive number")
           if (p.max_rss_kb != null && !(Number.isFinite(Number(p.max_rss_kb)) && Number(p.max_rss_kb) > 0)) throw new Error("params.max_rss_kb must be a positive number")

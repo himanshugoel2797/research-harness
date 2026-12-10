@@ -1014,32 +1014,37 @@ test("the reference_source anchor validates the reference against the paper", as
   await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
 })
 
-test("a reference that imports the candidate is flagged", async () => {
-  const root = mkd(join(tmpdir(), "rh-refimport-"))
-  const { tools, cfg } = setup(root)
-  const p = statePaths(cfg).provPath
-  mkdirSync(join(root, ".research", "prov"), { recursive: true })
-  addSignoff(p)
-  const ref = join(root, "ref.py")
-  writeFileSync(ref, "from candidate import f\n")
-  writeFileSync(join(root, "candidate.py"), "def f():\n    return 1\n")
-  appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "anchor", values: [1], source: "t", cmd: ["true"] }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["candidate.py"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 1e-9, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" } } }) + "\n")
-  writeFileSync(join(root, "f.log"), "1.0")
-  writeFileSync(join(root, "a.log"), "2.0")
-  writeFileSync(join(root, "b.log"), "2.0")
-  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
-  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
-  addBaseline(p, root, "true", [1.0, 1.0])
-  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
-  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
-  addControl(p, root)
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
-  await expect(
-    tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
-  ).rejects.toThrow(/import|mention/)
+test("a reference that imports the candidate is flagged, unless declared independent", async () => {
+  const mk = async (independent?: boolean) => {
+    const root = mkd(join(tmpdir(), "rh-refimport-"))
+    const { tools, cfg } = setup(root)
+    const p = statePaths(cfg).provPath
+    mkdirSync(join(root, ".research", "prov"), { recursive: true })
+    addSignoff(p)
+    const ref = join(root, "ref.py")
+    writeFileSync(ref, "from candidate import f\n")
+    writeFileSync(join(root, "candidate.py"), "def f():\n    return 1\n")
+    appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
+    appendFileSync(p, JSON.stringify({ kind: "anchor", values: [1], source: "t", cmd: ["true"] }) + "\n")
+    appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["candidate.py"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 1e-9, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" }, ...(independent ? { reference_independent: true } : {}) } }) + "\n")
+    writeFileSync(join(root, "f.log"), "1.0")
+    writeFileSync(join(root, "a.log"), "2.0")
+    writeFileSync(join(root, "b.log"), "2.0")
+    const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+    w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+    addBaseline(p, root, "true", [1.0, 1.0])
+    w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+    w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+    for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+    addControl(p, root)
+    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
+    return { tools, root }
+  }
+  const v = (root: string) => ({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") })
+  const flagged = await mk()
+  await expect(flagged.tools.verdict.execute(v(flagged.root), c())).rejects.toThrow(/import|mention/)
+  const declared = await mk(true)
+  await expect(declared.tools.verdict.execute(v(declared.root), c())).resolves.toBeDefined()
 })
 
 test("a declared held-out prediction is required and must be produced", async () => {
