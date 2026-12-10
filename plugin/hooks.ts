@@ -49,7 +49,7 @@ function readProv(root: string, stateDir: string): any[] {
     return []
   }
 }
-const lastTs = (recs: any[], pred: (r: any) => boolean) =>
+export const lastTs = (recs: any[], pred: (r: any) => boolean) =>
   recs.filter(pred).map((r) => String(r.ts ?? "")).sort().at(-1) ?? ""
 
 /**
@@ -117,13 +117,13 @@ export function frameProblem(recs: any[], frame: any, afterTs = ""): string | nu
   return null
 }
 
-/** A *valid, grounded, unspent* frame at/after `afterTs`. */
+/** A *valid, grounded, unspent* frame at/after `afterTs`. Only a `refuted` verdict
+ *  spends the frame; `inconclusive` keeps it (replicate the same hypothesis). */
 function frameAfter(recs: any[], afterTs: string): boolean {
   const ts = (r: any) => String(r.ts ?? "")
-  const terminal = (t: string) =>
-    recs.some((r) => r.kind === "verdict" && (r.claim === "refuted" || r.claim === "inconclusive") && ts(r) >= t)
+  const refutedAfter = (t: string) => recs.some((r) => r.kind === "verdict" && r.claim === "refuted" && ts(r) >= t)
   return recs.some(
-    (r) => r.kind === "frame" && ts(r) >= afterTs && !terminal(ts(r)) && frameProblem(recs, r, afterTs) === null,
+    (r) => r.kind === "frame" && ts(r) >= afterTs && !refutedAfter(ts(r)) && frameProblem(recs, r, afterTs) === null,
   )
 }
 

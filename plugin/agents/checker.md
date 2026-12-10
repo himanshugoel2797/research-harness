@@ -37,6 +37,6 @@ implementation. Run everything; report each check with its command, result, and
 tolerance.
 
 End with exactly one line: `ORACLE: PASS` or `ORACLE: FAIL`, then the commands and
-results. Record the oracle scripts and the seed list for provenance:
-`record({ kind: "oracle", outputs: [<script paths>], params: { seeds: [<seeds>] } })`
-(a PASS needs >=2 seeds). Ground every number in the fixture — never "the function is the oracle".
+results. Record the oracle scripts and the per-seed outcomes for provenance:
+`record({ kind: "oracle", outputs: [<script paths>], params: { seeds: [<seeds>], results: [<one outcome per seed>] } })`
+(a PASS needs >=2). Ground every number in the fixture — never "the function is the oracle".

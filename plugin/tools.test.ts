@@ -41,7 +41,7 @@ test("record and verdict append provenance with a tree_hash", async () => {
   // produced run logs that the verdict will cite
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log") }) + "\n")
-  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2] } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.1, 0.2] } }, c("checker"))
   await tools.verdict.execute(
     { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log"), note: "ok" },
     c(),
@@ -91,7 +91,7 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
   writeFileSync(join(root, "n.log"), "FAIL")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log") }) + "\n")
-  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2] } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.1, 0.2] } }, c("checker"))
   await tools.verdict.execute(
     { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") },
     c(),
@@ -122,10 +122,14 @@ test("verdict pass requires an oracle record with >=2 seeds", async () => {
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log") }) + "\n")
   const v = { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") }
-  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/seeds/)
-  await tools.record.execute({ kind: "oracle", params: { seeds: [1] } }, c("checker"))
-  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/seeds/)
-  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2] } }, c("checker"))
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/oracle/)
+  // a seed list with no per-seed results is rejected at record time
+  await expect(tools.record.execute({ kind: "oracle", params: { seeds: [1] } }, c("checker"))).rejects.toThrow(/results/)
+  // one seed with a result: recorded, but a PASS needs >=2
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1], results: [0.1] } }, c("checker"))
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/oracle/)
+  // a fresh oracle with >=2 seeds+results unblocks the pass
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.1, 0.2] } }, c("checker"))
   await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
 })
 

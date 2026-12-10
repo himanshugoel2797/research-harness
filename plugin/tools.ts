@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, tailLines, treeHash } from "./exec"
-import { FRAME_FIELDS, frameProblem, RESEARCH_AGENTS } from "./hooks"
+import { FRAME_FIELDS, frameProblem, lastTs, RESEARCH_AGENTS } from "./hooks"
 
 interface CacheEntry {
   status: string
@@ -331,20 +331,29 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
               throw new Error(`verdict pass requires ${name} to be a produced run log`)
             }
           }
-          // Replication: a pass needs an oracle that ran >=2 seeds.
+          // Replication: a pass needs a *fresh* oracle (after the last spec and the
+          // last verdict) that ran >=2 seeds with a recorded outcome each.
           if (cfg.limits.requireReplication) {
-            let oracles: any[] = []
+            let recs: any[] = []
             try {
-              oracles = readFileSync(provPath, "utf8")
-                .split("\n")
-                .filter(Boolean)
-                .map((l) => JSON.parse(l))
-                .filter((r) => r.kind === "oracle")
+              recs = readFileSync(provPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
             } catch {}
-            const seeds = oracles.at(-1)?.params?.seeds
-            if (!Array.isArray(seeds) || seeds.length < 2) {
+            const ts = (r: any) => String(r.ts ?? "")
+            const minTs = [lastTs(recs, (r) => r.kind === "spec"), lastTs(recs, (r) => r.kind === "verdict")]
+              .sort()
+              .at(-1) ?? ""
+            const ok = recs.some(
+              (r) =>
+                r.kind === "oracle" &&
+                ts(r) >= minTs &&
+                Array.isArray(r.params?.results) &&
+                r.params.results.length >= 2 &&
+                Array.isArray(r.params?.seeds) &&
+                r.params.seeds.length === r.params.results.length,
+            )
+            if (!ok) {
               throw new Error(
-                "verdict pass requires an `oracle` record with params.seeds (>=2) — replicate, don't PASS on one seed (require_replication=false to skip)",
+                "verdict pass requires a fresh `oracle` record (after the last spec/verdict) with params.seeds and params.results (>=2 each) — replicate, don't PASS on one seed (require_replication=false to skip)",
               )
             }
           }
@@ -444,11 +453,14 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (prob) throw new Error(`frame not grounded: ${prob} — the frame opens the gate only once its fields, a \`lit\` note, and a matching baseline run are recorded`)
         }
         if (kind === "oracle" && cfg.limits.requireReplication) {
-          const seeds = (input.params as any)?.seeds
+          const p: any = input.params ?? {}
+          const seeds = p.seeds
+          const results = p.results
           if (!Array.isArray(seeds) || seeds.length < 1) {
-            throw new Error(
-              "oracle needs params.seeds: a list of seeds so the result is replicated (mean ± spread); a verdict PASS needs >=2 (require_replication=false to skip)",
-            )
+            throw new Error("oracle needs params.seeds: the list of seeds it ran (require_replication=false to skip)")
+          }
+          if (!Array.isArray(results) || results.length !== seeds.length) {
+            throw new Error("oracle needs params.results: one outcome per seed (same length as params.seeds), so the spread is data, not prose")
           }
         }
         const rec = {

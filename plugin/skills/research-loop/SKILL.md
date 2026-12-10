@@ -98,7 +98,8 @@ just correctness. A claim that survives an adversary is the only claim worth kee
 
 Delegate to `verifier` (read-only). It judges whether the oracle is *sound*
 (grounded, discriminating), **checks the baseline was actually reproduced**, runs
-null-world and tamper checks, re-runs, ends `VERDICT: PASS/FAIL`. Only PASS is done.
+null-world and tamper checks, re-runs, ends `VERDICT: PASS/FAIL`. A PASS or a
+**refuted** result is done; `inconclusive` means replicate (more seeds) and re-verify.
 
 ## 8. Select and write up
 
@@ -123,5 +124,7 @@ produce a short artifact whose claims link to the runs that produced them.
 - The verifier cannot edit; a confined subagent may only edit inside the project
   (the harness state dir is harness-owned); `implementer`/`checker`/`drafter` cannot
   write before a spec exists; `research` may spawn only the harness subagents.
-- The verifier records a `verdict`; only a recorded PASS is done.
+- The verifier records a `verdict`; a recorded PASS (or a refuted result) is done.
+- A PASS needs a fresh `oracle` with `params.seeds` **and** `params.results` (>=2
+  each) — replicate, don't pass on one seed.
 - State (frame + spec + status) lives in files, not in one context window.
