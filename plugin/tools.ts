@@ -95,6 +95,7 @@ export function oracleProblem(rec: any, recs: any[], root: string, produced: Set
     if (!produced.has(resolve(root, lp))) return `params.logs[${i}] is not a produced run log`
     const run = runOf(logs[i])
     if (!run || !argvMatches(cmd, run.argv)) return `params.logs[${i}] was not produced by \`${cmd}\` — the oracle must run the command`
+    if (run.exit_code !== undefined && run.exit_code !== 0) return `params.logs[${i}] seed run exited nonzero — the oracle must succeed`
     if (!logHasNumber(root, lp, results[i])) return `params.results[${i}] (${results[i]}) does not appear as a number in its run log — the number must be measured`
   }
   const nums = results.map(Number)
@@ -158,6 +159,9 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const scmd = Array.isArray(spec.params.oracle_cmd) ? spec.params.oracle_cmd.join(" ") : String(spec.params.oracle_cmd ?? "")
     const ccmd = Array.isArray(cand.params.cmd) ? cand.params.cmd.join(" ") : String(cand.params.cmd ?? "")
     if (norm(ccmd) !== norm(scmd)) return `the oracle cmd (\`${ccmd}\`) does not match the spec's oracle_cmd (\`${scmd}\`) — the oracle must run the specified command`
+    // The negative control must be the *same command* on a wrong/unchanged solution,
+    // so it actually proves the oracle discriminates.
+    if (!ncRun || !argvMatches(scmd, ncRun.argv)) return "the negative control must run the spec's oracle_cmd on a wrong/unchanged solution (a bare `false` is not enough)"
     const ref = cand.params?.reference
     if (!ref || !existsSync(resolve(cfg.root, String(ref)))) return "the oracle must cite the spec's trusted reference (params.reference, an existing path)"
     if (spec.params.reference && resolve(cfg.root, String(ref)) !== resolve(cfg.root, String(spec.params.reference)))
