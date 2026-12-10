@@ -57,7 +57,7 @@ export const ALLOW: Record<string, string[]> = {
   scout: ["read", "glob", "grep", "webfetch", "websearch", "record", "skill", "execute"],
   "critic": ["read", "glob", "grep", "run", "run_tests", "poll", "webfetch", "websearch", "anchor", "record", "skill", "execute"],
   implementer: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "poll", "log", "record", "skill", "execute", "question"],
-  verifier: ["read", "glob", "grep", "run", "run_tests", "poll", "log", "anchor", "record", "verdict", "skill", "execute"],
+  verifier: ["read", "glob", "grep", "run", "run_tests", "poll", "log", "record", "verdict", "skill", "execute"],
   drafter: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "poll", "log", "record", "skill", "execute"],
 }
 

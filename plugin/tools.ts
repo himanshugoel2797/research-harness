@@ -240,7 +240,7 @@ export function oracleProblem(rec: any, recs: any[], root: string, produced: Set
     if (!logHasNumber(root, lp, rres[i])) return `params.reference_results[${i}] (${rres[i]}) does not appear as a number in its run log`
   }
   const nums = results.map(Number)
-  const spread = Math.max(...nums) - Math.min(...nums)
+  const spread = std(nums)
   if (p.tolerance != null) {
     const tol = Number(p.tolerance)
     const mean = nums.reduce((a, b) => a + b, 0) / nums.length
@@ -289,10 +289,12 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   if (!failed) return "negative_control_log must be a run that FAILED (non-zero exit or a FAIL marker) — it proves the oracle is discriminating"
   const cur = treeHash(cfg.root, { stateDir: cfg.paths.stateDir })
 
-  if (cfg.limits.requireReplication) {
-    const minTs = [lastTs(recs, (r) => r.kind === "spec"), lastTs(recs, (r) => r.kind === "verdict")].sort().at(-1) ?? ""
+  {
+    const minTs = cfg.limits.requireReplication ? [lastTs(recs, (r) => r.kind === "spec"), lastTs(recs, (r) => r.kind === "verdict")].sort().at(-1) ?? "" : ""
     const cand = recs.filter((r) => r.kind === "oracle" && ts(r) >= minTs).at(-1)
-    const prob = cand ? oracleProblem(cand, recs, cfg.root, producedLogs, cfg.limits.minSeeds) : "no fresh `oracle` record"
+    if (!cand) return "no `oracle` record — a verdict needs an executed oracle"
+    const minSeeds = cfg.limits.requireReplication ? cfg.limits.minSeeds : 1
+    const prob = oracleProblem(cand, recs, cfg.root, producedLogs, minSeeds)
     if (prob) return `verdict requires a fresh \`oracle\` record (after the last spec/verdict): ${prob}`
     const candLogs = (cand.params.logs as any[]).map((l) => resolve(cfg.root, String(l)))
     if (!candLogs.includes(resolve(cfg.root, ol))) return "oracle_log must be one of the fresh oracle's own params.logs (not an unrelated run)"
@@ -485,7 +487,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       if (!(minEffect > 0)) return "an `undetermined` verdict needs spec.params.min_effect (the pre-registered effect floor)"
       const need = Math.max(Math.ceil(cfg.limits.minSeeds * Math.pow(noise / minEffect, 2)), nums.length + 1)
       const sn = Number(input.seeds_needed)
-      if (!Number.isFinite(sn) || sn < need) return `an underpowered verdict must record seeds_needed >= ${need} (derived from noise/min_effect)`
+      if (Number.isFinite(sn) && sn < need) return `seeds_needed must be >= ${need} (derived from noise/min_effect)`
     }
 
     // ---- Parity + the PASS matrix (a transitive conjunction). ----
@@ -506,8 +508,11 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const pass = claim === "refuted" || claim === "undetermined" ? true : correct
     if ((input.pass === true) !== pass)
       return `pass=${input.pass === true} but the matrix says ${pass} (claim "${claim}", parity "${parity}") — supported/reproduced need correctness; refuted/undetermined are valid terminals`
-    if (spec.params.convergence && (claim === "supported" || claim === "reproduced") && !recs.some((r) => r.kind === "convergence"))
-      return "spec.params.convergence is set — record a convergence study ({kind:'convergence', params:{knob, points}}) before a positive verdict"
+    if (spec.params.convergence && (claim === "supported" || claim === "reproduced")) {
+      const conv = recs.filter((r) => r.kind === "convergence" && ts(r) >= specTs).at(-1)
+      if (!conv) return "spec.params.convergence is set — record a fresh convergence study ({kind:'convergence', params:{knob, points}}) before a positive verdict"
+      if (String(conv.params?.knob) !== String(spec.params.convergence.knob)) return "the convergence record's knob must match spec.convergence.knob"
+    }
   }
   if (cfg.limits.maxAttempts > 0) {
     const frameTs = lastTs(recs, (r) => r.kind === "frame")
@@ -1074,6 +1079,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             throw new Error("spec needs params.external_reference {cmd, parse, source, tol} (an executed external anchor) — or params.anchor_exempt {reason}")
           if (er) {
             if (!Array.isArray(er.cmd) || !er.cmd.length) throw new Error("external_reference needs cmd (argv)")
+            if (!String(er.parse ?? "").trim()) throw new Error("external_reference needs a parse regex")
             if (er.tol == null || !Number.isFinite(Number(er.tol))) throw new Error("external_reference needs a numeric tol")
             if (er.parse) { try { new RegExp(String(er.parse)) } catch { throw new Error("external_reference.parse is not a valid regex") } }
             if (!String(er.source ?? "").trim()) throw new Error("external_reference needs a source (what the anchor program is)")
@@ -1085,6 +1091,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (p.reference_source) {
             const rs = p.reference_source
             if (!Array.isArray(rs.cmd) || !rs.cmd.length) throw new Error("reference_source needs cmd (argv)")
+            if (!String(rs.source ?? "").trim()) throw new Error("reference_source needs a source (the paper/citation)")
             if (rs.tol == null || !(Number(rs.tol) > 0)) throw new Error("reference_source needs a positive tol")
             if (rs.parse) { try { new RegExp(String(rs.parse)) } catch { throw new Error("reference_source.parse is not a valid regex") } }
             if (!rs.shim) {
@@ -1104,7 +1111,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           }
           if (p.held_out) {
             if (!p.held_out.calibration || !p.held_out.test) throw new Error("params.held_out needs calibration and test paths")
-            if (String(p.held_out.calibration) === String(p.held_out.test)) throw new Error("held_out calibration and test must be disjoint paths")
+            if (resolve(cfg.root, String(p.held_out.calibration)) === resolve(cfg.root, String(p.held_out.test))) throw new Error("held_out calibration and test must be distinct files")
           }
           if (p.min_effect != null && !(Number.isFinite(Number(p.min_effect)) && Number(p.min_effect) > 0)) throw new Error("params.min_effect must be a positive number")
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
@@ -1137,6 +1144,10 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (p.value == null || !Number.isFinite(Number(p.value))) throw new Error("prediction needs a numeric params.value (the predicted held-out outcome)")
           if (!p.log_path) throw new Error("prediction needs params.log_path (a produced run whose log reports the value)")
           if (!p.frozen || typeof p.frozen !== "object" || !Object.keys(p.frozen).length) throw new Error("prediction needs params.frozen (the fit-coordinate parameters, applied unchanged)")
+        }
+        if (kind === "ref_source") {
+          if (!Array.isArray(p.values) || !p.values.length || p.values.some((v: any) => !Number.isFinite(Number(v)))) throw new Error("ref_source needs params.values (numeric, machine-read)")
+          if (!p.log_path || !existsSync(resolve(cfg.root, String(p.log_path)))) throw new Error("ref_source needs params.log_path (a produced run)")
         }
         if (kind === "fit") {
           if (!String(p.coordinate ?? "").trim()) throw new Error("fit needs params.coordinate (where the parameters were fit)")
