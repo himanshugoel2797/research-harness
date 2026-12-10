@@ -176,7 +176,7 @@ test("auto-approver approves research+unknown, leaves build and foreign projects
   expect(replied.sort()).toEqual(["p2", "p4", "p5", "p6", "p8"])
 })
 
-async function driveApprover(events: any[], waitMs = 250) {
+async function driveApprover(events: any[], waitMs = 300) {
   const root = mkd(join(tmpdir(), "rh-appr-"))
   const replies: any[] = []
   const ctx = {

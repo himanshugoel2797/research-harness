@@ -507,7 +507,13 @@ function effectProblem(
   // The uncertainty of the *difference of means* is the standard error (proportional
   // to 1/sqrt(n)), not the raw std — else replicating could not tighten the floor.
   const nBase = bres.length || 1
-  const noise = Math.sqrt((spread * spread) / nums.length + (baseSpread * baseSpread) / nBase)
+  const se = Math.sqrt((spread * spread) / nums.length + (baseSpread * baseSpread) / nBase)
+  // A deterministic solver gives identical seed results (se = 0), so the seeds would be
+  // silently decorative; fall back to the oracle's *declared* noise floor instead.
+  const declared = spread === 0 && baseSpread === 0 ? Number(cand.params?.tolerance) : NaN
+  const floor = Number.isFinite(declared) && declared > 0 ? declared : se
+  // The effect must clear *two* standard errors (~95%); a 1-SE test false-positives ~32%.
+  const noise = 2 * floor
   const theta = Math.max(noise, minEffect)
   const dirOk = dir === "higher" ? diff > 0 : dir === "lower" ? diff < 0 : true
   const candRefNow = Number.isFinite(stol) ? Math.abs(mean - refMean) <= stol : true
@@ -519,7 +525,9 @@ function effectProblem(
     return `claim "${claim}" does not match the evidence (effect is "${eff}", want direction ${dir}): supported needs |effect| > max(noise ${noise.toPrecision(3)}, min_effect ${minEffect}) in the frame's direction, refuted the opposite, reproduced within, undetermined when noise ≥ min_effect`
   if (claim === "undetermined") {
     if (!(minEffect > 0)) return "an `undetermined` verdict needs spec.params.min_effect (the pre-registered effect floor)"
-    const need = Math.max(Math.ceil(minSeeds * Math.pow(noise / minEffect, 2)), nums.length + 1)
+    // To shrink the standard error to `min_effect`, n must grow by (noise/min_effect)²
+    // (noise ∝ 1/√n), so scale the *current* seed count, not the floor.
+    const need = Math.max(Math.ceil(nums.length * Math.pow(noise / minEffect, 2)), minSeeds, nums.length + 1)
     const sn = Number(input.seeds_needed)
     if (!Number.isFinite(sn) || sn < need) return `an underpowered verdict must record seeds_needed >= ${need} (derived from noise/min_effect)`
   }
@@ -701,7 +709,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   if (cfg.limits.maxAttempts > 0 && claim === "undetermined") {
     const frameTs = lastTs(recs, (r) => r.kind === "frame")
     const n = recs.filter((r) => r.kind === "verdict" && (r.claim ?? r.params?.claim) === "undetermined" && ts(r) >= frameTs).length
-    if (n >= cfg.limits.maxAttempts) return `attempt budget exhausted (${n}/${cfg.limits.maxAttempts} undetermined verdicts since the frame) — re-frame (resets the budget) or record a concluding claim (supported/reproduced/refuted)`
+    if (n >= cfg.limits.maxAttempts) return `attempt budget exhausted (${n}/${cfg.limits.maxAttempts} undetermined verdicts since the frame) — re-frame (this resets the budget); the evidence still forces \`undetermined\`, so a concluding claim needs a fresh frame`
   }
   return null
 }
