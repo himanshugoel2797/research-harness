@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test"
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -20,6 +20,7 @@ function harness(root: string, over: Record<string, any> = {}, pathsOver: Record
     permission: { hook: (n: string, f: Function) => (hooks[n] = f) },
     shell: { hook: (n: string, f: Function) => (hooks[n] = f) },
     session: { hook: (n: string, f: Function) => (hooks[n] = f) },
+    tool: { hook: (n: string, f: Function) => (hooks["tool." + n] = f) },
   }
   const cfg = {
     root,
@@ -504,6 +505,18 @@ test("the literature must be authored by scout, not self-recorded", () => {
   expect(gate()).toBe("deny")
   put([...baselineRecs(root, "c", [1, 1]), { ts: "t0", kind: "lit", agent: "scout", params: { sources: ["s"] } }, run, frame])
   expect(gate()).toBeUndefined()
+})
+
+test("the question tool records a question and captures the reply as a tool-origin answer", () => {
+  const root = mkd(join(tmpdir(), "rh-capture-"))
+  const hooks = harness(root)
+  hooks["tool.execute.before"]({ tool: "question", agent: "research", input: { question: "which target?" } })
+  hooks["tool.execute.after"]({ tool: "question", agent: "research", status: "completed", result: { content: "make it faster" } })
+  const recs = readFileSync(join(root, ".research", "prov", "runs.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l))
+  expect(recs.some((r) => r.kind === "question" && r.agent === "research")).toBe(true)
+  const ans = recs.find((r) => r.kind === "answer")
+  expect(ans?.via).toBe("tool")
+  expect(String(ans?.text)).toContain("faster")
 })
 
 test("a frame must carry alternatives (the search)", () => {

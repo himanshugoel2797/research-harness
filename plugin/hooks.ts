@@ -195,13 +195,20 @@ function baselineProblem(recs: any[], frame: any, root: string): string | null {
   return null
 }
 
+/** A usable tool-captured reply: an answer, tool-origin, with non-empty text. */
+function answerOk(r: any): boolean {
+  if (r.kind !== "answer" || r.via !== "tool") return false
+  const t = String(r.text ?? "").replace(/^"|"$/g, "").trim()
+  return t.length > 0 && t !== "(question error)"
+}
+
 /** Is there a *tool-origin* question (`kind:"question"`) with no later `answer`?
  *  One-to-one (greedy pairing), optionally windowed to `[after, before]`. */
 export function hasOpenQuery(recs: any[], before = "", after = ""): boolean {
   const ts = (r: any) => String(r.ts ?? "")
   const inWin = (r: any) => ts(r) >= after && (!before || ts(r) <= before)
   const qs = recs.filter((r) => r.kind === "question" && inWin(r)).map(ts).sort()
-  const as = recs.filter((r) => r.kind === "answer" && r.via === "tool" && inWin(r)).map(ts).sort()
+  const as = recs.filter((r) => answerOk(r) && inWin(r)).map(ts).sort()
   let j = 0
   for (const q of qs) {
     while (j < as.length && as[j] < q) j++
@@ -240,7 +247,7 @@ export function targetProblem(recs: any[], frameTs: string): string | null {
   const critTs = crit.map(ts).sort().at(-1)!
   const tq = recs.filter((r) => r.kind === "question" && ts(r) >= critTs).map(ts).sort()[0]
   if (tq === undefined) return "the target was never put to the user — ask (`question`) after the critique"
-  const ans = recs.filter((r) => r.kind === "answer" && r.via === "tool" && ts(r) >= tq).map(ts).sort()[0]
+  const ans = recs.filter((r) => answerOk(r) && ts(r) >= tq).map(ts).sort()[0]
   if (ans === undefined) return "the target question is unanswered — record the user's reply (record({kind:'answer', text}))"
   if (!recs.some((r) => r.kind === "target_confirmed" && (!r.agent || r.agent === "research") && ts(r) >= ans))
     return "target not confirmed — restate the refined target to the user, then record({kind:'target_confirmed'})"
