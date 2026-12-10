@@ -79,6 +79,15 @@ makes the judgment, and the gate requires it:
 A positive verdict now requires the `attest` (all true) and the verifier's own re-run.
 The regex heuristics remain as default vetoes the attestation can override.
 
+**Round 2 (fresh reviewers, re-review):** "relocated, not closed." Fixes: the
+attestation now *actually overrides* the reference heuristic (the regex consults it, so
+a verifier who read the reference is not rejected by a regex); `anchor_external` is
+required only when an anchor exists; the re-run must now **exit 0 and reproduce the
+oracle's mean in its own log** (was a prefix token); `attest` is required for *every*
+verdict (a `refuted` asserts `cand≈ref` too); `properties` gets a vacuity guard, is
+read across seed logs, and `record({kind:"verdict"})` persists the `attest`; and the
+`answer`-`via` regression (the headless escape was broken) is fixed.
+
 ## Patterns checked (from the review history)
 
 | Pattern | Status |

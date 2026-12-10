@@ -10,9 +10,13 @@ const ATT = { reference_independent: true, anchor_external: true, control_valid:
 
 /** A run by the verifier itself — the re-execution a verdict now requires. */
 function verifierRerun(p: string, root: string, cmd = "true") {
+  // Report the oracle's mean, so the re-run actually *reproduces* the result.
+  const recs = readFileSync(p, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l))
+  const results = (recs.filter((r) => r.kind === "oracle").at(-1)?.params?.results ?? []).map(Number)
+  const mean = results.length ? results.reduce((a: number, b: number) => a + b, 0) / results.length : 0
   const lp = join(dirname(dirname(p)), "logs", "vrerun.log")
   mkdirSync(dirname(lp), { recursive: true })
-  writeFileSync(lp, "result 2.0")
+  writeFileSync(lp, `result ${mean}`)
   appendFileSync(p, JSON.stringify({ ts: new Date().toISOString(), kind: "run", agent: "verifier", log_path: lp, argv: cmd.split(" "), exit_code: 0 }) + "\n")
   return lp
 }
@@ -1090,8 +1094,13 @@ test("a reference that imports the candidate is flagged, unless declared indepen
     return { tools, root }
   }
   const v = (root: string) => ({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT })
+  // the verifier reads the reference and vetoes it (attest false) -> reject
   const flagged = await mk()
-  await expect(flagged.tools.verdict.execute(v(flagged.root), c())).rejects.toThrow(/import|mention/)
+  await expect(flagged.tools.verdict.execute({ ...v(flagged.root), attest: { ...ATT, reference_independent: false } }, c())).rejects.toThrow(/import|mention/)
+  // the verifier reads it and clears the heuristic (attest true) -> the override
+  const attested = await mk()
+  await expect(attested.tools.verdict.execute(v(attested.root), c())).resolves.toBeDefined()
+  // the architect declaring it also clears the heuristic
   const declared = await mk(true)
   await expect(declared.tools.verdict.execute(v(declared.root), c())).resolves.toBeDefined()
 })
@@ -1849,4 +1858,76 @@ test("a declared property is checked separately from correctness", async () => {
   await expect(ok.tools.verdict.execute(v(ok.root), c())).resolves.toBeDefined()
   const over = await mk(2000)
   await expect(over.tools.verdict.execute(v(over.root), c())).rejects.toThrow(/exceeds/)
+})
+
+test("record(answer) without `assumed` is a usable reply (headless escape)", async () => {
+  const root = mkd(join(tmpdir(), "rh-ansrec-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  await tools.record.execute({ kind: "brief", params: { raw: "t", interpretation: "i", success_criterion: "d", open_ended: false } }, c("research"))
+  w({ kind: "question", agent: "research", text: "q" })
+  await tools.record.execute({ kind: "answer", params: { text: "the reply" } }, c("research"))
+  const recs = readFileSync(p, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+  expect(recs.find((r) => r.kind === "answer")?.via).toBe("record")
+  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  const baseLogs = [1.0, 1.0].map((r, i) => { const lp = join(root, `base${i}.log`); writeFileSync(lp, `baseline ${r}`); w({ ts: `0r${i}`, kind: "run", log_path: lp, argv: ["true"], exit_code: 0 }); return lp })
+  w({ ts: "0b", kind: "baseline", params: { cmd: "true", seeds: [0, 1], results: [1.0, 1.0], logs: baseLogs } })
+  writeFileSync(join(root, "f.log"), "1.0")
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  await expect(
+    tools.record.execute({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } }, c("research")),
+  ).resolves.toBeDefined()
+})
+
+test("the verifier's re-run must confirm the oracle's mean", async () => {
+  const root = mkd(join(tmpdir(), "rh-vrconf-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  addSpec(p, root)
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  addControl(p, root)
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
+  const v = { pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }
+  // a re-run reporting the wrong value
+  const lp = join(root, ".research", "logs", "wrong.log")
+  mkdirSync(dirname(lp), { recursive: true })
+  writeFileSync(lp, "result 9.0")
+  w({ ts: new Date().toISOString(), kind: "run", agent: "verifier", log_path: lp, argv: ["true"], exit_code: 0 })
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/confirm/)
+})
+
+test("anchor_external is not required when the spec has no anchor", async () => {
+  const root = mkd(join(tmpdir(), "rh-noanchor-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  const ref = join(root, "ref.py")
+  writeFileSync(ref, "r")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 0.1, anchor_exempt: { reason: "t" } } }) + "\n")
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  addControl(p, root)
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
+  verifierRerun(p, root)
+  // anchor_external omitted (false) — accepted, since there is no anchor
+  await expect(tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: { ...ATT, anchor_external: false } }, c())).resolves.toBeDefined()
 })

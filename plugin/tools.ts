@@ -433,11 +433,11 @@ function oracleGate(
     return { problem: "the oracle's reference is under the spec's files — it may be the solver's own code, not a trusted reference", ctx: null }
   if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && (r.argv ?? []).some((t: any) => basename(String(t)) === basename(String(ref)))))
     return { problem: "the reference must be *executed* — a produced run whose argv contains it, not just cited", ctx: null }
-  // Reference independence: the architect may *declare* it (`reference_independent`),
-  // else a text heuristic flags a reference that mentions a candidate module.
-  if (!spec.params.reference_independent) {
+  // Reference independence: the verifier's attestation *overrides* the text heuristic
+  // (the escape a regex needs); the architect's `reference_independent` also clears it.
+  if (!spec.params.reference_independent && input.attest?.reference_independent !== true) {
     const rip = referenceImportsCandidate(String(ref), files, cfg.root)
-    if (rip) return { problem: `${rip} — or set spec.params.reference_independent:true if the reference is genuinely independent`, ctx: null }
+    if (rip) return { problem: `${rip} — have the verifier attest reference_independent, or set spec.params.reference_independent:true`, ctx: null }
   }
   const stol = tolScaled(spec.params.tolerances, refMean)
   if (Number.isFinite(stol)) {
@@ -461,7 +461,7 @@ function oracleGate(
     return { problem: "the cross_check command relays its argument (e.g. `echo <mean>`) — it is not an independent computation; use a program that computes the number", ctx: null }
   // A cross-check script (any argv token that resolves in-tree, e.g. `python cross.py`) that
   // names a candidate module may *be* the candidate (shared bugs).
-  const ccProg = (ccRun.argv ?? []).map(String).find((a) => a && !a.startsWith("-") && existsSync(resolve(cfg.root, a)))
+  const ccProg = (ccRun.argv ?? []).map(String).find((a) => /\.(py|js|ts|mjs|cjs|rb|pl|sh)$/i.test(a) && existsSync(resolve(cfg.root, a)))
   if (ccProg && !spec.params.reference_independent) {
     const rip = referenceImportsCandidate(ccProg, files, cfg.root)
     if (rip) return { problem: `the cross-check may reuse the candidate's code (${rip}) — it must be an independent method`, ctx: null }
@@ -470,6 +470,12 @@ function oracleGate(
   // after the oracle ran — a fresh execution.
   const vrun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && r.agent === "verifier" && ts(r) >= ts(cand) && argvMatches(scmd, r.argv))
   if (!vrun) return { problem: "the verifier must re-run the oracle itself — record a `run` of the spec's oracle_cmd so the verdict rests on an independent execution", ctx: null }
+  if (vrun.exit_code !== 0) return { problem: "the verifier's re-run exited nonzero — it did not reproduce the oracle", ctx: null }
+  if ((cand.params.logs as any[]).some((l) => resolve(cfg.root, String(l)) === resolve(cfg.root, String(vrun.log_path))))
+    return { problem: "the verifier's re-run must produce its *own* log (not reuse a seed log)", ctx: null }
+  const vtol = Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6)
+  if (!logConfirms(cfg.root, String(vrun.log_path), mean, vtol))
+    return { problem: "the verifier's re-run must confirm the oracle's result — its log does not reproduce the mean", ctx: null }
   if (vrun.tree_hash && vrun.tree_hash !== cur) return { problem: "stale verifier re-run: it ran on a different tree — re-run the oracle", ctx: null }
   const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
   if (refLogs.includes(resolve(cfg.root, cc))) return { problem: "cross_check_log must differ from the reference logs (the cross-check must not be the reference)", ctx: null }
@@ -518,8 +524,9 @@ function effectProblem(
   for (const pr of Array.isArray(spec.params.properties) ? spec.params.properties : []) {
     const val = Number(cand.params?.properties?.[pr.name])
     if (!Number.isFinite(val)) return `spec declares property \`${pr.name}\` — record its measured value in oracle.params.properties.${pr.name}`
-    if (!logHasNumberWithin(cfg.root, String((cand.params.logs ?? [])[0] ?? ""), val, Math.max(1e-9, Math.abs(val) * 1e-9)))
-      return `property \`${pr.name}\` (${val}) must appear in a produced log — it must be measured`
+    if (vacuous(Number(pr.max), val)) return `property \`${pr.name}\` bound (${pr.max}) is far larger than the value (${val}) — the bound is vacuous`
+    if (!(cand.params.logs as any[]).some((l) => logHasNumberWithin(cfg.root, String(l), val, Math.max(1e-9, Math.abs(val) * 1e-9))))
+      return `property \`${pr.name}\` (${val}) must appear in a produced seed log — it must be measured`
     if (val > Number(pr.max)) return `property \`${pr.name}\` (${val}) exceeds its bound (${pr.max}) — the change does not meet the spec`
   }
   // For an improvement task the control must be the *unchanged* solution, so any
@@ -614,14 +621,6 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   for (const [name, log] of [["oracle_log", ol], ["negative_control_log", nc]] as const) {
     if (!producedLogs.has(resolve(cfg.root, log))) return `verdict requires ${name} to be a produced run log`
   }
-  // A positive verdict needs the verifier's own read of the semantic properties code
-  // cannot judge (independence, externality, control validity, log meaning).
-  if (claim === "supported" || claim === "reproduced") {
-    const a: any = input.attest
-    if (!a || typeof a !== "object") return "a positive verdict needs an `attest` — the verifier's read of {reference_independent, anchor_external, control_valid, log_confirms}"
-    for (const k of ["reference_independent", "anchor_external", "control_valid", "log_confirms"] as const)
-      if (a[k] !== true) return `the verifier must attest \`${k}\` (read it and confirm) — attest.${k} is not true`
-  }
   // The negative control must be a run that actually FAILED (it proves the oracle
   // discriminates). It is produced by the spec's `oracle_cmd` on a wrong/unchanged
   // solution — a `--baseline` flag keeps the tree constant, so it must be on the
@@ -677,6 +676,15 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       : []
     const hasAnchor = !!anchorRec && Number.isFinite(atol) && anchorVals.length > 0
     if (anchorRec && !hasAnchor) return "the anchor record must carry numeric values and the spec an external_reference.tol"
+    // Every verdict needs the verifier's own read of the semantic properties code cannot
+    // judge. `anchor_external` is only required when an anchor actually exists.
+    {
+      const a: any = input.attest
+      if (!a || typeof a !== "object") return "a verdict needs an `attest` — the verifier's read of {reference_independent, anchor_external, control_valid, log_confirms}"
+      for (const k of ["reference_independent", "control_valid", "log_confirms"] as const)
+        if (a[k] !== true) return `the verifier must attest \`${k}\` (read it and confirm) — attest.${k} is not true`
+      if (hasAnchor && a.anchor_external !== true) return "the verifier must attest `anchor_external` (read the anchor program) — attest.anchor_external is not true"
+    }
     const anchorMean = hasAnchor ? anchorVals.map(Number).reduce((a, b) => a + b, 0) / anchorVals.length : NaN
     if (hasAnchor && vacuous(atol, anchorMean, spread))
       return `external_reference.tol (${atol}) is far larger than the anchor (|${anchorMean.toPrecision(3)}|) — parity becomes vacuous`
@@ -1572,6 +1580,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
                 oracle_log: p.oracle_log,
                 negative_control_log: p.negative_control_log,
                 cross_check_log: p.cross_check_log,
+                attest: p.attest ?? input.attest,
                 out_of_scope: outOfScopeFiles(cfg, recs),
               }
             : {}),

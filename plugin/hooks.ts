@@ -232,7 +232,7 @@ function baselineProblem(recs: any[], frame: any, root: string): string | null {
 /** A usable reply: an answer with non-empty text — tool-captured (`via:"tool"`) or
  *  the `assumed` escape recorded when the user cannot be reached (headless). */
 function answerOk(r: any): boolean {
-  if (r.kind !== "answer" || (r.via !== "tool" && r.via !== "assumed")) return false
+  if (r.kind !== "answer" || (r.via !== "tool" && r.via !== "assumed" && r.via !== "record")) return false
   const t = String(r.text ?? "").replace(/^"|"$/g, "").trim()
   return t.length > 0 && t !== "(question error)"
 }
