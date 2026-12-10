@@ -115,6 +115,12 @@ per-seed relaying reference is caught; `properties.baseline` must appear in a pr
 log (it is measured, not just typed) and the vacuity guard targets the baseline; the
 `validation` skill documents `resource`.
 
+**Round 7 (round-6 residue — "vacuity-guard referent"):** the property vacuity guard now
+guards the *binding* bound with the scale floored at 1, so a tight `max` beside a large
+`baseline`, or a cut to zero, is not false-rejected; `baseline` is mandatory for a
+`resource` property. The adversarial reviewer's read: *"if those two edits land, further
+review rounds are arguing about the floor."*
+
 ## Patterns checked (from the review history)
 
 | Pattern | Status |
