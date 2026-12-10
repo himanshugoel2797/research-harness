@@ -65,14 +65,14 @@ literally instead of the structure being revised:
 | `hasSpec` no longer opens the code gate on a stray spec *file* — a spec must be recorded | `2fbda89`+ |
 | a `refuted`'s `parity` must match the candidate-vs-reference numbers | `2fbda89`+ |
 | `isDoneVerdict` needs a *sound* refutation (`pass`) to be terminal | `2fbda89`+ |
-| held_out header exempted only when the first line is non-numeric in both files | `2fbda89`+ |
+| held_out partition declared via `header:true/false` (no content heuristic) | `e905c7a` |
 
 ## Settled (accepted as inherent — do not re-list unless disputed with evidence)
 
 | Item | Reason it is inherent |
 | --- | --- |
 | `anchor_exempt` / no `external_reference` makes `cand_anchor`/`ref_anchor` vacuous | When `require_anchor` and an `external_reference` exist and it is *not* exempt, the verdict already forces a fresh anchor, so `hasAnchor` is true and the default never fires. It is only vacuous under an **explicit** exemption, which is the point of the escape hatch. |
-| `hasSpec` opens on any pre-existing `*spec*.md` / `specs/` file | Now a spec *record* is required for the code gate; the file fallback applies only to the drafter. |
+| `hasSpec` opens on any pre-existing `*spec*.md` / `specs/` file | *(fixed — see Fixed: a spec must be recorded; the drafter still uses `hasSpec`.)* |
 | `freezeSpec` freezes spec *files*, multiple spec *records* allowed | A spec revision is a feature: the architect re-records to supersede. The file freeze stops silent edits by other roles. |
 | `undetermined` is a waypoint, not a terminal | An underpowered result keeps the frame and the gate nudges to replicate; `maxAttempts` bounds the loop and the message says to re-frame or conclude. |
 | cross-check "different command" is basename-based | A renamed copy of the oracle passes; detecting "same method" needs semantics. |
