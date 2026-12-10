@@ -78,10 +78,10 @@ independent implement → oracle → falsify → verify → write up**:
 
 ## Enforcement details
 
-- **Refine gate**: no `frame` until a `brief` (a restatement of the task) exists and
-  every asked `question` has a later `answer` — an open question blocks the frame, so
-  the researcher must actually consult the user. An open-ended brief needs ≥2 answered
-  questions.
+- **Refine gate**: no `frame` until a `brief` (a restatement of the task) exists and a
+  **tool-origin `question`** has been asked and answered (an open query blocks the
+  frame, so the researcher must actually consult the user). An open-ended brief needs
+  ≥2 asked questions.
 - **Target gate**: no spec until the frame has a `critique` (a `critic` pass on the
   framing) and a `target_confirmed` (the user signs off on the *target*) after it.
 - **Frame gate**: no spec or code (`edit`) by `architect`/`implementer`/`checker`/

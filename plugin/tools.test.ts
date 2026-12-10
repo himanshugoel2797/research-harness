@@ -35,7 +35,7 @@ const c = (agent = "verifier") => ({ sessionID: "ses_test", agent, messageID: "m
 /** A replicated baseline: one run per seed (argv = cmd) + a `baseline` record. */
 function addBaseline(p: string, root: string, cmd: string, results: number[]) {
   appendFileSync(p, JSON.stringify({ kind: "brief", agent: "research", params: { raw: "task", interpretation: "restate", success_criterion: "done", open_ended: false } }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "query", agent: "research", text: "which target?" }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "query", via: "question", agent: "research", text: "which target?" }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "answer", agent: "research", text: "this one" }) + "\n")
   const logs = results.map((r, i) => {
     const lp = join(root, `base${i}.log`)
@@ -90,7 +90,7 @@ function addSpec(p: string, root: string, oracle_cmd = "true", tolerances: any =
 function addSignoff(p: string) {
   mkdirSync(dirname(p), { recursive: true })
   appendFileSync(p, JSON.stringify({ kind: "critique", agent: "critic", note: "reviewed the target" }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "query", agent: "research", text: "confirm target?" }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "query", via: "question", agent: "research", text: "confirm target?" }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "answer", agent: "research", text: "yes" }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "target_confirmed", agent: "research", note: "user ok" }) + "\n")
 }

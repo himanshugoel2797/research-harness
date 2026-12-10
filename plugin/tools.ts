@@ -573,7 +573,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             throw new Error("brief must carry params.raw (verbatim ask), params.interpretation (your words) and params.success_criterion (what 'done' means)")
         }
         if (kind === "answer") {
-          if ((!p.text || !String(p.text).trim()) && p.assumed !== true) throw new Error("answer must carry params.text (or params.assumed:true + reason)")
+          if ((!p.text || !String(p.text).trim()) && !(p.assumed === true && p.reason && String(p.reason).trim()))
+            throw new Error("answer must carry params.text (or params.assumed:true + params.reason)")
         }
         if (kind === "spec") {
           const need = ["task_class", "reference", "oracle_cmd", "tolerances"].filter((k) => {
@@ -584,8 +585,10 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             throw new Error(`spec must carry params.task_class, params.files, params.reference, params.oracle_cmd, params.tolerances (missing: ${[...need, ...(Array.isArray(p.files) && p.files.length ? [] : ["files"])].join(", ")})`)
           if (!Number.isFinite(tolValue(p.tolerances)))
             throw new Error("spec params.tolerances must be a number or an object with a numeric `rel`/`abs`")
-          const tp = targetProblem(recs, lastTs(recs, (r) => r.kind === "frame"))
-          if (tp) throw new Error(`spec rejected: ${tp}`)
+          if (cfg.limits.requireTargetConfirm) {
+            const tp = targetProblem(recs, lastTs(recs, (r) => r.kind === "frame"))
+            if (tp) throw new Error(`spec rejected: ${tp}`)
+          }
         }
         if (kind === "frame") {
           const prob = frameProblem(recs, { ts, params: input.params }, lastDone(recs), cfg.root)

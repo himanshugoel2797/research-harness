@@ -43,7 +43,7 @@ function baselineRecs(root: string, cmd: string, results: number[]): any[] {
   })
   out.push({ ts: "aB", kind: "baseline", params: { cmd, seeds: results.map((_, i) => i), results, logs } })
   out.push({ ts: "aA", kind: "brief", agent: "research", params: { raw: "task", interpretation: "restate", success_criterion: "done", open_ended: false } })
-  out.push({ ts: "aC", kind: "query", agent: "research", text: "which target?" })
+  out.push({ ts: "aC", kind: "query", via: "question", agent: "research", text: "which target?" })
   out.push({ ts: "aD", kind: "answer", agent: "research", text: "this one" })
   return out
 }
@@ -398,7 +398,7 @@ test("front half: a brief is required, an open question blocks, and the target m
   }
   const frame = { ts: "t2", kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "1", log: "x" }, milestones: ["m"], alternatives: ["a"], direction: "higher" } }
   const base = [{ ts: "t0", kind: "lit", agent: "scout", params: { sources: ["s"] } }, { ts: "t1", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }, ...baselineRecs(root, "c", [1, 1])]
-  const q = { ts: "t1c", kind: "query", text: "which target?" }
+  const q = { ts: "t1c", kind: "query", via: "question", agent: "research", text: "which target?" }
   const a = { ts: "t1d", kind: "answer", text: "this one" }
   // no brief -> deny
   put([...base.filter((r) => r.kind !== "brief"), frame])
@@ -410,7 +410,34 @@ test("front half: a brief is required, an open question blocks, and the target m
   put([...base, q, a, frame])
   expect(gate()).toBe("deny")
   // critique + a target question + user confirmation -> allow
-  put([...base, q, a, frame, { ts: "t3", kind: "critique", agent: "critic", note: "x" }, { ts: "t3b", kind: "query", agent: "research", text: "target?" }, { ts: "t3c", kind: "answer", agent: "research", text: "y" }, { ts: "t4", kind: "target_confirmed", agent: "research" }])
+  put([...base, q, a, frame, { ts: "t3", kind: "critique", agent: "critic", note: "x" }, { ts: "t3b", kind: "query", via: "question", agent: "research", text: "target?" }, { ts: "t3c", kind: "answer", agent: "research", text: "y" }, { ts: "t4", kind: "target_confirmed", agent: "research" }])
+  expect(gate()).toBeUndefined()
+})
+
+test("the frame needs a real question (a tool-origin query), not just an answer", () => {
+  const root = mkd(join(tmpdir(), "rh-req-"))
+  const hooks = harness(root, { requireFrame: true })
+  const prov = join(root, ".research", "prov", "runs.jsonl")
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "x"), "1")
+  const put = (recs: any[]) => writeFileSync(prov, recs.map((r) => JSON.stringify(r)).join("\n") + "\n")
+  const gate = () => {
+    const e = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
+    hooks.evaluate(e)
+    return e.effect
+  }
+  const frame = { ts: "t2", kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "1", log: "x" }, milestones: ["m"], alternatives: ["a"], direction: "higher" } }
+  const lit = { ts: "t0", kind: "lit", agent: "scout", params: { sources: ["s"] } }
+  const run = { ts: "t1", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }
+  const base = baselineRecs(root, "c", [1, 1])
+  // only an answer (no query) -> deny
+  put([...base.filter((r) => r.kind !== "query"), lit, run, frame])
+  expect(gate()).toBe("deny")
+  // a query without via:"question" does not count -> deny
+  put([...base.map((r) => (r.kind === "query" ? { ...r, via: undefined } : r)), lit, run, frame])
+  expect(gate()).toBe("deny")
+  // a tool-origin query + answer -> allow
+  put([...base, lit, run, frame])
   expect(gate()).toBeUndefined()
 })
 

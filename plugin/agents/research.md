@@ -26,11 +26,11 @@ and the baseline. An unanswered question *blocks* the frame.
   what is still unknown. `open_ended: true` for an under-specified task ("improve X").
 - **Ask — the answers are load-bearing.** Use `question` for the 2–4 things you cannot
   infer (what kind of improvement; what must not change; the success criterion and
-  fixture; hard constraints). Each `question` is auto-recorded as a `query`; **you must
-  `record({kind:"answer", id, text})`** before the frame opens — an unanswered question
-  blocks it (or `{kind:"answer", id, assumed:true, reason}` if you truly cannot ask).
-  For an open-ended task, ask in **at least two rounds**, the second after the
-  literature has sharpened the target.
+  fixture; hard constraints). `question` auto-records a tool-origin `query`; **you must
+  `record({kind:"answer", text})`** before the frame opens — an unanswered question
+  blocks it (or `{kind:"answer", assumed:true, reason}` if you truly cannot ask). A
+  hand-written `query` without the tool does not count. For an open-ended task, ask in
+  **at least two rounds**, the second after the literature has sharpened the target.
 - **Literature first** — delegate to `scout`. What is known, what has been tried,
   what failed and why, what the state of the art is, where the **gap** is, and the
   **closest prior art** — i.e. why this is not already done. Cite sources. Do it
