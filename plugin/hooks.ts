@@ -119,6 +119,16 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
     const resources: string[] = event.resources ?? []
     const cmd = resources.join(" ")
 
+    // Any file access outside the project requires explicit permission, so a fresh
+    // research run can't silently peek at prior work in a sibling folder. The
+    // auto-approver leaves these asks to the user (confine_reads=false to allow).
+    if (event.action === "external_directory" && cfg.limits.confineReads !== false) {
+      const list = resources.slice(0, 3).join(", ") + (resources.length > 3 ? ", …" : "")
+      event.effect = "ask"
+      event.message = `outside the project: ${list} — allow? (confine_reads=false to skip)`
+      return
+    }
+
     // Keep restricted subagents inside the project. `deny` (not `ask`) so it
     // still bites under the auto-approver.
     if (event.action === "edit" && CONFINED_AGENTS.has(agent)) {

@@ -18,6 +18,7 @@ export interface ResearchConfig {
     requireSpec: boolean
     requireVerdict: boolean
     freezeSpec: boolean
+    confineReads: boolean
     subagentSteps: Record<string, number>
   }
   paths: { writeRoots: string[]; roleWriteRoots: Record<string, string[]>; stateDir: string }
@@ -156,6 +157,7 @@ export function loadConfig(ctx: any): ResearchConfig {
       requireSpec: bool(o.require_spec, true),
       requireVerdict: bool(o.require_verdict, true),
       freezeSpec: bool(o.freeze_spec, true),
+      confineReads: bool(o.confine_reads, true),
       subagentSteps: steps,
     },
     paths: {

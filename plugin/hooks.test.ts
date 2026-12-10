@@ -151,6 +151,18 @@ test("compound shell is asked; destructive run is asked", () => {
   expect(rm.effect).toBe("ask")
 })
 
+test("external file access is asked; allowed when confine_reads=false", () => {
+  const hooks = harness("/proj")
+  const ext = ev({ agent: "research", action: "external_directory", resources: ["/home/other/SRW"] })
+  hooks.evaluate(ext)
+  expect(ext.effect).toBe("ask")
+
+  const off = harness("/proj", { confineReads: false })
+  const ext2 = ev({ agent: "research", action: "external_directory", resources: ["/home/other/SRW"] })
+  off.evaluate(ext2)
+  expect(ext2.effect).toBeUndefined()
+})
+
 test("role_write_roots restricts a role to named top-level dirs", () => {
   const root = mkd(join(tmpdir(), "rh-role-"))
   mkdirSync(join(root, "specs"))

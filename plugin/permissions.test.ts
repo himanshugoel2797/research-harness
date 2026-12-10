@@ -138,6 +138,23 @@ test("gate tolerates the legacy properties/info.agent envelope", async () => {
   expect(calls.length).toBe(1)
 })
 
+test("auto-approver leaves external reads to the user (confine_reads)", async () => {
+  const root = mkd(join(tmpdir(), "rh-aaext-"))
+  const replied: string[] = []
+  const events = [
+    { type: "session.created", data: { sessionID: "r", agent: "research", location: { directory: root } } },
+    { type: "permission.asked", data: { sessionID: "r", id: "ext", action: "external_directory" } },
+    { type: "permission.asked", data: { sessionID: "r", id: "run", action: "run" } },
+  ]
+  const ctx = {
+    event: { subscribe: () => (async function* () { for (const e of events) yield e })() },
+    permission: { reply: async (r: any) => void replied.push(r.requestID) },
+  }
+  registerAutoApprover(ctx, cfg(root))
+  await new Promise((r) => setTimeout(r, 2500))
+  expect(replied).toEqual(["run"])
+})
+
 test("auto-approver approves research+unknown, leaves build and foreign projects", async () => {
   const root = mkd(join(tmpdir(), "rh-aa-"))
   const replied: string[] = []

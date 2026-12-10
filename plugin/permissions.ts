@@ -245,6 +245,9 @@ export function registerAutoApprover(ctx: any, cfg: ResearchConfig) {
           continue
         }        if (!d.sessionID || !d.id) continue
         if (research.has(d.sessionID) || child.has(d.sessionID)) {
+          // External access is left to the user (confine_reads) so a fresh run can't
+          // silently read prior work outside the project — the user grants it.
+          if (d.action === "external_directory" && cfg.limits.confineReads !== false) continue
           void reply(d.sessionID, d.id)
           continue
         }

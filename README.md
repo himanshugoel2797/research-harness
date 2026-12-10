@@ -36,7 +36,8 @@ the verifier's structured PASS/FAIL; **provenance** = the append-only run log;
 **SRW** = Synchrotron Radiation Workshop, a physics library; **pack** = an optional
 bundle of skills (the SRW one); **style anchor** = an existing file to mirror for
 style; **withheld reference** = a reference the agent is *asked* not to open until it
-passes, so it derives independently (a request, not enforced).
+passes, so it derives independently (a request, not enforced — though reads outside
+the project are gated, see Honest scope).
 
 **Roles** (subagents the agent delegates to): `architect` (writes the spec),
 `checker` (builds the oracle), `implementer` (writes the code), `critic` (attacks
@@ -180,9 +181,9 @@ and `srwl_bl` are just SRW functions; `CSD` = cross-spectral density.)*
   reference module until it passes.
 ```
 
-*(Those last lines are advice to the agent — reads aren't confined, so they're
-advisory. "Stay in this directory" matters when a sibling folder holds an earlier
-attempt at the same task: reading it leaks the method.)*
+*(Those last lines are advice to the agent. "Stay in this directory" is enforced —
+reads outside the project raise a permission ask (see Honest scope) — while "don't
+open the reference module" is advisory, since that module is inside the project.)*
 
 ### Example — use one subagent
 
@@ -253,12 +254,15 @@ custom agent) is left to you.
 
 The write-scope and spec gates check the `edit`/`write` tools
 (and, for the spec gate, `run`/`run_tests`/`shell`). `run`/`shell` execute arbitrary
-programs, which can write anywhere the OS allows — so the gates aren't a sandbox. Confinement is **write-only**: reads may reach outside the
-project (a reference you "withheld" can still be opened — advisory, not enforced). Destructive/compound
-ops are `ask`, and with `auto_approve` (default on) the harness answers those asks
-for research sessions in any mode — so `ask` + `auto_approve` = allow; set
-`auto_approve: false` to be prompted. (A session started *before* the plugin loaded
-may be auto-approved once, since its agent wasn't classified.)
+programs, which can write anywhere the OS allows — so the gates aren't a sandbox.
+**Reads are gated too**: by default (`confine_reads`) any path outside the project
+raises a permission ask, which the auto-approver leaves to *you* — so a fresh run
+can't silently read prior work in a sibling folder. Set `confine_reads: false` to
+read outside freely. Destructive/compound ops are `ask`, and with `auto_approve`
+(default on) the harness answers *those* asks for research sessions in any mode — so
+`ask` + `auto_approve` = allow; set `auto_approve: false` to be prompted. (A session
+started *before* the plugin loaded may be auto-approved once, since its agent wasn't
+classified.)
 
 ## Configuration
 
@@ -284,7 +288,8 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "auto_approve": true,                  // answer permission asks for research
         "require_spec": true,                  // spec-before-code gate
         "require_verdict": true,               // nudge if idle with no PASS
-        "freeze_spec": true                    // only the architect may revise a spec
+        "freeze_spec": true,                   // only the architect may revise a spec
+        "confine_reads": true                  // reads outside the project need permission
       } }
   ]
 }
