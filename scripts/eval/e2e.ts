@@ -1,7 +1,8 @@
-// End-to-end eval: drive the research gate through the two terminal outcomes it
-// must be able to reach — a `supported` chapter and a `refuted` one — against a
-// real oracle/reference/anchor. This is the "does the whole loop actually run"
-// check, complementing the per-gate unit tests.
+// End-to-end eval: drive the research *tools* (run / anchor / poll / record /
+// verdict) through the two terminal outcomes the loop must reach — a `supported`
+// chapter and a `refuted` one — against a real oracle/reference/anchor. This
+// complements the per-gate unit tests by exercising the wiring, not just the
+// gate functions.
 //
 //   npx --yes bun scripts/eval/e2e.ts
 //
@@ -40,95 +41,103 @@ function setup(root: string, limits: Record<string, any> = {}) {
   return { tools, cfg }
 }
 
-let refC = 0
-function refRuns(p: string, root: string, results: number[]) {
-  const ref = join(root, "ref.py")
-  const tag = refC++
-  return results.map((r, i) => {
-    const lp = join(root, `ref${tag}_${i}.log`)
-    writeFileSync(lp, `ref ${r}`)
-    appendFileSync(p, JSON.stringify({ kind: "run", log_path: lp, argv: ["python", ref, "--seed", String(i)], exit_code: 0 }) + "\n")
-    return lp
-  })
-}
+const raw = (p: string, rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
 
-/** Build a fully grounded world (spec + anchor + frame + control) for a candidate. */
-function world(root: string, candidate: { a: number; b: number; ref: number[]; dir?: string }) {
+/** Build a fully grounded world via the real tools (run/anchor/record). */
+async function world(root: string, cand: { a: number; b: number; dir?: string }) {
   const { tools, cfg } = setup(root)
   const p = statePaths(cfg).provPath
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
   const ref = join(root, "ref.py")
-  writeFileSync(ref, "reference")
-  appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
-  // A literal external anchor: the value 1 computed by `expr` (not relayed).
-  appendFileSync(p, JSON.stringify({ kind: "anchor", agent: "verifier", values: [1], source: "expr", cmd: ["expr", "1", "+", "0"] }) + "\n")
-  appendFileSync(
-    p,
-    JSON.stringify({
-      kind: "spec",
-      params: {
-        task_class: "numeric",
-        files: ["src"],
-        reference: ref,
-        oracle_cmd: "true",
-        tolerances: 3,
-        min_effect: 0.05,
-        external_reference: { cmd: ["expr", "1", "+", "0"], parse: "(\\d+)", source: "expr", tol: 1e6 },
-        reference_source_exempt: { reason: "eval" },
-      },
-    }) + "\n",
-  )
-  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
-  w({ kind: "brief", agent: "research", params: { raw: "task", interpretation: "restate", success_criterion: "done", open_ended: false } })
-  w({ kind: "question", agent: "research", text: "which target?" })
-  w({ kind: "answer", via: "tool", agent: "research", text: "this one" })
-  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
-  // baseline: mean 1.0, zero spread
+  writeFileSync(ref, "import sys; print(sys.argv[1])")
+  // reference executed via `run` (a produced run whose argv names it)
+  raw(p, { kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 })
+  await tools.record.execute({ kind: "brief", params: { raw: "task", interpretation: "restate", success_criterion: "done", open_ended: false } }, c("research"))
+  raw(p, { kind: "question", agent: "research", text: "which target?" })
+  raw(p, { kind: "answer", via: "tool", agent: "research", text: "this one" })
+  raw(p, { kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  // baseline: mean 1.0 (two produced runs, distinct argv)
+  const baseLogs: string[] = []
   for (const [i, r] of [1.0, 1.0].entries()) {
-    const lp = join(root, `base${i}.log`)
-    writeFileSync(lp, `baseline ${r}`)
-    w({ ts: `0run${i}`, kind: "run", log_path: lp, argv: ["true"], exit_code: 0 })
+    const res = await tools.run.execute({ command: "sh", args: ["-c", "echo $1", "sh", String(r), `seed${i}`] }, c())
+    baseLogs.push(JSON.parse(String(res.content)).log_path)
   }
-  appendFileSync(p, JSON.stringify({ ts: "0base", kind: "baseline", params: { cmd: "true", seeds: [0, 1], results: [1.0, 1.0], logs: [join(root, "base0.log"), join(root, "base1.log")] } }) + "\n")
-  writeFileSync(join(root, "f.log"), "1.0")
-  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({
-    kind: "frame",
-    params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: candidate.dir ?? "higher" },
-  })
-  for (const f of ["a", "b"]) {
-    writeFileSync(join(root, `${f}.log`), `result ${candidate[f]}`)
-    w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  raw(p, { kind: "baseline", params: { cmd: "sh", seeds: [0, 1], results: [1.0, 1.0], logs: baseLogs } })
+  const fr = await tools.run.execute({ command: "sh", args: ["-c", "echo $1", "sh", "1.0", "frame"] }, c())
+  const flog = JSON.parse(String(fr.content)).log_path
+  await tools.record.execute(
+    { kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "sh", result: "1.0", log: flog }, milestones: ["m"], alternatives: ["a", "b"], direction: cand.dir ?? "higher" } },
+    c("research"),
+  )
+  await tools.record.execute(
+    { kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "sh", tolerances: 3, min_effect: 0.05, external_reference: { cmd: ["expr", "2", "+", "3"], parse: "(\\d+)", source: "expr", tol: 1e6 }, reference_source_exempt: { reason: "eval" } } },
+    c("architect"),
+  )
+  // the anchor via the real tool, by a role other than the checker's oracle
+  await tools.anchor.execute({}, c("architect"))
+  // candidate seed runs via `run` (distinct argv per seed)
+  const seedLogs: string[] = []
+  for (const [i, f] of ["a", "b"].entries()) {
+    const res = await tools.run.execute({ command: "sh", args: ["-c", "echo $1", "sh", String(cand[f]), `seed${i}`] }, c())
+    seedLogs.push(JSON.parse(String(res.content)).log_path)
   }
-  // failing negative control + independent cross-check
-  writeFileSync(join(root, "control.log"), "ORACLE: FAIL")
-  w({ kind: "run", log_path: join(root, "control.log"), argv: ["true"], exit_code: 1 })
-  writeFileSync(join(root, "cross.log"), `cross ${(candidate.a + candidate.b) / 2}`)
-  w({ kind: "run", log_path: join(root, "cross.log"), argv: ["cross.py"], exit_code: 0 })
-  return { tools, cfg, p, ref }
+  // failing negative control (non-zero exit) + an independent cross-check on a *different* command
+  const nc = await tools.run.execute({ command: "sh", args: ["-c", "echo ORACLE: FAIL; exit 1", "sh"] }, c())
+  const ncLog = JSON.parse(String(nc.content)).log_path
+  const xr = await tools.run.execute({ command: "printf", args: [String((cand.a + cand.b) / 2)] }, c())
+  const xLog = JSON.parse(String(xr.content)).log_path
+  return { tools, cfg, p, ref, seedLogs, ncLog, xLog, results: [cand.a, cand.b] }
 }
 
 async function scenarioSupported(): Promise<void> {
   const root = mkd(join(tmpdir(), "rh-eval-ok-"))
-  const { tools, p, ref } = world(root, { a: 2.0, b: 2.0, ref: [2.0, 2.0] })
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
-  await tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c())
+  const { tools, p, ref, seedLogs, ncLog, xLog, results } = await world(root, { a: 2.0, b: 2.0 })
+  await tools.record.execute({ kind: "oracle", params: { cmd: "sh", reference: ref, seeds: [1, 2], results, logs: seedLogs, reference_results: results, reference_logs: await refRuns(tools, root, results), tolerance: 0.01 } }, c("checker"))
+  await tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: seedLogs[0], negative_control_log: ncLog, cross_check_log: xLog }, c())
   const v = readFileSync(p, "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((r) => r.kind === "verdict")
   if (!v || v.claim !== "supported") throw new Error("expected a recorded `supported` verdict")
 }
 
 async function scenarioRefuted(): Promise<void> {
   const root = mkd(join(tmpdir(), "rh-eval-no-"))
-  const { tools, p, ref } = world(root, { a: 0.5, b: 0.6, ref: [0.5, 0.6] })
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [0.5, 0.6], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [0.5, 0.6], reference_logs: refRuns(p, root, [0.5, 0.6]) } }, c("checker"))
-  await tools.verdict.execute({ pass: true, claim: "refuted", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c())
+  const { tools, p, ref, seedLogs, ncLog, xLog, results } = await world(root, { a: 0.5, b: 0.6 })
+  await tools.record.execute({ kind: "oracle", params: { cmd: "sh", reference: ref, seeds: [1, 2], results, logs: seedLogs, reference_results: results, reference_logs: await refRuns(tools, root, results) } }, c("checker"))
+  await tools.verdict.execute({ pass: true, claim: "refuted", oracle_log: seedLogs[0], negative_control_log: ncLog, cross_check_log: xLog }, c())
   const v = readFileSync(p, "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((r) => r.kind === "verdict")
   if (!v || v.claim !== "refuted") throw new Error("expected a recorded `refuted` verdict")
+}
+
+/** A detached run + poll (exercises the detach/poll wiring). */
+async function scenarioDetach(): Promise<void> {
+  const root = mkd(join(tmpdir(), "rh-eval-detach-"))
+  const { tools, cfg } = setup(root)
+  const r = await tools.run.execute({ command: "sh", args: ["-c", "sleep 0.2; echo 7; exit 3"], detach: true }, c())
+  const lp = JSON.parse(String(r.content)).log_path
+  let out: any = {}
+  for (let i = 0; i < 100 && out.exit_code == null; i++) {
+    out = JSON.parse(String((await tools.poll.execute({ log_path: lp }, c())).content))
+    if (out.exit_code == null) await new Promise((res) => setTimeout(res, 50))
+  }
+  if (out.exit_code !== 3) throw new Error(`expected exit_code 3 from the detached job, got ${out.exit_code}`)
+  void statePaths(cfg)
+}
+
+let refC = 0
+async function refRuns(tools: any, root: string, results: number[]) {
+  const ref = join(root, "ref.py")
+  const tag = refC++
+  const logs: string[] = []
+  for (const [i, r] of results.entries()) {
+    const res = await tools.run.execute({ command: "python3", args: [ref, String(r), `ref${tag}_${i}`] }, c())
+    logs.push(JSON.parse(String(res.content)).log_path)
+  }
+  return logs
 }
 
 const scenarios: [string, () => Promise<void>][] = [
   ["supported chapter", scenarioSupported],
   ["refuted chapter", scenarioRefuted],
+  ["detach + poll", scenarioDetach],
 ]
 
 let failed = 0

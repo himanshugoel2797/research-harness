@@ -1176,16 +1176,15 @@ test("require_anchor: the bound anchor must be recorded by a different role than
     for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
     addControl(p, root)
     await tools.anchor.execute({}, c(anchorAgent))
-    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
-    return { tools, root }
+    const oracle = tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
+    return { tools, root, oracle }
   }
-  const verdict = (root: string) => ({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") })
-  // same role (checker) ran the anchor and the oracle -> rejected
+  // same role (checker) ran the anchor and would run the oracle -> the oracle record is rejected
   const same = await mk("checker")
-  await expect(same.tools.verdict.execute(verdict(same.root), c())).rejects.toThrow(/independent|different role/)
+  await expect(same.oracle).rejects.toThrow(/different role/)
   // a different role ran the anchor before the oracle -> accepted
   const diff = await mk("verifier")
-  await expect(diff.tools.verdict.execute(verdict(diff.root), c())).resolves.toBeDefined()
+  await expect(diff.oracle).resolves.toBeDefined()
 })
 
 test("detach + poll records the real exit code from the sidecar", async () => {

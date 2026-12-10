@@ -89,10 +89,14 @@ export function isFrame(r: any): boolean {
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ")
 
-/** A PASS verdict that *resets the task* (advances `lastDone`): a positive pass,
- *  not an `inconclusive` (replicate) one. */
+/** A PASS verdict that *resets the task* (advances `lastDone`): a positive pass.
+ *  An `undetermined` (underpowered) or `inconclusive` result does NOT reset — the
+ *  frame is kept and the same hypothesis is replicated with more seeds. */
 const isPassVerdict = (r: any) =>
-  r.kind === "verdict" && r.agent === "verifier" && (r.pass ?? r.params?.pass) === true && String(r.claim ?? r.params?.claim ?? "") !== "inconclusive"
+  r.kind === "verdict" &&
+  r.agent === "verifier" &&
+  (r.pass ?? r.params?.pass) === true &&
+  !["inconclusive", "undetermined"].includes(String(r.claim ?? r.params?.claim ?? ""))
 
 /** A verdict that *concludes* the task (so the completion gate stops nudging): a
  *  positive pass, or a sound negative / underpowered result. */

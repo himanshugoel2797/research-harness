@@ -397,7 +397,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
         if (Number.isFinite(maxS) && run?.duration_s != null && Number(run.duration_s) > maxS)
           return `a seed run took ${run.duration_s}s > spec.params.max_seconds (${maxS})`
         if (Number.isFinite(maxRss)) {
-          if (run?.peak_rss_kb == null) return `spec.params.max_rss_kb is set but a seed run recorded no RSS — run with measure:true`
+          if (run?.peak_rss_kb == null) return `spec.params.max_rss_kb is set but a seed run recorded no RSS — run with measure:true (needs /usr/bin/time on Linux)`
           if (Number(run.peak_rss_kb) > maxRss) return `a seed run used ${run.peak_rss_kb} KB > spec.params.max_rss_kb (${maxRss})`
         }
       }
@@ -714,7 +714,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           // Persist the handle so a config reload / restart does not lose the run.
           try {
             const cache = readCache(cachePath)
-            cache.__detached = { ...(cache.__detached ?? {}), [logPath]: { pid: proc.pid, argv, tree, started: Date.now(), cwd, env: input.env, timedOut: false, exitPath } }
+            cache.__detached = { ...(cache.__detached ?? {}), [logPath]: { pid: proc.pid, argv, tree, started: h.started, cwd, env: input.env, timedOut: false, exitPath, timeoutMs } }
             mkdirSync(dirname(cachePath), { recursive: true })
             writeFileSync(cachePath, JSON.stringify(cache))
           } catch {}
@@ -895,7 +895,22 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             } catch {
               alive = false
             }
-            if (alive) return { content: JSON.stringify({ running: true, log_path: lp }) }
+            if (alive) {
+              // The reload killed the in-process timer; re-enforce the timeout here.
+              const tmo = Number(ph.timeoutMs)
+              if (Number.isFinite(tmo) && tmo > 0 && Date.now() - Number(ph.started ?? 0) > tmo) {
+                try {
+                  process.kill(-Number(ph.pid), "SIGKILL")
+                } catch {}
+                try {
+                  writeFileSync(exitPath, "124")
+                } catch {}
+                code = 124
+                ;(ph as any).timedOut = true
+              } else {
+                return { content: JSON.stringify({ running: true, log_path: lp }) }
+              }
+            }
           }
           let text = ""
           try {
@@ -971,6 +986,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         properties: {
           paths: { type: "array", items: { type: "string" } },
           force: { type: "boolean" },
+          measure: { type: "boolean", description: "Also record peak RSS (for cost/memory claims)." },
           timeout_s: { type: "number", description: "Wall-clock cap (default: limits.run_gate_seconds)." },
         },
         additionalProperties: false,
@@ -1042,6 +1058,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           cwd: cfg.root,
           timeoutMs: timeoutMsOf(input.timeout_s, defaultTimeoutS),
           logDir,
+          measure: input.measure === true,
         })
         const status = res.code === 0 ? "pass" : "fail"
         cache[key] = { status, logPath: res.logPath, finished: Date.now() }
@@ -1053,6 +1070,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           exit_code: res.code,
           timed_out: res.timedOut,
           duration_s: +(res.durationMs / 1000).toFixed(3),
+          peak_rss_kb: res.peakRssKb,
           log_path: res.logPath,
         })
         return {
@@ -1260,11 +1278,18 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             const h1 = createHash("sha256").update(readFileSync(resolve(cfg.root, String(p.held_out.calibration)))).digest("hex")
             const h2 = createHash("sha256").update(readFileSync(resolve(cfg.root, String(p.held_out.test)))).digest("hex")
             if (h1 === h2) throw new Error("held_out calibration and test must differ in content")
-            // A partition, not just two files: a slice must not contain the other.
+            // A partition, not just two files: neither may contain the other, and no
+            // record (line) may appear in both.
             const c1 = readFileSync(resolve(cfg.root, String(p.held_out.calibration)), "utf8")
             const c2 = readFileSync(resolve(cfg.root, String(p.held_out.test)), "utf8")
             if (c1.includes(c2) || c2.includes(c1))
               throw new Error("held_out calibration and test overlap (one contains the other) — the split is not a partition")
+            const lines = (s: string) => new Set(s.split("\n").map((l) => l.trim()).filter(Boolean))
+            const l1 = lines(c1)
+            const l2 = lines(c2)
+            const shared = [...l1].filter((l) => l2.has(l))
+            if (shared.length && (c1.includes("\n") || c2.includes("\n")))
+              throw new Error(`held_out calibration and test overlap — ${shared.length} shared line(s) (e.g. \`${shared[0]}\`); the split is not a partition`)
             p.held_out_hashes = { calibration: h1, test: h2 }
           }
           if (p.min_effect != null && !(Number.isFinite(Number(p.min_effect)) && Number(p.min_effect) > 0)) throw new Error("params.min_effect must be a positive number")
@@ -1274,6 +1299,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const base0 = Number(recs.filter((r) => r.kind === "frame").at(-1)?.params?.baseline?.result)
           if (Number.isFinite(base0) && Number(p.min_effect) > Math.max(Math.abs(base0), 1) * 1e3)
             throw new Error(`params.min_effect (${p.min_effect}) is >1000x the baseline scale (${base0}) — \`supported\` may be unreachable`)
+          if (Number.isFinite(base0) && Number(p.min_effect) < Math.max(Math.abs(base0), 1) * 1e-9)
+            throw new Error(`params.min_effect (${p.min_effect}) is <1e-9x the baseline scale (${base0}) — below the likely noise floor, so \`undetermined\` may fire always`)
           if (p.anchor_exempt && !String(p.anchor_exempt.reason ?? "").trim()) throw new Error("anchor_exempt needs a reason")
           if (p.reference_source_exempt && !String(p.reference_source_exempt.reason ?? "").trim()) throw new Error("reference_source_exempt needs a reason")
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
@@ -1304,6 +1331,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             const specTs0 = lastTs(recs, (r) => r.kind === "spec")
             if (!recs.some((r) => r.kind === "anchor" && String(r.ts ?? "") >= specTs0))
               throw new Error("oracle record rejected: run the external anchor first (anchor({which:'external'})) so it predates the oracle — the anchor is the correctness reference the oracle is bound to")
+            // …and by a role other than the oracle's (independence), so the agent
+            // learns it here, not only at the verdict.
+            const bound = recs.filter((r) => r.kind === "anchor" && String(r.ts ?? "") >= specTs0).at(-1)
+            if (bound?.agent && context.agent && bound.agent === context.agent)
+              throw new Error(`oracle record rejected: the anchor was recorded by "${context.agent}" (the same role as this oracle) — have a different role run the anchor first`)
           }
         }
         if (kind === "convergence") {
@@ -1340,7 +1372,13 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const rsc = spec?.params?.reference_source?.cmd
           if (Array.isArray(rsc) && norm(run.argv.join(" ")) !== norm(rsc.join(" "))) throw new Error("the ref_source log's argv must equal the spec's reference_source.cmd")
           if (!p.values.every((v: any) => logHasNumber(cfg.root, lp, v))) throw new Error("ref_source values must appear in its log")
-          p.data = dataHashes((run.argv ?? []).slice(1), cfg.root)
+          p.data = dataHashes(run.argv ?? [], cfg.root)
+          const rpp = programPath(String((run.argv ?? [])[0] ?? ""), cfg.root)
+          if (rpp) {
+            try {
+              p.data[String(run.argv[0])] = createHash("sha256").update(readFileSync(rpp)).digest("hex").slice(0, 16)
+            } catch {}
+          }
         }
         if (kind === "fit") {
           if (!String(p.coordinate ?? "").trim()) throw new Error("fit needs params.coordinate (where the parameters were fit)")
@@ -1358,7 +1396,13 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const er = spec?.params?.external_reference
           const cmd = Array.isArray(er?.cmd) ? er.cmd.join(" ") : ""
           if (cmd && norm(run.argv.join(" ")) !== norm(cmd)) throw new Error("the anchor log's argv must equal the spec's external_reference.cmd (no smuggled args)")
-          p.data = dataHashes((run.argv ?? []).slice(1), cfg.root)
+          p.data = dataHashes(run.argv ?? [], cfg.root)
+          const rpp = programPath(String((run.argv ?? [])[0] ?? ""), cfg.root)
+          if (rpp) {
+            try {
+              p.data[String(run.argv[0])] = createHash("sha256").update(readFileSync(rpp)).digest("hex").slice(0, 16)
+            } catch {}
+          }
           const cmd2 = cmd
           if (cmd2 && cmdRelaysValue(cmd2, vals.map(Number)))
             throw new Error("the anchor value appears numerically in the cmd — the program just relays its argument; use a program that computes it")

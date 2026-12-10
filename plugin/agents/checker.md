@@ -28,9 +28,9 @@ Do exactly this:
 4. **Run both on the identical fixture** — reference and candidate — and compare
    the quantities the reference produces, within a stated tolerance. **Compare the
    candidate against the reproduced baseline**, not only the reference. The external
-   anchor is normally run by the architect/research **before** your oracle (it must
-   predate it, and a role other than yours must record it) — do not run `anchor`
-   yourself unless the spec has an `external_reference` and no anchor exists yet.
+   anchor is run by the architect/research **before** your oracle (it must predate it,
+   and a role other than yours must record it) — do **not** run `anchor` yourself;
+   if none exists, the orchestrator must run it first.
 5. **Add property checks** for claims that are not "matches the reference": a cost
    or memory bound, an error estimate that tracks truth, an invariance, … — on the
    same fixture. If the spec declares a `prediction` (a held-out coordinate), run the

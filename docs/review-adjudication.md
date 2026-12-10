@@ -32,6 +32,14 @@ a reason) · `OPEN`.
 | optional `max_seconds` / `max_rss_kb` budget gate | `7559d16`, `174b7ca` |
 | versioned interpreters (`python3.11`) detected as shims | `174b7ca` |
 | end-to-end eval harness in CI | `7559d16` |
+| min_effect sanity bound (both sides) | `93a9f15` |
+| checker told the anchor belongs to another role; oracle record enforces it | `93a9f15` |
+| anchor *record* path pins its program (argv[0]) too | `93a9f15` |
+| `run_tests` gains `measure` and records peak RSS | `93a9f15` |
+| poll re-enforces the timeout after a reload (timer lost) | `93a9f15` |
+| `undetermined` no longer advances `lastDone` (keeps the frame) | `93a9f15` |
+| held_out partition catches shared lines, not just containment | `93a9f15` |
+| eval harness drives run/anchor/poll, not hand-written records | `93a9f15` |
 
 ## Settled (accepted as inherent — do not re-list unless disputed with evidence)
 
@@ -44,8 +52,8 @@ a reason) · `OPEN`.
 | `dataHashes` misses config/env/cwd-read files | Cannot know what a program reads without sandboxing `open()`; pins argv files + the program itself (best effort). |
 | shim denylist gaps | "Is this program agent code?" is undecidable in general; a versioned-interpreter regex + non-system-PATH rule is the honest best effort. |
 | convergence is opt-in | A task with no refinement knob legitimately has no convergence study; the spec decides. When declared, order + shrink are now enforced. |
-| held_out partition is substring-based | Cheap and catches the common nested-slice error; a general overlap test needs the split semantics. |
-| poll reload fallback guesses when the sidecar is absent | The sidecar is written by the wrapper on normal exit and by the timer on timeout; it is absent only on an external SIGKILL, where a guess is all that exists. |
+| held_out partition is substring-based | now also flags shared lines; a general overlap test still needs the split semantics. |
+| poll reload fallback guesses when the sidecar is absent | the sidecar is written on normal exit and on timeout; `poll` now also re-enforces the timeout after a reload. A guess remains only for an external SIGKILL. |
 | every threshold is agent-set | `min_effect`, `tolerances`, `anchor.tol`, … are the spec's contract; there is no external Nature to set them. |
 | provenance / logs / cache are agent-writable | The unconfined orchestrator has `shell`; a determined agent can forge. |
 
@@ -53,5 +61,5 @@ a reason) · `OPEN`.
 
 | Item | Plan |
 | --- | --- |
-| `min_effect` has no sanity bound | reject a `min_effect` far larger than the baseline scale (supported unreachable) |
-| the checker is not told to stay out of the anchor | prompt: the anchor is run by architect/research, before the checker's oracle |
+| `sbatch` without `--wait` resolves as soon as submission returns | documented; inherent |
+| `run_tests` / `poll` on a non-Linux host can't record RSS | documented; inherent |
