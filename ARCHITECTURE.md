@@ -80,11 +80,11 @@ independent implement → oracle → falsify → verify → write up**:
 
 - **Frame gate**: no spec or code (`edit`) by `architect`/`implementer`/`checker`/
   `drafter` until a *valid, grounded* `frame` exists — it must carry
-  `gap/novelty/sources/hypothesis/falsification/baseline/milestones`, with a `lit`
-  note and a captured `run`/`run_tests` **matching `params.baseline.cmd`** predating
-  it (`limits.require_frame`). `record` rejects an ungrounded frame at write time. A
-  `refuted` verdict spends the frame (forcing a re-frame); `inconclusive` keeps it.
-  The drafter is carved out (it may write up a negative result).
+  `gap/novelty/sources/hypothesis/falsification/baseline{cmd,result,log}/milestones`,
+  with a `lit` note and a **successful** captured run whose `log_path` matches
+  `baseline.log` predating it (`limits.require_frame`). `record` rejects an ungrounded
+  frame at write time. A `refuted` verdict spends the frame (forcing a re-frame);
+  `inconclusive` keeps it (replicate). The drafter is carved out.
 - **Replication gate**: a PASS verdict requires a *fresh* `oracle` record (after the
   last spec/verdict) with `params.seeds` and `params.results` (>=2 each), so a numeric
   result cannot PASS on a single seed (`limits.require_replication`). The checker

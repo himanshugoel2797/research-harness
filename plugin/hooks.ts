@@ -58,9 +58,9 @@ export const lastTs = (recs: any[], pred: (r: any) => boolean) =>
  */
 function hasCurrentSpec(root: string, stateDir: string): boolean {
   const recs = readProv(root, stateDir)
-  const lastPass = lastTs(recs, (r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier")
-  if (!lastPass) return hasSpec(root, stateDir)
-  return lastTs(recs, (r) => r.kind === "spec") >= lastPass
+  const lastDoneTs = lastDone(recs)
+  if (!lastDoneTs) return hasSpec(root, stateDir)
+  return lastTs(recs, (r) => r.kind === "spec") >= lastDoneTs
 }
 
 /** The spec gate: the drafter may write with any spec (it runs after verify). */
@@ -86,8 +86,20 @@ export function isFrame(r: any): boolean {
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ")
 
-/** Does a recorded run correspond to the frame's stated baseline command? */
-function runMatchesBaseline(run: any, baseline: any): boolean {
+/** A verdict that concludes the task: a PASS, unless the claim is `inconclusive`
+ *  (sound evidence, no conclusion — the frame stays so it can be replicated). */
+const lastDone = (recs: any[]) =>
+  lastTs(recs, (r) => r.kind === "verdict" && r.pass === true && r.claim !== "inconclusive")
+
+/** Does a recorded run correspond to the frame's stated baseline, and succeed?
+ *  Matched by the run's `log_path` (preferred) or its argv, and requires exit 0. */
+function baselineRunOk(run: any, baseline: any): boolean {
+  if (run.exit_code !== undefined && run.exit_code !== 0) return false
+  const log = baseline?.log != null ? String(baseline.log) : ""
+  if (log) {
+    const rl = String(run.log_path ?? "")
+    return !!rl && (rl === log || rl.endsWith(log) || log.endsWith(rl))
+  }
   const cmd = Array.isArray(baseline?.cmd) ? baseline.cmd.join(" ") : String(baseline?.cmd ?? "")
   const argv = (run.argv ?? []).join(" ")
   if (!cmd || !argv) return false
@@ -96,11 +108,13 @@ function runMatchesBaseline(run: any, baseline: any): boolean {
   return a === c || a.includes(c) || c.includes(a)
 }
 
-/** Why a frame is not *grounded*: needs a `lit` note and a captured run matching
- *  `params.baseline.cmd`, both after `afterTs` and before the frame. */
+/** Why a frame is not *grounded*: needs a `lit` note and a successful captured run
+ *  matching `params.baseline` (by log_path), both after `afterTs` and before it. */
 export function frameProblem(recs: any[], frame: any, afterTs = ""): string | null {
   const ts = (r: any) => String(r.ts ?? "")
   if (!isFrame(frame)) return `missing/empty frame fields (${FRAME_FIELDS.join(", ")})`
+  const b = frame.params?.baseline ?? {}
+  if (!b.log) return "baseline must cite the run's log_path: baseline:{cmd,result,log}"
   const t = ts(frame)
   if (!recs.some((r) => r.kind === "lit" && ts(r) >= afterTs && ts(r) <= t))
     return "no `lit` note before it — delegate to `scout` (or record one)"
@@ -110,10 +124,10 @@ export function frameProblem(recs: any[], frame: any, afterTs = ""): string | nu
         (r.kind === "run" || r.kind === "run_tests") &&
         ts(r) >= afterTs &&
         ts(r) <= t &&
-        runMatchesBaseline(r, frame.params?.baseline),
+        baselineRunOk(r, b),
     )
   )
-    return "no captured run matching params.baseline.cmd before it — run the baseline with `run`/`run_tests`"
+    return "no successful captured run matching params.baseline before it — run the baseline with `run`/`run_tests` and cite its log_path"
   return null
 }
 
@@ -135,8 +149,7 @@ function hasFrame(root: string, stateDir: string): boolean {
 }
 function hasCurrentFrame(root: string, stateDir: string): boolean {
   const recs = readProv(root, stateDir)
-  const lastPass = lastTs(recs, (r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier")
-  return frameAfter(recs, lastPass)
+  return frameAfter(recs, lastDone(recs))
 }
 /** The drafter runs after verify, so it may use any frame (not just a current one). */
 function frameOk(agent: string, root: string, stateDir: string): boolean {
@@ -234,7 +247,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       if (cfg.limits.requireFrame && FRAME_FIRST_AGENTS.has(agent) && !frameOk(agent, cfg.root, cfg.paths.stateDir)) {
         event.effect = "deny"
         event.message =
-          "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline,milestones}}); the frame must carry those fields, with a `lit` note and a run matching `baseline.cmd` predating it (require_frame=false to skip)"
+          "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline:{cmd,result,log},milestones}}); the frame must carry those fields, with a `lit` note and a successful run matching `baseline.log` predating it (require_frame=false to skip)"
         return
       }
       // Spec before code: an implementer/oracle/drafter may not write until a

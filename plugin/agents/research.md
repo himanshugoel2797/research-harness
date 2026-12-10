@@ -27,18 +27,19 @@ Do all of this, then `record({kind:"frame", params:{...}})`.
 - **Reproduce the baseline.** Run the existing thing and reproduce its known
   number/behaviour, on the real fixture — you cannot "improve" what you have not
   reproduced, and the baseline is the comparison anchor the oracle will need. Use
-  `run`/`run_tests` so it is *captured*; a captured run must predate the frame.
+  `run`/`run_tests` so it is *captured* and **cite its `log_path`** (and the result);
+  a successful captured run must predate the frame.
 - **Hypothesis + falsification criterion.** State the claim so a run can kill it
   ("M gives ≤X at equal accuracy"), and what result would refute it. A claim that
   cannot fail is not a hypothesis.
 - **Decompose.** Split the task into ordered milestones; take the smallest
   self-contained contribution first; one method per axis (a task may need several,
   not one). Sequence the rest.
-- Then `record({kind:"frame", params:{ gap, novelty, sources, hypothesis, falsification, baseline:{cmd,result}, milestones }})`
-  (all seven are required). The harness also requires a `lit` note and a captured
-  `run`/`run_tests` **matching `baseline.cmd`** to predate the frame — so do the
-  literature and run the baseline *first*, not after. A frame that is later refuted
-  is spent: record a new one.
+- Then `record({kind:"frame", params:{ gap, novelty, sources, hypothesis, falsification, baseline:{cmd,result,log}, milestones }})`
+  (all seven are required). The harness also requires a `lit` note and a **successful**
+  captured `run` whose `log_path` matches `baseline.log` to predate the frame — so do
+  the literature and run the baseline *first*, not after. A frame that is later
+  refuted is spent: record a new one.
 
 **Scope the reading to the project.** Everything needed is usually inside it (the
 task clones what it needs). Read outside only *deliberately* — a parent or sibling

@@ -105,10 +105,12 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
 test("record rejects an ungrounded frame; accepts a grounded one", async () => {
   const root = mkd(join(tmpdir(), "rh-framerec-"))
   const { tools } = setup(root)
-  const params = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "0" }, milestones: ["m"] }
-  await expect(tools.record.execute({ kind: "frame", params }, c())).rejects.toThrow(/not grounded/)
+  const base = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "0" }, milestones: ["m"] }
+  await expect(tools.record.execute({ kind: "frame", params: base }, c())).rejects.toThrow(/not grounded/)
   await tools.record.execute({ kind: "lit", note: "x" }, c())
-  await tools.run.execute({ command: "true" }, c()) // captured baseline run (argv ["true"])
+  const r = await tools.run.execute({ command: "true" }, c())
+  const log = JSON.parse(String(r.content)).log_path
+  const params = { ...base, baseline: { cmd: "true", result: "0", log } }
   const ok = await tools.record.execute({ kind: "frame", params }, c())
   expect(String(ok.content)).toContain("recorded")
 })

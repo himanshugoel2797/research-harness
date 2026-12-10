@@ -87,8 +87,8 @@ switch to the agent and describe the task; it delegates to subagents.
 (`scout`, which records a `lit` note), found the gap, reproduced the baseline,
 stated a falsifiable hypothesis, and decomposed the task into milestones —
 `record`ed as a `frame` that must carry those fields, with the `lit` note and a
-captured `run` **matching the frame's `baseline.cmd`** predating it. And no
-implementation until you confirm the plan. A **refuted** verdict spends the frame
+**successful** captured `run` whose `log_path` matches `baseline.log` predating it.
+And no implementation until you confirm the plan. A **refuted** verdict spends the frame
 (the agent re-frames with a new hypothesis); an **inconclusive** one means replicate
 (more seeds) on the same hypothesis; and a PASS needs a fresh oracle with
 **≥2 seeds and per-seed results** (mean ± spread), not one. That is what stops the

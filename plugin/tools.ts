@@ -342,15 +342,20 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             const minTs = [lastTs(recs, (r) => r.kind === "spec"), lastTs(recs, (r) => r.kind === "verdict")]
               .sort()
               .at(-1) ?? ""
-            const ok = recs.some(
-              (r) =>
+            const ok = recs.some((r) => {
+              const s = r.params?.seeds
+              const res = r.params?.results
+              return (
                 r.kind === "oracle" &&
                 ts(r) >= minTs &&
-                Array.isArray(r.params?.results) &&
-                r.params.results.length >= 2 &&
-                Array.isArray(r.params?.seeds) &&
-                r.params.seeds.length === r.params.results.length,
-            )
+                Array.isArray(res) &&
+                res.length >= 2 &&
+                Array.isArray(s) &&
+                s.length === res.length &&
+                new Set(s.map(String)).size === s.length &&
+                !res.every((v: any) => v == null)
+              )
+            })
             if (!ok) {
               throw new Error(
                 "verdict pass requires a fresh `oracle` record (after the last spec/verdict) with params.seeds and params.results (>=2 each) — replicate, don't PASS on one seed (require_replication=false to skip)",
@@ -459,8 +464,14 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (!Array.isArray(seeds) || seeds.length < 1) {
             throw new Error("oracle needs params.seeds: the list of seeds it ran (require_replication=false to skip)")
           }
+          if (new Set(seeds.map(String)).size !== seeds.length) {
+            throw new Error("oracle params.seeds must be distinct — [7,7] is not two seeds")
+          }
           if (!Array.isArray(results) || results.length !== seeds.length) {
             throw new Error("oracle needs params.results: one outcome per seed (same length as params.seeds), so the spread is data, not prose")
+          }
+          if (results.every((v: any) => v == null)) {
+            throw new Error("oracle params.results are all empty — record a real outcome per seed")
           }
         }
         const rec = {
