@@ -91,23 +91,19 @@ export function isFrame(r: any): boolean {
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ")
 
-/** A PASS verdict that *resets the task* (advances `lastDone`): a positive pass.
- *  An `undetermined` (underpowered) or `inconclusive` result does NOT reset — the
- *  frame is kept and the same hypothesis is replicated with more seeds. */
-const isPassVerdict = (r: any) =>
+const claimOf = (r: any) => String(r.claim ?? r.params?.claim ?? "")
+
+/** A verdict that *concludes the task*: a positive pass (supported/reproduced) or a
+ *  *sound* refutation (`pass` true). An `undetermined`/`inconclusive` (underpowered)
+ *  or unsound refutation is not terminal — the frame is kept and the hypothesis
+ *  replicated. This is both the completion signal and the task boundary (`lastDone`). */
+export const isDoneVerdict = (r: any) =>
   r.kind === "verdict" &&
   r.agent === "verifier" &&
   (r.pass ?? r.params?.pass) === true &&
-  !["inconclusive", "undetermined"].includes(String(r.claim ?? r.params?.claim ?? ""))
+  !["inconclusive", "undetermined"].includes(claimOf(r))
 
-/** A verdict that *concludes* the task (so the completion gate stops nudging): a
- *  positive pass, or a *sound* refutation (`pass` true). An `undetermined`
- *  (underpowered) or an unsound refutation is NOT terminal — keep nudging. */
-export const isDoneVerdict = (r: any) =>
-  isPassVerdict(r) ||
-  (r.kind === "verdict" && r.agent === "verifier" && String(r.claim ?? r.params?.claim ?? "") === "refuted" && (r.pass ?? r.params?.pass) === true)
-
-export const lastDone = (recs: any[]) => lastTs(recs, isPassVerdict)
+export const lastDone = (recs: any[]) => lastTs(recs, isDoneVerdict)
 
 /** Does the log *report* `value`? Targeted: prefer the number after a tag
  *  (`result`/`baseline`/`score`/…), else the last number in the file — so a
@@ -335,16 +331,10 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
   return null
 }
 
-/** A *valid, grounded, unspent* frame at/after `afterTs`. Only a *sound* `refuted`
- *  verdict spends the frame (same rule as `isDoneVerdict`); an underpowered or
- *  unsound one keeps it (replicate the same hypothesis). */
+/** A *valid, grounded* frame at/after `afterTs` (the last task boundary). */
 function frameAfter(recs: any[], afterTs: string, root: string): boolean {
   const ts = (r: any) => String(r.ts ?? "")
-  const refutedAfter = (t: string) =>
-    recs.some((r) => r.kind === "verdict" && (r.claim ?? r.params?.claim) === "refuted" && (r.pass ?? r.params?.pass) === true && ts(r) >= t)
-  return recs.some(
-    (r) => r.kind === "frame" && ts(r) >= afterTs && !refutedAfter(ts(r)) && frameProblem(recs, r, afterTs, root) === null,
-  )
+  return recs.some((r) => r.kind === "frame" && ts(r) >= afterTs && frameProblem(recs, r, afterTs, root) === null)
 }
 
 /** Any grounded frame (even one spent by a refutation — the drafter may write up a

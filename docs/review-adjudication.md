@@ -15,6 +15,21 @@ unless a reviewer disputes it with evidence.
 Statuses: `FIXED` (code changed, test added) · `SETTLED` (accepted as inherent, with
 a reason) · `OPEN`.
 
+## Structure (post-loop review)
+
+Cruft removed after reviewing the whole loop — cases where a claim was taken
+literally instead of the structure being revised:
+
+| Was | Now |
+| --- | --- |
+| `anchor` tool on `research`/`architect`/`checker`/`critic`/`verifier`, but the gate needs it by a non-checker role before the oracle — so the checker's use self-rejected and the verifier's was ignored | `anchor` only on `research` + `architect` (the pre-oracle, non-oracle roles) |
+| the anchor predate + role gate duplicated (and drifted) between the oracle-record path and the verdict | one `anchorBindingProblem` helper, used by both |
+| `isPassVerdict` and `isDoneVerdict` were the same predicate; `refutedAfter` re-checked what `lastDone` already encoded | one `isDoneVerdict`; `frameAfter` is just `frame >= lastDone` + grounded |
+| `held_out` partition guessed a header from content (3 iterations) | the spec **declares** `held_out.header: true/false` |
+| `min_effect` had a bogus lower bound | upper bound only (tiny values just need more seeds) |
+| dead `cache.__runs` counter (per-task counting reads provenance) | removed |
+| checker/critic/verifier docs said "run the anchor" | roles + prompts agree the anchor is `research`/`architect` |
+
 ## Fixed
 
 | Item | Commit |

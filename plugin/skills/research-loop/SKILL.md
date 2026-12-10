@@ -155,16 +155,18 @@ produce a short artifact whose claims link to the runs that produced them.
   numeric result appearing **as a number** in its log; tolerance ≤ the spec's) **and the
   reference executed per seed** (`params.reference_results` + `params.reference_logs`) —
   and the effect must beat **max(noise, min_effect)** in the stated `direction`. The
-  candidate must also match the spec's **external anchor** (recorded by `anchor`, a
-  pre-existing program, machine-read, predating the oracle). Replicate, don't pass on
-  one seed.
+  candidate must also match the spec's **external anchor** (run via `anchor` by a role
+  other than the checker's, a pre-existing program, machine-read, after the spec and
+  predating the oracle). Replicate, don't pass on one seed.
 - The `verdict` records **`parity`** (`match`/`diverge`) and a **`claim`**
   (`supported`/`refuted`/`reproduced`/`undetermined`); the gate forces the claim from
   the evidence and computes `pass` from the matrix — `supported`/`reproduced` need
   `parity:"match"`; a `diverge` is an overturn (candidate sides with the anchor, the
-  reference does not). A `refuted` result is a valid terminal; `undetermined` (with
-  `seeds_needed`) is honest when the noise floor exceeds `min_effect`. `max_attempts`
-  caps verdicts per frame.
+  reference does not); a directional `refuted` needs the candidate to match the
+  reference (a buggy candidate is not a refutation). A *sound* `refuted` is a valid
+  terminal; `undetermined` (with `seeds_needed`) is honest when the noise floor exceeds
+  `min_effect`, and keeps the frame. `max_attempts` caps `undetermined` verdicts per
+  frame.
 - `run` is argv-only and **blocks** (default 600 s cap, override with `timeout_s`); for
   a long/HPC job use `run({detach:true})` then `poll` (the record is written once, at
   poll, with a real exit code).

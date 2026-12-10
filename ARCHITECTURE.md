@@ -105,8 +105,9 @@ independent implement → oracle → falsify → verify → write up**:
   checks the per-seed results and logs.
 - **Anchor gate**: correctness is bound *outside the repo*. `spec.params.external_reference`
   names a **pre-existing program** (+ a `parse` regex + `tol`); the `anchor` tool runs it
-  and machine-reads its value(s) from the program's own stdout, and it must **predate the
-  oracle** (run during framing). The candidate and the reference must match it
+  and machine-reads its value(s) from the program's own stdout. It must be run **after the
+  spec, before the oracle, by a role other than the oracle's** (so it predates and is
+  independent of the candidate). The candidate and the reference must match it
   (`limits.require_anchor`; `anchor_exempt` to skip).
 - **Verdict gate** (both the `verdict` tool and `record({kind:"verdict"})`): a
   concluding verdict needs a **grounded frame**, a **spec record** whose contract binds
@@ -125,7 +126,7 @@ independent implement → oracle → falsify → verify → write up**:
   `diverge` is an overturn where the candidate sides with the anchor, the reference does
   not). A `convergence` study is required for a positive verdict when the spec sets one.
   `limits.max_attempts` caps verdicts per frame.
-- **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec exists.
+- **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec is *recorded* (a stray spec file is not enough).
   A `spec` record must carry `params.task_class`, `params.files`, `params.reference`,
   `params.oracle_cmd`, `params.tolerances` — and the fresh oracle's `cmd` must match
   the spec's `oracle_cmd`, so the executed oracle is the written contract.
@@ -157,7 +158,7 @@ independent implement → oracle → falsify → verify → write up**:
   context; the `research-loop` skill has the main agent stop on `VERDICT: PASS`.
 - **Completion gate**: a research-agent session that goes idle with work recorded
   but no PASS verdict is nudged once (`limits.require_verdict`).
-- **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec exists.
+- **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec is *recorded* (a stray spec file is not enough).
   A `spec` record must carry `params.task_class`, `params.files`, `params.reference`,
   `params.oracle_cmd`, `params.tolerances` — and the fresh oracle's `cmd` must match
   the spec's `oracle_cmd`, so the executed oracle is the written contract.

@@ -94,16 +94,17 @@ stated a falsifiable hypothesis, and decomposed the task into milestones —
 `sources`), a **successful** captured `run` whose argv matches `baseline.cmd` and whose
 log reports that number (numeric `baseline.result`), and a replicated **`baseline`
 record** (≥2 seeds) whose mean equals it — all predating the frame. And no
-implementation until you confirm the plan. A **refuted** verdict spends the frame (the
-agent re-frames with a new hypothesis); an **inconclusive** one means replicate (more
-seeds) on the same hypothesis, up to a budget; and a PASS needs a fresh oracle with
-**≥2 distinct seeds, a numeric result and a distinct produced run log per seed**, with
-the effect beating the **combined** candidate+baseline spread in the stated direction
-(or reproducing within tolerance). The verdict is **claim-aware and evidence-bound**: a
+implementation until you confirm the plan. A **refuted** (sound) verdict spends the
+frame (the agent re-frames with a new hypothesis); an **undetermined** (or legacy
+`inconclusive`) one means replicate (more seeds) on the same hypothesis, up to a
+budget; and a PASS needs a fresh oracle with **≥`min_seeds` distinct seeds (default 3),
+a numeric result and a distinct produced run log per seed**, with the effect beating
+the **combined** candidate+baseline spread in the stated direction (or reproducing
+within tolerance). The verdict is **claim-aware and evidence-bound**: a
 PASS needs a fresh oracle on the *current tree*, its own log, and a negative control
-that actually failed; `supported`/`refuted`/`inconclusive` are judged against the
-noise. That is what stops the agent from reading the code, guessing an interpretation,
-and building on it.
+that actually failed; `supported`/`refuted`/`reproduced`/`undetermined` are forced
+from the evidence against the noise. That is what stops the agent from reading the
+code, guessing an interpretation, and building on it.
 
 **The one thing to get right: the oracle** — and the `implementer` must not have
 written it. It compares against an external reference (an existing implementation,

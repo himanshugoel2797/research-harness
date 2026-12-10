@@ -281,6 +281,25 @@ export function oracleProblem(rec: any, recs: any[], root: string, produced: Set
   return null
 }
 
+/** The external anchor must exist (after the spec), predate the oracle, and be
+ *  recorded by a role other than the oracle's. Shared by the oracle-record path and
+ *  the verdict so the two cannot drift. */
+export function anchorBindingProblem(recs: any[], spec: any, candTs: string, candAgent: string, cfg: ResearchConfig): string | null {
+  const hasEr = !!spec?.params?.external_reference
+  const t = (r: any) => String(r.ts ?? "")
+  const specTs = lastTs(recs, (r) => r.kind === "spec")
+  const anchors = recs.filter((r) => r.kind === "anchor" && t(r) >= specTs)
+  if (!anchors.length)
+    return cfg.limits.requireAnchor && hasEr && !spec?.params?.anchor_exempt
+      ? "no fresh external anchor — invoke the anchor (harness-run, machine-read) after the spec, before the oracle (set spec.params.anchor_exempt to skip)"
+      : null
+  const bound = anchors.filter((r) => t(r) <= candTs).at(-1) ?? anchors.at(-1)
+  if (t(bound) > candTs) return "the anchor must PREDATE the oracle (run it after the spec, before the candidate)"
+  if (bound.agent && candAgent && bound.agent === candAgent)
+    return `the anchor and the oracle were both recorded by "${candAgent}" — have a different role run the anchor before the oracle`
+  return null
+}
+
 /** Why a verdict is not sound. Shared by the `verdict` tool and `record({kind:"verdict"})`
  *  so the gate cannot be bypassed. Returns a message or null. */
 export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, producedLogs: Set<string>): string | null {
@@ -301,8 +320,8 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   }
   // The negative control must be a run that actually FAILED (it proves the oracle
   // discriminates). It is produced by the spec's `oracle_cmd` on a wrong/unchanged
-  // solution — a `--baseline` flag keeps the tree constant. Staleness is relaxed:
-  // a deliberately-different solution may legitimately run on a different tree.
+  // solution — a `--baseline` flag keeps the tree constant, so it must be on the
+  // current tree (checked below).
   const ncRun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, nc))
   let ncText = ""
   try {
@@ -404,16 +423,12 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     }
 
     // ---- The external anchor: correctness is bound to something outside the repo. ----
+    const abp = anchorBindingProblem(recs, spec, ts(cand), String(cand.agent ?? ""), cfg)
+    if (abp) return abp
     const specTs = ts(spec)
     const anchorsAfterSpec = recs.filter((r) => r.kind === "anchor" && ts(r) >= specTs)
-    // Bind to an anchor that PREDATES the oracle. A later re-run (e.g. by the
-    // verifier, to reproduce the anchor independently) must not displace it.
     const predating = anchorsAfterSpec.filter((r) => ts(r) <= ts(cand))
     const anchorRec = predating.at(-1) ?? anchorsAfterSpec.at(-1)
-    const anchorExempt = spec.params.anchor_exempt
-    const hasEr = !!spec.params.external_reference
-    if (cfg.limits.requireAnchor && hasEr && !anchorExempt && !anchorRec)
-      return "no fresh external anchor — invoke the anchor (harness-run, machine-read) after the spec, before the oracle (set spec.params.anchor_exempt to skip)"
     const er: any = spec.params.external_reference ?? {}
     const atol = Number(er.tol)
     const anchorVals: any[] = anchorRec
@@ -425,11 +440,6 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       : []
     const hasAnchor = !!anchorRec && Number.isFinite(atol) && anchorVals.length > 0
     if (anchorRec && !hasAnchor) return "the anchor record must carry numeric values and the spec an external_reference.tol"
-    if (anchorRec && ts(anchorRec) > ts(cand)) return "the anchor must PREDATE the oracle (run it after the spec, before the candidate)"
-    // The bound anchor must be independent of the oracle: a different role records it
-    // (the verifier's later re-run does not change the bound value).
-    if (anchorRec?.agent && cand.agent && anchorRec.agent === cand.agent)
-      return `the anchor and the oracle were both recorded by "${cand.agent}" — have a different role run the anchor before the oracle`
     const anchorMean = hasAnchor ? anchorVals.map(Number).reduce((a, b) => a + b, 0) / anchorVals.length : NaN
     if (hasAnchor && atol > 1e7 * Math.max(Math.abs(anchorMean), 1))
       return `external_reference.tol (${atol}) is far larger than the anchor (|${anchorMean.toPrecision(3)}|) — parity becomes vacuous`
@@ -1079,7 +1089,6 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         })
         const status = res.code === 0 ? "pass" : "fail"
         cache[key] = { status, logPath: res.logPath, finished: Date.now() }
-        cache.__runs = { ...(cache.__runs ?? {}), [context.sessionID]: runs + 1 }
         mkdirSync(dirname(cachePath), { recursive: true })
         writeFileSync(cachePath, JSON.stringify(cache))
         prov("run", {
@@ -1341,22 +1350,12 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const prob = oracleProblem({ ts, agent: context.agent, params: input.params }, recs, cfg.root, produced, cfg.limits.requireReplication ? cfg.limits.minSeeds : 1)
           if (prob) throw new Error(`oracle record rejected: ${prob} (require_replication=false to skip)`)
         }
-        if (kind === "oracle" && cfg.limits.requireAnchor) {
-          // The anchor must PREDATE the oracle: the verdict rejects an anchor recorded
-          // after it. Enforce it here so the agent can't run the oracle first and then
-          // discover the ordering only at verdict time.
+        if (kind === "oracle") {
+          // Enforce the anchor binding here too, so the agent learns the ordering at
+          // record time rather than only at the verdict. Same helper — no drift.
           const spec0 = recs.filter((r) => r.kind === "spec").at(-1)
-          const hasEr0 = !!spec0?.params?.external_reference
-          if (hasEr0 && !spec0?.params?.anchor_exempt) {
-            const specTs0 = lastTs(recs, (r) => r.kind === "spec")
-            if (!recs.some((r) => r.kind === "anchor" && String(r.ts ?? "") >= specTs0))
-              throw new Error("oracle record rejected: run the external anchor first (anchor({which:'external'})) so it predates the oracle — the anchor is the correctness reference the oracle is bound to")
-            // …and by a role other than the oracle's (independence), so the agent
-            // learns it here, not only at the verdict.
-            const bound = recs.filter((r) => r.kind === "anchor" && String(r.ts ?? "") >= specTs0).at(-1)
-            if (bound?.agent && context.agent && bound.agent === context.agent)
-              throw new Error(`oracle record rejected: the anchor was recorded by "${context.agent}" (the same role as this oracle) — have a different role run the anchor first`)
-          }
+          const abp = anchorBindingProblem(recs, spec0, ts, String(context.agent ?? ""), cfg)
+          if (abp) throw new Error(`oracle record rejected: ${abp}`)
         }
         if (kind === "convergence") {
           const pts = p.points
