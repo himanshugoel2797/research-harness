@@ -95,13 +95,9 @@ function anchorShimProblem(cmd: string[], root: string): string | null {
   }
   if (isAgentProgram(prog)) return `the anchor program \`${prog}\` is agent code — a shim (use a pre-existing program on PATH, or set shim:true)`
   const args = cmd.slice(1)
-  const INTERP = new Set(["python", "python3", "python2", "node", "deno", "bun", "ruby", "perl", "php", "bash", "sh", "zsh", "awk", "gawk", "mawk"])
-  if (INTERP.has(basename(prog))) {
-    // any interpreter, invoked with a flag or a script -> the code is agent-provided
-    if (args.some((a) => a.startsWith("-") || isRepoFile(a) || (/\.(py|js|mjs|ts|rb|pl|sh|bash|php)$/i.test(a) && existsSync(resolve(root, a)))))
-      return `the anchor runs \`${prog}\` with inline/script code — a shim (use a pre-existing program, or set shim:true)`
-    return null
-  }
+  const INTERP = new Set(["python", "python3", "python2", "node", "deno", "bun", "ruby", "perl", "php", "bash", "sh", "zsh", "awk", "gawk", "mawk", "sed"])
+  if (INTERP.has(basename(prog)))
+    return `the anchor runs the interpreter \`${prog}\` — inline/script code is agent-authored (use a pre-existing program, or set shim:true)`
   for (const a of args) {
     if (a.startsWith("-")) continue
     if (isRepoFile(a)) return `the anchor cmd invokes the repo file \`${a}\` — a shim (set shim:true to accept)`
@@ -1061,6 +1057,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (p.reference_source) {
             const rs = p.reference_source
             if (!Array.isArray(rs.cmd) || !rs.cmd.length) throw new Error("reference_source needs cmd (argv)")
+            if (rs.tol == null || !(Number(rs.tol) > 0)) throw new Error("reference_source needs a positive tol")
             if (rs.parse) { try { new RegExp(String(rs.parse)) } catch { throw new Error("reference_source.parse is not a valid regex") } }
             if (!rs.shim) {
               const shim = anchorShimProblem(rs.cmd.map(String), cfg.root)

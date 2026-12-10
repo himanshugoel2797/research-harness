@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test"
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
@@ -948,10 +948,11 @@ test("the anchor tool flags a program created after the spec (name-before-create
   const p = statePaths(cfg).provPath
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
   addSignoff(p)
-  const ext = join(tmpdir(), `rh-ext-${Date.now()}-${Math.floor(Math.random() * 1e6)}.py`)
-  // the spec names an external script that does not exist yet
-  await tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: ["python", ext], parse: "(\\d+)", source: "t", tol: 1 }, reference_source_exempt: { reason: "t" } } }, c("architect"))
-  writeFileSync(ext, "print(5)\n")
+  const ext = join(tmpdir(), `rh-ext-${Date.now()}-${Math.floor(Math.random() * 1e6)}`)
+  // the spec names an external executable that does not exist yet
+  await tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: [ext], parse: "(\\d+)", source: "t", tol: 1 }, reference_source_exempt: { reason: "t" } } }, c("architect"))
+  writeFileSync(ext, "#!/bin/sh\necho 5\n")
+  chmodSync(ext, 0o755)
   await expect(tools.anchor.execute({}, c("verifier"))).rejects.toThrow(/shim/)
 })
 
