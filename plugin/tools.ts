@@ -185,13 +185,12 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     if ([ol, nc].some((x) => resolve(cfg.root, x) === resolve(cfg.root, cc))) return "cross_check_log must differ from oracle_log and negative_control_log"
     if (!producedLogs.has(resolve(cfg.root, cc))) return "cross_check_log must be a produced run log"
     const ccRun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, cc))
-    if (ccRun?.tree_hash && ccRun.tree_hash !== cur) return "stale cross-check: it ran on a different tree"
-    if (ccRun && argvMatches(ccmd, ccRun.argv)) return "cross_check_log must be a *different* command than the oracle (an independent method)"
-    if (ccRun) {
-      const cstol = Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6)
-      if (!logHasNumberWithin(cfg.root, cc, mean, cstol))
-        return `the cross_check_log must *confirm* — report the oracle's mean (${mean.toPrecision(4)}) within the spec tolerance; a bare run is not an independent check`
-    }
+    if (!ccRun) return "cross_check_log must be produced by a run/run_tests record (so the independent-check checks fire)"
+    if (ccRun.tree_hash && ccRun.tree_hash !== cur) return "stale cross-check: it ran on a different tree"
+    if (argvMatches(ccmd, ccRun.argv)) return "cross_check_log must be a *different* command than the oracle (an independent method)"
+    const cstol = Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6)
+    if (!logHasNumberWithin(cfg.root, cc, mean, cstol))
+      return `the cross_check_log must *confirm* — report the oracle's mean (${mean.toPrecision(4)}) within the spec tolerance; a bare run is not an independent check`
     // The oracle's seed runs must have executed on the current tree.
     for (const l of cand.params.logs as any[]) {
       const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))

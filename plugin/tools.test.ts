@@ -770,6 +770,31 @@ test("the reference must be executed, not merely cited", async () => {
   ).rejects.toThrow(/executed/)
 })
 
+test("the cross-check must be produced by a run record", async () => {
+  const root = mkd(join(tmpdir(), "rh-cckind-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  addSpec(p, root)
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  writeFileSync(join(root, "control.log"), "FAIL")
+  writeFileSync(join(root, "cross.log"), "cross 2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  w({ kind: "run", log_path: join(root, "control.log"), exit_code: 1 })
+  w({ kind: "note", log_path: join(root, "cross.log") }) // NOT a run record
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await expect(
+    tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
+  ).rejects.toThrow(/run\/run_tests/)
+})
+
 test("log reads a captured file", async () => {  const root = mkd(join(tmpdir(), "rh-log-"))
   const { tools, cfg } = setup(root)
   await tools.record.execute({ kind: "note", note: "hello" }, c())
