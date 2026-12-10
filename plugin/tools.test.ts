@@ -114,7 +114,7 @@ test("record and verdict append provenance with a tree_hash", async () => {
   const { tools, cfg } = setup(root)
   addSignoff(statePaths(cfg).provPath)
   writeFileSync(join(root, "ref.py"), "reference")
-  await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"], params: { task_class: "numeric", files: ["x"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: "1", anchor_exempt: { reason: "t" } } }, c("architect"))
+  await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"], params: { task_class: "numeric", files: ["x"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: "1", min_effect: 0.01, anchor_exempt: { reason: "t" } } }, c("architect"))
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "ref.py"), argv: ["python", join(root, "ref.py")], exit_code: 0 }) + "\n")
   writeFileSync(join(root, "o.log"), "result 0.1")
   writeFileSync(join(root, "n.log"), "result 0.2")
@@ -165,7 +165,7 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
   g("add -A")
   g("commit -qm x")
   addSignoff(statePaths(cfg).provPath)
-  await tools.record.execute({ kind: "spec", agent: "architect", params: { task_class: "numeric", files: ["base.py"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: "1", anchor_exempt: { reason: "t" } } }, c("architect"))
+  await tools.record.execute({ kind: "spec", agent: "architect", params: { task_class: "numeric", files: ["base.py"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: "1", min_effect: 0.01, anchor_exempt: { reason: "t" } } }, c("architect"))
   writeFileSync(join(root, "ref.py"), "reference")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "ref.py"), argv: ["python", join(root, "ref.py")], exit_code: 0 }) + "\n")
   writeFileSync(join(root, "base.py"), "2") // in scope
@@ -606,7 +606,7 @@ test("a spec must carry its contract fields", async () => {
   await expect(tools.record.execute({ kind: "spec" }, c("architect"))).rejects.toThrow(/spec must carry/)
   addSignoff(statePaths(cfg).provPath)
   await expect(
-    tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: "1e-3", anchor_exempt: { reason: "t" } } }, c("architect")),
+    tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: "1e-3", min_effect: 0.01, anchor_exempt: { reason: "t" } } }, c("architect")),
   ).resolves.toBeDefined()
 })
 
@@ -645,7 +645,7 @@ test("the oracle cmd must match the spec's oracle_cmd", async () => {
   w({ kind: "run", log_path: join(root, "a.log"), argv: ["true", "a"], exit_code: 0 })
   w({ kind: "run", log_path: join(root, "b.log"), argv: ["true", "b"], exit_code: 0 })
   addControl(p, root)
-  w({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "python run.py", tolerances: "1e-3", anchor_exempt: { reason: "t" } } })
+  w({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "python run.py", tolerances: "1e-3", min_effect: 0.01, anchor_exempt: { reason: "t" } } })
   await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
@@ -704,7 +704,7 @@ test("a concluding verdict needs a spec record, and the oracle must cite its ref
 test("spec tolerances may be an object but must be numeric", async () => {
   const root = mkd(join(tmpdir(), "rh-tolobj-"))
   const { tools, cfg } = setup(root)
-  const spec = (tolerances: any) => tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances, anchor_exempt: { reason: "t" } } }, c("architect"))
+  const spec = (tolerances: any) => tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances, min_effect: 0.01, anchor_exempt: { reason: "t" } } }, c("architect"))
   addSignoff(statePaths(cfg).provPath)
   await expect(spec("loose")).rejects.toThrow(/tolerances/)
   await expect(spec({ rel: 0.5 })).resolves.toBeDefined()
@@ -782,7 +782,7 @@ test("the reference must be executed, not merely cited", async () => {
   const p = statePaths(cfg).provPath
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
   writeFileSync(join(root, "ref.py"), "reference")
-  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: 1, anchor_exempt: { reason: "t" } } }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: 1, min_effect: 0.01, anchor_exempt: { reason: "t" } } }) + "\n")
   writeFileSync(join(root, "f.log"), "1.0")
   writeFileSync(join(root, "a.log"), "2.0")
   writeFileSync(join(root, "b.log"), "2.0")

@@ -117,7 +117,7 @@ function anchorShimProblem(cmd: string[], root: string): string | null {
   }
   if (isAgentProgram(prog)) return `the anchor program \`${prog}\` is agent code — a shim (use a pre-existing program on PATH, or set shim:true)`
   const args = cmd.slice(1)
-  const INTERP = new Set(["python", "python3", "python2", "node", "deno", "bun", "ruby", "perl", "php", "bash", "sh", "zsh", "awk", "gawk", "mawk", "sed", "dc", "bc", "tclsh", "wish", "lua", "julia", "Rscript", "octave", "gnuplot", "escript", "raku", "jq"])
+  const INTERP = new Set(["python", "python3", "python2", "node", "deno", "bun", "ruby", "perl", "php", "bash", "sh", "zsh", "awk", "gawk", "mawk", "sed", "dc", "bc", "tclsh", "wish", "lua", "julia", "Rscript", "octave", "gnuplot", "escript", "raku", "jq", "guile", "sbcl", "racket", "scala", "swift", "nix", "csi", "groovy", "crystal", "elixir", "erl"])
   const SRC = /\.(py|pyx|js|mjs|cjs|ts|rb|pl|pm|php|sh|bash|zsh|tcl|lua|jl|r|R|awk|sed|scala|clj|groovy|rs|go|c|cc|cpp|h|hpp)$/i
   if (INTERP.has(basename(prog)))
     return `the anchor runs the interpreter \`${prog}\` — inline/script code is agent-authored (use a pre-existing program, or set shim:true)`
@@ -462,6 +462,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
             logHasNumber(cfg.root, String(r.log_path ?? ""), truth0),
         )
         if (!tr) return "the held-out truth must be machine-read: a produced run on the test data (distinct from the prediction run) must report it"
+        if ((tr as any).tree_hash && (tr as any).tree_hash !== cur) return "stale truth run: it ran on a different tree"
       }
       const truth = Number(spec.params.prediction.truth)
       const ptol = Number(spec.params.prediction.tol)
@@ -485,7 +486,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const dir = String(frame.params?.direction ?? "any").toLowerCase()
     // For an improvement task the control must be the *unchanged* solution, so any
     // number it reports must be the baseline's.
-    if (dir !== "any" || true) {
+    if (dir !== "any") {
       const ncNums = (ncText.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).map(Number).filter(Number.isFinite)
       if (ncNums.length && !ncNums.some((n) => Math.abs(n - base) <= Math.max(baseSpread, Math.abs(base) * 1e-6, 1e-9)))
         return `the negative control must run the unchanged solution — its number(s) are not the baseline (${base.toPrecision(4)})`
@@ -505,7 +506,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       if (!(minEffect > 0)) return "an `undetermined` verdict needs spec.params.min_effect (the pre-registered effect floor)"
       const need = Math.max(Math.ceil(cfg.limits.minSeeds * Math.pow(noise / minEffect, 2)), nums.length + 1)
       const sn = Number(input.seeds_needed)
-      if (Number.isFinite(sn) && sn < need) return `seeds_needed must be >= ${need} (derived from noise/min_effect)`
+      if (!Number.isFinite(sn) || sn < need) return `an underpowered verdict must record seeds_needed >= ${need} (derived from noise/min_effect)`
     }
 
     // ---- Parity + the PASS matrix (a transitive conjunction). ----
@@ -614,6 +615,14 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             stderr: fd,
             detached: true,
           })
+          if (timeoutMs && timeoutMs > 0) {
+            const t = setTimeout(() => {
+              try {
+                process.kill(-proc.pid, "SIGKILL")
+              } catch {}
+            }, timeoutMs)
+            ;(proc as any).__timer = t
+          }
           closeSync(fd)
           detached.set(logPath, { proc, logPath, argv, tree, started: Date.now(), cwd, env: input.env })
           // Persist the handle so a config reload / restart does not lose the run.
@@ -817,6 +826,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         try {
           text = readFileSync(h.logPath, "utf8")
         } catch {}
+        const rss = /Maximum resident set size \(kbytes\):\s*(\d+)/.exec(text)
         appendProv(provPath, {
           ts: new Date().toISOString(),
           kind: "run",
@@ -827,6 +837,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           argv: h.argv,
           tree_hash: h.tree,
           exit_code: typeof code === "number" ? code : 127,
+          peak_rss_kb: rss ? Number(rss[1]) : undefined,
           duration_s: +((Date.now() - h.started) / 1000).toFixed(3),
           log_path: h.logPath,
           detached: true,
@@ -839,7 +850,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             writeFileSync(cachePath, JSON.stringify(c))
           }
         } catch {}
-        return { content: JSON.stringify({ exit_code: typeof code === "number" ? code : 127, log_path: h.logPath, tail: tailLines(text, 40) }) }
+        return { content: JSON.stringify({ exit_code: typeof code === "number" ? code : 127, peak_rss_kb: rss ? Number(rss[1]) : undefined, log_path: h.logPath, tail: tailLines(text, 40) }) }
       },
     })
 
@@ -1131,9 +1142,12 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             if (!p.held_out.calibration || !p.held_out.test) throw new Error("params.held_out needs calibration and test paths")
             if (!existsSync(resolve(cfg.root, String(p.held_out.calibration))) || !existsSync(resolve(cfg.root, String(p.held_out.test)))) throw new Error("held_out calibration/test must exist")
             if (resolve(cfg.root, String(p.held_out.calibration)) === resolve(cfg.root, String(p.held_out.test))) throw new Error("held_out calibration and test must be distinct files")
+            const h1 = createHash("sha256").update(readFileSync(resolve(cfg.root, String(p.held_out.calibration)))).digest("hex")
+            const h2 = createHash("sha256").update(readFileSync(resolve(cfg.root, String(p.held_out.test)))).digest("hex")
+            if (h1 === h2) throw new Error("held_out calibration and test must differ in content")
           }
           if (p.min_effect != null && !(Number.isFinite(Number(p.min_effect)) && Number(p.min_effect) > 0)) throw new Error("params.min_effect must be a positive number")
-          if (p.external_reference && p.min_effect == null) throw new Error("spec needs params.min_effect (the smallest effect worth detecting) with an anchor")
+          if (p.min_effect == null) throw new Error("spec needs params.min_effect (the smallest effect worth detecting)")
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
           if (p.convergence && !String(p.convergence.knob ?? "").trim()) throw new Error("params.convergence needs a knob (the refinement parameter)")
           if (cfg.limits.requireTargetConfirm) {
