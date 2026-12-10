@@ -931,7 +931,7 @@ test("record({kind:'anchor'}) is validated (values + a produced log from the spe
   const root = mkd(join(tmpdir(), "rh-anchorrec-"))
   const { tools, cfg } = setup(root)
   addSignoff(statePaths(cfg).provPath)
-  await tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: ["echo"], parse: "(\\d+)", source: "t", tol: 1 } } }, c("architect"))
+  await tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: ["echo", "1"], parse: "(\\d+)", source: "t", tol: 1 } } }, c("architect"))
   await expect(tools.record.execute({ kind: "anchor", params: { values: [1] } }, c("verifier"))).rejects.toThrow(/log_path/)
   const r = await tools.run.execute({ command: "echo", args: ["1"] }, c())
   const lp = JSON.parse(String(r.content)).log_path
@@ -1022,6 +1022,9 @@ test("a declared held-out prediction is required and must be produced", async ()
   const plp = JSON.parse(String(r.content)).log_path
   const rf = await tools.run.execute({ command: "echo", args: ["cal.csv", "fit", "a=1"] }, c())
   const flp = JSON.parse(String(rf.content)).log_path
+  const rt = await tools.run.execute({ command: "echo", args: ["test.csv", "truth", "9.9"] }, c())
+  const tlp = JSON.parse(String(rt.content)).log_path
+  void tlp
   w({ kind: "fit", params: { coordinate: "low-x", params: { a: 1 }, log_path: flp } })
   w({ kind: "prediction", params: { value: 9.9, log_path: plp, frozen: { a: 1 } } })
   await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()

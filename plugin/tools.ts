@@ -400,6 +400,17 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       const names = (run: any, p: string) => !!p && (run?.argv ?? []).some((t: any) => String(t).includes(p) || basename(String(t)) === basename(p))
       if (cal && !names(frun, cal)) return "the fit run must name the held-out calibration data (spec.held_out.calibration)"
       if (test && !names(prun, test)) return "the prediction run must name the held-out test data (spec.held_out.test)"
+      const truth0 = Number(spec.params.prediction.truth)
+      if (test && Number.isFinite(truth0)) {
+        const tr = recs.find(
+          (r) =>
+            (r.kind === "run" || r.kind === "run_tests") &&
+            resolve(cfg.root, String(r.log_path ?? "")) !== resolve(cfg.root, plp) &&
+            names(r, test) &&
+            logHasNumber(cfg.root, String(r.log_path ?? ""), truth0),
+        )
+        if (!tr) return "the held-out truth must be machine-read: a produced run on the test data (distinct from the prediction run) must report it"
+      }
       const truth = Number(spec.params.prediction.truth)
       const ptol = Number(spec.params.prediction.tol)
       if (Math.abs(Number(pr.params?.value) - truth) > ptol)
@@ -1104,7 +1115,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const spec = recs.filter((r) => r.kind === "spec").at(-1)
           const er = spec?.params?.external_reference
           const cmd = Array.isArray(er?.cmd) ? er.cmd.join(" ") : ""
-          if (cmd && !argvMatches(cmd, run.argv)) throw new Error("the anchor log must be produced by the spec's external_reference.cmd")
+          if (cmd && norm(run.argv.join(" ")) !== norm(cmd)) throw new Error("the anchor log's argv must equal the spec's external_reference.cmd (no smuggled args)")
           if (!vals.every((v: any) => logHasNumber(cfg.root, lp, v))) throw new Error("anchor values must appear in its log — they must be measured")
           if (er && Array.isArray(er.cmd) && !er.shim) {
             const shim = anchorShimProblem(er.cmd.map(String), cfg.root)
