@@ -272,7 +272,10 @@ verifier. An auto-approver for permission prompts keeps **research** sessions un
 (`auto_approve`, default on) — any non-research primary (`build`/`plan` or a
 custom agent) is left to you.
 `run`/`run_tests` are capped by `run_gate_seconds` (override with
-`timeout_s`), so a hung command cannot hang the task.
+`timeout_s`, up to 7 days), so a hung command cannot hang the task. `run` is
+synchronous and argv-only: for a job longer than the cap pass `timeout_s`
+(a >10-min run is SIGKILLed and reported as exit 124), and for cluster work
+wrap the scheduler (`srun …`, or `sbatch --wait`) in the argv.
 
 ### Honest scope
 
@@ -303,7 +306,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "role_write_roots": { "checker": ["tests"] }, // pin a role's writes
         "skill_packs": ["srw"],                // else auto-detected
         "state_dir": ".research",              // harness state (git-ignored)
-        "max_test_runs_per_task": 6,           // run_tests cap per task
+        "max_test_runs_per_task": 12,          // run_tests cap per session
         "run_gate_seconds": 600,               // run/run_tests timeout
         "compound_shell": "ask",               // allow|ask|deny for `a && b`
         "auto_approve": true,                  // answer permission asks for research
@@ -327,7 +330,10 @@ Every `run`/`run_tests` appends a record to `.research/prov/runs.jsonl`
 git tree hash, and with `measure: true` a peak-memory + CPU fingerprint), and `shell`
 commands are recorded too. Full logs go under `.research/logs/`. The test cache
 lives in `.research/cache.json`. In a repo, the default `.research/` is added to
-`.git/info/exclude` (a custom `state_dir` is your responsibility).
+`.git/info/exclude` (a custom `state_dir` is your responsibility). Gitignore any
+output a run writes into the tree: the tree hash covers untracked files, so a
+simulation that drops results into the repo changes the hash every run and makes
+the oracle look stale.
 
 A confined subagent may edit **any path inside the project** (no directory layout
 is assumed); writes outside the project are denied unless they fall under the system

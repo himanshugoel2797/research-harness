@@ -46,7 +46,10 @@ and the baseline. An unanswered question *blocks* the frame.
   match the command. **Replicate it** (≥2 seeds) and
   `record({kind:"baseline", params:{cmd, seeds, results, logs}})` — each seed a run
   with a distinct log; the frame's `baseline.result` must equal their mean. Both the
-  run and the baseline record must predate the frame.
+  run and the baseline record must predate the frame. `run` **blocks** until the
+  process exits and is killed at `timeout_s` (default 600 s) — pass `timeout_s` for a
+  longer/HPC job (`srun …` / `sbatch --wait`), and gitignore anything a run writes into
+  the tree (the tree hash covers untracked files, so stray outputs make a run look stale).
 - **Hypothesis + falsification criterion.** State the claim so a run can kill it
   ("M gives ≤X at equal accuracy"), and what result would refute it. A claim that
   cannot fail is not a hypothesis. State the `direction` (`higher`/`lower`) so the

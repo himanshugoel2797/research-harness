@@ -118,7 +118,7 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
             try {
               await ctx.session.prompt({
                 sessionID: sid,
-                text: "Harness gate: you asked the user a question but never recorded an answer — read their reply and record({kind:'answer', id, text}) before continuing (or {kind:'answer', id, assumed:true, reason} if you truly cannot ask).",
+                text: "Harness gate: you asked the user a question but never recorded an answer — read their reply and record({kind:'answer', params:{text}}) before continuing (or params:{assumed:true, reason} if you truly cannot ask).",
               })
             } catch {}
           }

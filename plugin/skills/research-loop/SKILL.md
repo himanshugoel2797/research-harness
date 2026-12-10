@@ -23,7 +23,7 @@ literature check and a one-line baseline, not a full survey.
 The most common failure is a well-grounded frame aimed at the **wrong task**. First
 **restate the task** (`record({kind:"brief", params:{interpretation, success_criterion, open_ended}})`)
 and **ask the user** (`question`, auto-recorded as a `query`; you must
-`record({kind:"answer", ...})` — an open question blocks the frame). Then:
+`record({kind:"answer", params:{text}})` — an open question blocks the frame). Then:
 
 - **Literature first** (`scout`): what is known, tried, failed, the SOTA, the
   **gap**. Cite it. It is the map of the method space — do it *before* the

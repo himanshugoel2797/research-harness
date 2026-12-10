@@ -74,14 +74,17 @@ export const FRAME_FIELDS = ["gap", "novelty", "sources", "hypothesis", "falsifi
 /** A frame is *valid* when every front-half field is present and non-empty. */
 export function isFrame(r: any): boolean {
   const p = r?.params ?? {}
-  return FRAME_FIELDS.every((k) => {
-    const v = p[k]
+  const nonEmpty = (v: any) => {
     if (v == null) return false
     if (typeof v === "string") return v.trim().length > 0
-    if (Array.isArray(v)) return v.length > 0
+    if (Array.isArray(v)) return v.length > 0 && v.every((x) => x != null && (typeof x !== "string" || x.trim().length > 0))
     if (typeof v === "object") return Object.keys(v).length > 0
     return true
-  })
+  }
+  if (!FRAME_FIELDS.every((k) => nonEmpty(p[k]))) return false
+  // `alternatives` is the search: name at least two candidate approaches (not one).
+  const alt = p.alternatives
+  return Array.isArray(alt) && alt.length >= 2 && alt.every((x: any) => typeof x === "string" && x.trim().length > 0)
 }
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ")
@@ -195,9 +198,10 @@ function baselineProblem(recs: any[], frame: any, root: string): string | null {
   return null
 }
 
-/** A usable tool-captured reply: an answer, tool-origin, with non-empty text. */
+/** A usable reply: an answer with non-empty text — tool-captured (`via:"tool"`) or
+ *  the `assumed` escape recorded when the user cannot be reached (headless). */
 function answerOk(r: any): boolean {
-  if (r.kind !== "answer" || r.via !== "tool") return false
+  if (r.kind !== "answer" || (r.via !== "tool" && r.via !== "assumed")) return false
   const t = String(r.text ?? "").replace(/^"|"$/g, "").trim()
   return t.length > 0 && t !== "(question error)"
 }
@@ -208,12 +212,13 @@ function questionOk(r: any): boolean {
 }
 
 /** Is there a *tool-origin* question with no later `answer`? One-to-one (greedy),
- *  paired against *all* tool answers so an errored question consumes its own marker. */
+ *  paired against *all* answers so an errored question consumes its own marker
+ *  (and an `assumed` reply closes a question whose capture never landed). */
 export function hasOpenQuery(recs: any[], before = "", after = ""): boolean {
   const ts = (r: any) => String(r.ts ?? "")
   const inWin = (r: any) => ts(r) >= after && (!before || ts(r) <= before)
   const qs = recs.filter((r) => questionOk(r) && inWin(r)).map(ts).sort()
-  const as = recs.filter((r) => r.kind === "answer" && r.via === "tool" && inWin(r)).map(ts).sort()
+  const as = recs.filter((r) => r.kind === "answer" && inWin(r)).map(ts).sort()
   let j = 0
   for (const q of qs) {
     while (j < as.length && as[j] < q) j++
@@ -254,7 +259,7 @@ export function targetProblem(recs: any[], frameTs: string): string | null {
   const tq = recs.filter((r) => questionOk(r) && ts(r) >= critTs).map(ts).sort()[0]
   if (tq === undefined) return "the target was never put to the user — ask (`question`) after the critique"
   const ans = recs.filter((r) => answerOk(r) && ts(r) >= tq).map(ts).sort()[0]
-  if (ans === undefined) return "the target question is unanswered — record the user's reply (record({kind:'answer', text}))"
+  if (ans === undefined) return "the target question is unanswered — record the user's reply (record({kind:'answer', params:{text}}))"
   if (!recs.some((r) => r.kind === "target_confirmed" && (!r.agent || r.agent === "research") && ts(r) >= ans))
     return "target not confirmed — restate the refined target to the user, then record({kind:'target_confirmed'})"
   return null
@@ -291,7 +296,7 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
   if (bp) return bp
   const brp = briefProblem(recs, frame, afterTs)
   if (brp) return brp
-  if (hasOpenQuery(recs, ts(frame), afterTs)) return "an asked question is unanswered — record({kind:'answer', text}) before framing"
+  if (hasOpenQuery(recs, ts(frame), afterTs)) return "an asked question is unanswered — record({kind:'answer', params:{text}}) before framing"
   return null
 }
 

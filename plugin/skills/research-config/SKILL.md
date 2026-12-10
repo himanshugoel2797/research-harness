@@ -19,7 +19,7 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
         "role_write_roots": { "implementer": ["src"], "oracle": ["tests"] },
         "skill_packs": ["srw"],
         "state_dir": ".research",
-        "max_test_runs_per_task": 6,
+        "max_test_runs_per_task": 12,
         "run_gate_seconds": 600,
         "compound_shell": "ask",
         "auto_approve": true,

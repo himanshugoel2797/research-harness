@@ -12,7 +12,8 @@ Rules:
 - Do not edit held-out oracle/tests unless the spec says so.
 - Prove it: run the narrowest check with `run`/`run_tests`; show the command and
   its result. No claim without an executed artifact.
-- `run` is argv-only (no `&&`/`|`); inspect logs with `log`, don't re-run.
+- `run` is argv-only (no `&&`/`|`); inspect logs with `log`, don't re-run. It blocks
+  and is killed at `timeout_s` (default 600 s) — pass `timeout_s` for a long job.
 - Commit at a meaningful boundary.
 
 When a check fails: change one thing, re-run the narrowest check, repeat.

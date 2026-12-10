@@ -22,7 +22,9 @@ Do exactly this:
    as mean ± spread across them, not a single run; the per-seed outcomes must be
    numbers that *appear in their run logs* — print each one tagged (`result=<value>`)
    or as the last number on the line, so the harness can read it. The fixture is what
-   makes the numbers exist.
+   makes the numbers exist. `run` is synchronous and kills at `timeout_s` (default
+   600 s) — pass `timeout_s` for a long/cluster job; gitignore anything a run writes
+   into the tree, or the tree hash drifts and the oracle reads as stale.
 4. **Run both on the identical fixture** — reference and candidate — and compare
    the quantities the reference produces, within a stated tolerance. **Compare the
    candidate against the reproduced baseline**, not only the reference.

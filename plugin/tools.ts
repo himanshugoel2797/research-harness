@@ -49,7 +49,7 @@ function tolValue(t: any): number {
 function timeoutMsOf(v: unknown, defaultS: number | undefined): number | undefined {
   const n = v == null ? NaN : Number(v)
   const s = Number.isFinite(n) && n > 0 ? n : defaultS
-  return s && s > 0 ? Math.min(s, 86_400) * 1000 : undefined
+  return s && s > 0 ? Math.min(s, 604_800) * 1000 : undefined
 }
 
 /** Minimal hardware fingerprint so cost claims are comparable. */
@@ -290,6 +290,9 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           action: "run",
           resources: argv,
         })
+        // Stamp the tree *before* the process starts, so the run is bound to the code
+        // that executed (an edit made while a long job runs must show as stale).
+        const tree = treeHash(cfg.root, { stateDir: cfg.paths.stateDir })
         const res = await execCapture(argv, {
           cwd,
           env: input.env,
@@ -308,7 +311,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           peak_rss_kb: res.peakRssKb,
           hardware: hardware(),
           env: input.env,
-          tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
+          tree_hash: tree,
           exit_code: res.code,
           timed_out: res.timedOut,
           duration_s: +(res.durationMs / 1000).toFixed(3),
@@ -380,8 +383,10 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         })
         const paths = (input.paths as string[]) ?? []
         const argv = [...cfg.env.test, ...paths]
+        // Stamp the tree *before* the run so the record is bound to the code that ran.
+        const tree = treeHash(cfg.root, { stateDir: cfg.paths.stateDir })
         // Hash the whole tree (paths only select which tests run, not what they import).
-        const key = treeHash(cfg.root, { stateDir: cfg.paths.stateDir }) + "|" + JSON.stringify(argv)
+        const key = tree + "|" + JSON.stringify(argv)
         const cache = readCache(cachePath)
         const force = input.force === true
         const prior = cache[key] as CacheEntry | undefined
@@ -395,7 +400,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             session: context.sessionID,
             action,
             argv,
-            tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
+            tree_hash: tree,
             ...extra,
           })
 
@@ -573,7 +578,16 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         } catch {}
         const p: any = input.params ?? {}
         if (kind === "question") throw new Error("`question` is recorded by the question tool — call `question`, not record()")
-        if (kind === "answer") throw new Error("`answer` is recorded by the question tool (from the user's reply) — call `question`, not record()")
+        // An answer is normally captured by the question tool (via:"tool"). This is the
+        // escape hatch when the user cannot be reached (e.g. headless, where the
+        // question auto-cancels) — the reply is then recorded as `assumed`.
+        if (kind === "answer") {
+          const text = String(p.text ?? p.reply ?? input.note ?? "").trim()
+          if (!text)
+            throw new Error("answer needs text — record({kind:'answer', params:{text}}); use params.assumed:true + params.reason when the user cannot be reached")
+          appendProv(provPath, { ts, kind: "answer", via: "assumed", agent: context.agent, text, assumed: p.assumed === true, reason: p.reason })
+          return { content: JSON.stringify({ recorded: ts, path: provPath }) }
+        }
         if (kind === "brief") {
           if (!p.raw || !String(p.raw).trim() || !p.interpretation || !String(p.interpretation).trim() || !p.success_criterion || !String(p.success_criterion).trim())
             throw new Error("brief must carry params.raw (verbatim ask), params.interpretation (your words) and params.success_criterion (what 'done' means)")
