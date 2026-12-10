@@ -83,7 +83,8 @@ independent implement → oracle → falsify → verify → write up**:
   frame, so the researcher must actually consult the user). An open-ended brief needs
   ≥2 asked questions.
 - **Target gate**: no spec until the frame has a `critique` (a `critic` pass on the
-  framing) and a `target_confirmed` (the user signs off on the *target*) after it.
+  framing), a target `question` to the user **after** that critique, its `answer`, and a
+  user `target_confirmed`.
 - **Frame gate**: no spec or code (`edit`) by `architect`/`implementer`/`checker`/
   `drafter` until a *valid, grounded* `frame` exists — it must carry
   `gap/novelty/sources/hypothesis/falsification/baseline{cmd,result,log}/milestones/alternatives/direction`,

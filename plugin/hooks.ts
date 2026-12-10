@@ -195,14 +195,17 @@ function baselineProblem(recs: any[], frame: any, root: string): string | null {
   return null
 }
 
-/** Is there a *tool-origin* question (`query` with via:"question") with no matching
- *  `answer`? Count-based, optionally only up to `before`. */
+/** Is there a *tool-origin* question (`kind:"question"`) with no later `answer`?
+ *  Optionally only up to `before`. Paired, not counted. */
 export function hasOpenQuery(recs: any[], before = ""): boolean {
   const ts = (r: any) => String(r.ts ?? "")
-  const upto = (r: any) => !before || ts(r) <= before
-  const q = recs.filter((r) => r.kind === "query" && r.via === "question" && upto(r)).length
-  const a = recs.filter((r) => r.kind === "answer" && upto(r)).length
-  return q > a
+  const win = (r: any) => !before || ts(r) <= before
+  return recs.some(
+    (q) =>
+      q.kind === "question" &&
+      win(q) &&
+      !recs.some((a) => a.kind === "answer" && (!a.agent || a.agent === "research") && ts(a) >= ts(q) && win(a)),
+  )
 }
 
 /** Why the frame's *brief* is missing/weak: the task must be restated (raw + own
@@ -218,22 +221,24 @@ function briefProblem(recs: any[], frame: any, afterTs: string): string | null {
   if (!p.raw || !String(p.raw).trim()) return "brief must carry params.raw (the verbatim ask)"
   if (!p.interpretation || !String(p.interpretation).trim()) return "brief must carry params.interpretation (the task, in your own words)"
   if (!p.success_criterion || !String(p.success_criterion).trim()) return "brief must carry params.success_criterion (what 'done' means to the user)"
-  const q = recs.filter((r) => r.kind === "query" && r.via === "question" && inWin(r)).length
-  const a = recs.filter((r) => r.kind === "answer" && (!r.agent || r.agent === "research") && inWin(r)).length
-  if (q < 1) return "no question was asked — use `question` (it records a `query`) and record({kind:'answer', text}) before the frame"
-  if (a < q) return "an asked question is unanswered — record({kind:'answer', text}) before the frame"
+  const q = recs.filter((r) => r.kind === "question" && inWin(r)).length
+  if (q < 1) return "no question was asked — use `question` (it records a `question`) and record({kind:'answer', text}) before the frame"
   if (p.open_ended && q < 2) return "an open-ended task needs >=2 asked questions before the frame — refine the target"
   return null
 }
 
 /** Why the framing is not signed off: needs a `critic` critique, a *target* question
- *  to the user, and the user's `target_confirmed` after that question. */
+ *  to the user after it, the user's `target_confirmed`, and an answer to that question. */
 export function targetProblem(recs: any[], frameTs: string): string | null {
   const ts = (r: any) => String(r.ts ?? "")
-  if (!recs.some((r) => r.kind === "critique" && (!r.agent || r.agent === "critic") && ts(r) >= frameTs && (r.note || (r.params && Object.keys(r.params).length))))
+  const crit = recs.filter((r) => r.kind === "critique" && (!r.agent || r.agent === "critic") && ts(r) >= frameTs && (r.note || (r.params && Object.keys(r.params).length)))
+  if (!crit.length)
     return "no critique by `critic` of the framing — have it attack the target (right problem? right baseline? best alternative?) and record({kind:'critique', note})"
-  const tq = recs.filter((r) => r.kind === "query" && r.via === "question" && ts(r) >= frameTs).map(ts).sort()[0]
-  if (tq === undefined) return "the target was never put to the user — ask (`question`) after the frame"
+  const critTs = crit.map(ts).sort().at(-1)!
+  const tq = recs.filter((r) => r.kind === "question" && ts(r) >= critTs).map(ts).sort()[0]
+  if (tq === undefined) return "the target was never put to the user — ask (`question`) after the critique"
+  if (!recs.some((r) => r.kind === "answer" && (!r.agent || r.agent === "research") && ts(r) >= tq))
+    return "the target question is unanswered — record the user's reply (record({kind:'answer', text}))"
   if (!recs.some((r) => r.kind === "target_confirmed" && (!r.agent || r.agent === "research") && ts(r) >= tq))
     return "target not confirmed — restate the refined target to the user, then record({kind:'target_confirmed'})"
   return null
@@ -502,7 +507,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
         if (event.tool === "question") {
           appendFileSync(
             prov,
-            JSON.stringify({ ts: new Date().toISOString(), kind: "query", via: "question", agent: event.agent, text: JSON.stringify(event.input ?? {}).slice(0, 800) }) + "\n",
+            JSON.stringify({ ts: new Date().toISOString(), kind: "question", agent: event.agent, text: JSON.stringify(event.input ?? {}).slice(0, 800) }) + "\n",
           )
         } else {
           appendFileSync(

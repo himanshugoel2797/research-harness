@@ -111,7 +111,7 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
         const recs = provRecords(cfg)
         // An asked-but-unanswered question is load-bearing: nudge with it.
         if (hasOpenQuery(recs)) {
-          const q = recs.filter((r) => r.kind === "query").at(-1)
+          const q = recs.filter((r) => r.kind === "question").at(-1)
           const sig = `q|${String(q?.ts ?? "")}`
           if (reminded.get(sid) !== sig) {
             reminded.set(sid, sig)
