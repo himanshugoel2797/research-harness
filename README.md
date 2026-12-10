@@ -84,12 +84,13 @@ write up. There are **no slash-commands** to learn (OpenCode's `/` commands): yo
 switch to the agent and describe the task; it delegates to subagents.
 
 **The front half is gated.** No spec or code until the agent has read the literature
-(`scout`), found the gap, reproduced the baseline, stated a falsifiable hypothesis,
-and decomposed the task into milestones — `record`ed as a `frame` that must carry
-those fields, with a captured baseline `run` predating it. And no implementation
-until you confirm the plan. That is what stops the agent from reading the code,
-guessing an interpretation, and building on it. On a refuted hypothesis or a
-baseline that won't reproduce, it re-frames and loops.
+(`scout`, which records a `lit` note), found the gap, reproduced the baseline,
+stated a falsifiable hypothesis, and decomposed the task into milestones —
+`record`ed as a `frame` that must carry those fields, with the `lit` note and a
+captured baseline `run` predating it. And no implementation until you confirm the
+plan. A **refuted** verdict spends the frame, so the agent must re-frame with a new
+hypothesis before continuing. That is what stops the agent from reading the code,
+guessing an interpretation, and building on it.
 
 **The one thing to get right: the oracle** — and the `implementer` must not have
 written it. It compares against an external reference (an existing implementation,

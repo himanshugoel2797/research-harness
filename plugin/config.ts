@@ -151,7 +151,7 @@ export function loadConfig(ctx: any): ResearchConfig {
     root,
     models,
     limits: {
-      maxTestRunsPerTask: Math.max(0, Math.floor(num(o.max_test_runs_per_task, 6))),
+      maxTestRunsPerTask: Math.max(0, Math.floor(num(o.max_test_runs_per_task, 12))),
       runGateSeconds: Math.max(0, num(o.run_gate_seconds, 600)),
       compoundShell: compound === "allow" || compound === "deny" ? compound : "ask",
       autoApprove: bool(o.auto_approve, true),

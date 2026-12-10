@@ -18,7 +18,7 @@ const ctx = (options: any = {}, dir = "/proj") => ({ location: { directory: dir 
 test("defaults are safe and self-contained (no marker file)", () => {
   const cfg = loadConfig(ctx())
   expect(cfg.root).toBe("/proj")
-  expect(cfg.limits.maxTestRunsPerTask).toBe(6)
+  expect(cfg.limits.maxTestRunsPerTask).toBe(12)
   expect(cfg.limits.compoundShell).toBe("ask")
   expect(cfg.limits.autoApprove).toBe(true)
   expect(cfg.limits.requireVerdict).toBe(true)
@@ -65,7 +65,7 @@ test("bad options are coerced, not silently disabling limits", () => {
       role_write_roots: { implementer: "src" },
     }),
   )
-  expect(cfg.limits.maxTestRunsPerTask).toBe(6) // finite, not NaN
+  expect(cfg.limits.maxTestRunsPerTask).toBe(12) // finite, not NaN
   expect(cfg.limits.compoundShell).toBe("allow") // case-insensitive
   expect(cfg.paths.writeRoots).toEqual(["src"]) // string -> [string]
   expect(cfg.paths.roleWriteRoots).toEqual({ implementer: ["src"] })

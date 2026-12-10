@@ -84,12 +84,23 @@ export function isFrame(r: any): boolean {
   })
 }
 
-/** A *valid* frame at/after `afterTs`, with a captured run (the reproduced
- *  baseline) predating it. */
+/** A *valid* frame at/after `afterTs`: carries the front-half fields, has a `lit`
+ *  record and a captured run (the reproduced baseline) predating it, and has not
+ *  been spent by a `refuted` verdict. */
 function frameAfter(recs: any[], afterTs: string): boolean {
   const ts = (r: any) => String(r.ts ?? "")
-  const ran = (t: string) => recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && ts(r) <= t)
-  return recs.some((r) => r.kind === "frame" && isFrame(r) && ts(r) >= afterTs && ran(ts(r)))
+  const before = (t: string, kind: string) => recs.some((r) => r.kind === kind && ts(r) <= t)
+  const refutedAfter = (t: string) =>
+    recs.some((r) => r.kind === "verdict" && r.claim === "refuted" && ts(r) >= t)
+  return recs.some(
+    (r) =>
+      r.kind === "frame" &&
+      isFrame(r) &&
+      ts(r) >= afterTs &&
+      before(ts(r), "lit") &&
+      (before(ts(r), "run") || before(ts(r), "run_tests")) &&
+      !refutedAfter(ts(r)),
+  )
 }
 
 /** The frame gate: the front half recorded, with the baseline actually run. */
@@ -197,7 +208,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       if (cfg.limits.requireFrame && FRAME_FIRST_AGENTS.has(agent) && !frameOk(agent, cfg.root, cfg.paths.stateDir)) {
         event.effect = "deny"
         event.message =
-          "no valid frame — read the literature (`scout`), run the baseline, then record({kind:'frame', params:{gap,novelty,hypothesis,falsification,baseline,milestones}}); the frame must carry those fields and a captured `run` must predate it (require_frame=false to skip)"
+          "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,hypothesis,falsification,baseline,milestones}}); the frame must carry those fields, with a `lit` note and a captured run predating it (require_frame=false to skip)"
         return
       }
       // Spec before code: an implementer/oracle/drafter may not write until a

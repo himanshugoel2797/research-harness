@@ -15,6 +15,7 @@ and the repo:
    - **Task class** — `numeric | refactor | security | ui | data | proof | literature`
      (picks the validation recipe; see the `validation` skill).
    - **Gap** — what is unknown / unaddressed, from the literature.
+   - **Novelty** — the closest prior art and why this is not already done.
    - **Hypothesis** — the claim the work tests, and its rough magnitude.
    - **Falsification criterion** — what result would prove the main claim wrong.
    - **Baseline** — the reproduced existing number/behaviour (command + result) the
@@ -25,8 +26,9 @@ and the repo:
    - **Constraints** — what must not change.
    - **Definition of done** — the exact command (the oracle script).
    - **Fixture** — the concrete inputs correctness is judged on: real
-     parameters/settings, sizes, how the data is produced, and seeds. Give a
-     **dev seed** (the implementer may see) and a **held-out seed** (oracle only).
+     parameters/settings, sizes, how the data is produced, and seeds. For a numeric
+     task give a **list of seeds** (not one) so the oracle reports mean ± spread; a
+     **dev seed** the implementer may see and a **held-out** seed(s) the oracle keeps.
    - **Reference** — the trusted ground truth for that fixture (the existing
      implementation / an analytic limit / a measurement); it must not be written
      by the solver. Name its path and any **withheld** solution path.
