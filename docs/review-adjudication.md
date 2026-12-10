@@ -103,6 +103,12 @@ attest too; the re-run selects the *last successful* run (order-insensitive; a
 drift); `properties` gains a `baseline` (a real cut, not just a ceiling); the attest
 schema description and the `models.verifier` doc are accurate.
 
+**Round 5 (round-4 residue):** the reference now has a relay guard (seed-aware, so a
+per-seed reference isn't false-flagged); `attest.reference_independent: false` is a real
+veto (was a no-op) and the schema `required` matches the gate; the re-run must be a real
+`run` (not a cache hit) whose *own* log reproduces the mean; `properties.baseline` is
+validated and is a real cut (`val < baseline`).
+
 ## Patterns checked (from the review history)
 
 | Pattern | Status |
