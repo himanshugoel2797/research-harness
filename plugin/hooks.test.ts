@@ -44,7 +44,7 @@ function baselineRecs(root: string, cmd: string, results: number[]): any[] {
   out.push({ ts: "aB", kind: "baseline", params: { cmd, seeds: results.map((_, i) => i), results, logs } })
   out.push({ ts: "aA", kind: "brief", agent: "research", params: { raw: "task", interpretation: "restate", success_criterion: "done", open_ended: false } })
   out.push({ ts: "aC", kind: "question", agent: "research", text: "which target?" })
-  out.push({ ts: "aD", kind: "answer", agent: "research", text: "this one" })
+  out.push({ ts: "aD", kind: "answer", via: "tool", agent: "research", text: "this one" })
   return out
 }
 
@@ -399,7 +399,7 @@ test("front half: a brief is required, an open question blocks, and the target m
   const frame = { ts: "t2", kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "1", log: "x" }, milestones: ["m"], alternatives: ["a"], direction: "higher" } }
   const base = [{ ts: "t0", kind: "lit", agent: "scout", params: { sources: ["s"] } }, { ts: "t1", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }, ...baselineRecs(root, "c", [1, 1])]
   const q = { ts: "t1c", kind: "question", agent: "research", text: "which target?" }
-  const a = { ts: "t1d", kind: "answer", text: "this one" }
+  const a = { ts: "t1d", kind: "answer", via: "tool", agent: "research", text: "this one" }
   // no brief -> deny
   put([...base.filter((r) => r.kind !== "brief"), frame])
   expect(gate()).toBe("deny")
@@ -413,7 +413,7 @@ test("front half: a brief is required, an open question blocks, and the target m
   put([...base, q, a, frame, { ts: "t3", kind: "critique", agent: "critic", note: "x" }, { ts: "t3b", kind: "question", agent: "research", text: "target?" }, { ts: "t4", kind: "target_confirmed", agent: "research" }])
   expect(gate()).toBe("deny")
   // critique + target question + its answer + user confirmation -> allow
-  put([...base, q, a, frame, { ts: "t3", kind: "critique", agent: "critic", note: "x" }, { ts: "t3b", kind: "question", agent: "research", text: "target?" }, { ts: "t3c", kind: "answer", agent: "research", text: "y" }, { ts: "t4", kind: "target_confirmed", agent: "research" }])
+  put([...base, q, a, frame, { ts: "t3", kind: "critique", agent: "critic", note: "x" }, { ts: "t3b", kind: "question", agent: "research", text: "target?" }, { ts: "t3c", kind: "answer", via: "tool", agent: "research", text: "y" }, { ts: "t4", kind: "target_confirmed", agent: "research" }])
   expect(gate()).toBeUndefined()
 })
 
@@ -460,7 +460,29 @@ test("each question needs its own answer (one answer does not close two)", () =>
   const base = baselineRecs(root, "c", [1, 1])
   put([...base, lit, run, q2, frame])
   expect(gate()).toBe("deny")
-  put([...base, lit, run, q2, { ts: "t1d", kind: "answer", agent: "research", text: "x" }, frame])
+  put([...base, lit, run, q2, { ts: "t1d", kind: "answer", via: "tool", agent: "research", text: "x" }, frame])
+  expect(gate()).toBeUndefined()
+})
+
+test("the answer must be tool-origin (the tool records the user's reply)", () => {
+  const root = mkd(join(tmpdir(), "rh-ansvia-"))
+  const hooks = harness(root, { requireFrame: true })
+  const prov = join(root, ".research", "prov", "runs.jsonl")
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "x"), "1")
+  const put = (recs: any[]) => writeFileSync(prov, recs.map((r) => JSON.stringify(r)).join("\n") + "\n")
+  const gate = () => {
+    const e = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
+    hooks.evaluate(e)
+    return e.effect
+  }
+  const frame = { ts: "t2", kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "1", log: "x" }, milestones: ["m"], alternatives: ["a"], direction: "higher" } }
+  const lit = { ts: "t0", kind: "lit", agent: "scout", params: { sources: ["s"] } }
+  const run = { ts: "t1", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }
+  const baseNoAns = baselineRecs(root, "c", [1, 1]).filter((r) => r.kind !== "answer")
+  put([...baseNoAns, lit, run, { ts: "t1d", kind: "answer", agent: "research", text: "x" }, frame])
+  expect(gate()).toBe("deny") // hand-written answer (no via) does not count
+  put([...baseNoAns, lit, run, { ts: "t1d", kind: "answer", via: "tool", agent: "research", text: "x" }, frame])
   expect(gate()).toBeUndefined()
 })
 

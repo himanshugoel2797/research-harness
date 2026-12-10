@@ -201,7 +201,7 @@ export function hasOpenQuery(recs: any[], before = "", after = ""): boolean {
   const ts = (r: any) => String(r.ts ?? "")
   const inWin = (r: any) => ts(r) >= after && (!before || ts(r) <= before)
   const qs = recs.filter((r) => r.kind === "question" && inWin(r)).map(ts).sort()
-  const as = recs.filter((r) => r.kind === "answer" && (!r.agent || r.agent === "research") && inWin(r)).map(ts).sort()
+  const as = recs.filter((r) => r.kind === "answer" && r.via === "tool" && inWin(r)).map(ts).sort()
   let j = 0
   for (const q of qs) {
     while (j < as.length && as[j] < q) j++
@@ -240,7 +240,7 @@ export function targetProblem(recs: any[], frameTs: string): string | null {
   const critTs = crit.map(ts).sort().at(-1)!
   const tq = recs.filter((r) => r.kind === "question" && ts(r) >= critTs).map(ts).sort()[0]
   if (tq === undefined) return "the target was never put to the user — ask (`question`) after the critique"
-  const ans = recs.filter((r) => r.kind === "answer" && (!r.agent || r.agent === "research") && ts(r) >= tq).map(ts).sort()[0]
+  const ans = recs.filter((r) => r.kind === "answer" && r.via === "tool" && ts(r) >= tq).map(ts).sort()[0]
   if (ans === undefined) return "the target question is unanswered — record the user's reply (record({kind:'answer', text}))"
   if (!recs.some((r) => r.kind === "target_confirmed" && (!r.agent || r.agent === "research") && ts(r) >= ans))
     return "target not confirmed — restate the refined target to the user, then record({kind:'target_confirmed'})"
@@ -518,6 +518,17 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
             JSON.stringify({ ts: new Date().toISOString(), kind: "shell", agent: event.agent, command: String(event.input?.command ?? "") }) + "\n",
           )
         }
+      } catch {}
+    })
+    // Capture the user's *actual* reply to a `question`: the tool result becomes the
+    // `answer` (tool-origin), so the answer is not the agent's own paraphrase.
+    ctx.tool.hook("execute.after", (event: any) => {
+      if (event.tool !== "question" || !event.agent || !RESEARCH_AGENTS.has(event.agent)) return
+      try {
+        const prov = join(cfg.root, cfg.paths.stateDir, "prov", "runs.jsonl")
+        mkdirSync(dirname(prov), { recursive: true })
+        const text = event.status === "completed" ? JSON.stringify(event.result?.content ?? event.result ?? "").slice(0, 800) : "(question error)"
+        appendFileSync(prov, JSON.stringify({ ts: new Date().toISOString(), kind: "answer", via: "tool", agent: event.agent, text }) + "\n")
       } catch {}
     })
   } catch {}
