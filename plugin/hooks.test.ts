@@ -719,3 +719,51 @@ test("logHasNumberWithin accepts any number within tolerance", () => {
   expect(logHasNumberWithin(root, lp, 5.05, 0.1)).toBe(true)
   expect(logHasNumberWithin(root, lp, 5.5, 0.1)).toBe(false)
 })
+
+test("the drafter may write with a spec *file* (it runs after verify)", () => {
+  const root = mkd(join(tmpdir(), "rh-drafter-"))
+  mkdirSync(join(root, "specs"))
+  writeFileSync(join(root, "specs", "t.md"), "# spec")
+  const hooks = harness(root)
+  const d = ev({ agent: "drafter", action: "edit", resources: ["docs/report.md"] })
+  hooks.evaluate(d)
+  expect(d.effect).toBeUndefined()
+})
+
+test("the tool hook records a question and its tool-origin answer", () => {
+  const root = mkd(join(tmpdir(), "rh-qcap-"))
+  const hooks = harness(root)
+  hooks["tool.execute.before"]({ agent: "research", tool: "question", input: { question: "which?" } })
+  hooks["tool.execute.after"]({ agent: "research", tool: "question", status: "completed", result: { content: "this one" } })
+  const recs = readFileSync(join(root, ".research", "prov", "runs.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l))
+  expect(recs.find((r) => r.kind === "question")?.text).toBe("which?")
+  expect(recs.find((r) => r.kind === "answer")?.via).toBe("tool")
+})
+
+test("the context hook hides harness tools from non-research agents and write tools from the verifier", () => {
+  const hooks = harness("/proj")
+  const t1: any = { run: {}, log: {}, read: {} }
+  hooks.context({ agent: "build", tools: t1 })
+  expect(t1.run).toBeUndefined()
+  expect(t1.read).toBeDefined()
+  const t2: any = { write: {}, edit: {}, read: {} }
+  hooks.context({ agent: "verifier", tools: t2 })
+  expect(t2.write).toBeUndefined()
+  expect(t2.read).toBeDefined()
+})
+
+test("the shell hook injects pipefail once", () => {
+  const hooks = harness("/proj")
+  const e: any = { shell: "bash", command: "a | b" }
+  hooks["create.before"](e)
+  expect(e.command).toBe("set -o pipefail; a | b")
+  const e2: any = { shell: "bash", command: "set -o pipefail; a | b" }
+  hooks["create.before"](e2)
+  expect(e2.command).toBe("set -o pipefail; a | b")
+})
+
+test("logHasNumber/logHasNumberWithin return false for a missing file", () => {
+  const root = mkd(join(tmpdir(), "rh-miss-"))
+  expect(logHasNumber(root, "nope.log", 1)).toBe(false)
+  expect(logHasNumberWithin(root, "nope.log", 1, 1)).toBe(false)
+})

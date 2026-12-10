@@ -1571,3 +1571,15 @@ test("record validates the prediction / fit / ref_source / anchor shapes", async
   await expect(tools.record.execute({ kind: "anchor", params: { values: [1] } }, c())).rejects.toThrow(/log_path/)
   await expect(tools.record.execute({ kind: "brief", params: {} }, c())).rejects.toThrow(/brief/)
 })
+
+test("the anchor tool rejects a relaying program (echo) as the external anchor", async () => {
+  const root = mkd(join(tmpdir(), "rh-relay-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  const ref = join(root, "ref.py")
+  writeFileSync(ref, "r")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 1, min_effect: 0.1, external_reference: { cmd: ["echo", "5"], parse: "(\\d+)", source: "t", tol: 1 }, reference_source_exempt: { reason: "t" } } }) + "\n")
+  await expect(tools.anchor.execute({}, c("architect"))).rejects.toThrow(/relays/)
+})
