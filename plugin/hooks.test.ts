@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { ResearchConfig } from "./config"
-import { registerHooks } from "./hooks"
+import { isDoneVerdict, registerHooks } from "./hooks"
 
 const dirs: string[] = []
 const mkd = (p: string) => {
@@ -96,6 +96,11 @@ test("spec gate: blocked before a spec exists, allowed after (architect exempt)"
 
   mkdirSync(join(root, "specs"))
   writeFileSync(join(root, "specs", "t.md"), "# spec")
+  const afterFile = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })
+  hooks.evaluate(afterFile)
+  expect(afterFile.effect).toBe("deny") // a spec *file* alone is not enough for another role
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  appendFileSync(join(root, ".research", "prov", "runs.jsonl"), JSON.stringify({ kind: "spec", agent: "architect" }) + "\n")
   const after = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })
   hooks.evaluate(after)
   expect(after.effect).toBeUndefined()
@@ -630,8 +635,8 @@ test("drafter may write after a PASS (frame gate carve-out, no deadlock)", () =>
 
 test("role_write_roots restricts a role to named top-level dirs", () => {
   const root = mkd(join(tmpdir(), "rh-role-"))
-  mkdirSync(join(root, "specs"))
-  writeFileSync(join(root, "specs", "t.md"), "# spec")
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  appendFileSync(join(root, ".research", "prov", "runs.jsonl"), JSON.stringify({ kind: "spec", agent: "architect" }) + "\n")
   const hooks = harness(root, {}, { roleWriteRoots: { implementer: ["src"] } })
   const bad = ev({ agent: "implementer", action: "edit", resources: ["vendor/x.py"] })
   hooks.evaluate(bad)
@@ -639,6 +644,15 @@ test("role_write_roots restricts a role to named top-level dirs", () => {
   const ok = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })
   hooks.evaluate(ok)
   expect(ok.effect).toBeUndefined()
+})
+
+test("isDoneVerdict: only a positive pass or a sound refutation is terminal", () => {
+  const v = (claim: string, pass: boolean) => ({ kind: "verdict", agent: "verifier", pass, claim })
+  expect(isDoneVerdict(v("supported", true))).toBe(true)
+  expect(isDoneVerdict(v("reproduced", true))).toBe(true)
+  expect(isDoneVerdict(v("refuted", true))).toBe(true)
+  expect(isDoneVerdict(v("undetermined", true))).toBe(false) // keep replicating
+  expect(isDoneVerdict(v("refuted", false))).toBe(false) // unsound — fix it
 })
 
 test("verifier context hides write-capable tools", () => {

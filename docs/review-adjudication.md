@@ -47,14 +47,25 @@ a reason) · `OPEN`.
 | held_out shared *header* line is not an overlap | `2fbda89`+ |
 | eval drives the permission hook (frame/spec gate) | `2fbda89`+ |
 | `isWithinWriteRoots`: an absolute write-root = the root now allows subdirs | `2fbda89`+ |
+| `hasSpec` no longer opens the code gate on a stray spec *file* — a spec must be recorded | `2fbda89`+ |
+| a `refuted`'s `parity` must match the candidate-vs-reference numbers | `2fbda89`+ |
+| `isDoneVerdict` needs a *sound* refutation (`pass`) to be terminal | `2fbda89`+ |
+| held_out header exempted only when the first line is non-numeric in both files | `2fbda89`+ |
 
 ## Settled (accepted as inherent — do not re-list unless disputed with evidence)
 
 | Item | Reason it is inherent |
 | --- | --- |
 | `anchor_exempt` / no `external_reference` makes `cand_anchor`/`ref_anchor` vacuous | When `require_anchor` and an `external_reference` exist and it is *not* exempt, the verdict already forces a fresh anchor, so `hasAnchor` is true and the default never fires. It is only vacuous under an **explicit** exemption, which is the point of the escape hatch. |
-| `hasSpec` opens on any pre-existing `*spec*.md` / `specs/` file | Only affects the **first** task (`hasCurrentSpec` uses the file fallback only when no PASS verdict exists). It is the bootstrap path that lets the architect write the spec file before recording it. |
+| `hasSpec` opens on any pre-existing `*spec*.md` / `specs/` file | Now a spec *record* is required for the code gate; the file fallback applies only to the drafter. |
 | `freezeSpec` freezes spec *files*, multiple spec *records* allowed | A spec revision is a feature: the architect re-records to supersede. The file freeze stops silent edits by other roles. |
+| `undetermined` is a waypoint, not a terminal | An underpowered result keeps the frame and the gate nudges to replicate; `maxAttempts` bounds the loop and the message says to re-frame or conclude. |
+| cross-check "different command" is basename-based | A renamed copy of the oracle passes; detecting "same method" needs semantics. |
+| `logConfirms` falls back to the last number when untagged | A tagged match is preferred; the fallback is the last resort. |
+| `referenceImportsCandidate` matches the module name anywhere in the file + fixed extensions | A text scan cannot resolve a real import graph. |
+| `cmdRelaysValue` false-rejects a computing program whose numeric arg equals its output | Distinguishing "computes" from "relays" is undecidable; the relay check is conservative. |
+| `source` citations are free text | No resolver for arbitrary sources. |
+| the negative-control failure falls back to a text marker when there is no numeric exit | Exit code is authoritative; the marker is the fallback for `echo`-style controls. |
 | `refuted` / `undetermined` pass without matching ref/anchor | A directional `refuted` now requires cand≈ref and ref≈anchor (a buggy candidate is not a sound refutation); `undetermined` stays open (correctness not yet claimed). |
 | `dataHashes` misses config/env/cwd-read files | Cannot know what a program reads without sandboxing `open()`; pins argv files + the program itself (best effort). |
 | shim denylist gaps | "Is this program agent code?" is undecidable in general; a versioned-interpreter regex + non-system-PATH rule is the honest best effort. |

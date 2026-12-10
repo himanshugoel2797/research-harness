@@ -586,6 +586,17 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
         if (nums.length < 3) return "a divergence/overturn needs >=3 seeds"
       }
     }
+    if (claim === "refuted" && parity) {
+      // `parity` describes the candidate-vs-reference relation; it must match the
+      // numbers, else a `refuted` stores an unchecked/contradictory parity.
+      const want = cand_ref ? "match" : "diverge"
+      if (parity !== want)
+        return `a refuted with ${cand_ref ? "a reference-matching" : "an off-reference"} candidate must use parity "${want}" (got "${parity}", cand≈ref ${cand_ref})`
+      if (parity === "diverge") {
+        if (!hasAnchor) return "a divergent refutation needs an external anchor"
+        if (!(cand_anchor && !ref_anchor)) return `parity "diverge" needs the candidate to side with the anchor and the reference not to (cand≈anchor ${cand_anchor}, ref≈anchor ${ref_anchor})`
+      }
+    }
     const correct = parity === "match" ? cand_ref && ref_anchor && cand_anchor : cand_anchor && !ref_anchor
     // A `refuted` is a claim about the *effect*, so it is only sound if the candidate
     // is a correct implementation: for a directional hypothesis it must match the
@@ -605,7 +616,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   if (cfg.limits.maxAttempts > 0 && claim === "undetermined") {
     const frameTs = lastTs(recs, (r) => r.kind === "frame")
     const n = recs.filter((r) => r.kind === "verdict" && (r.claim ?? r.params?.claim) === "undetermined" && ts(r) >= frameTs).length
-    if (n >= cfg.limits.maxAttempts) return `attempt budget exhausted (${n}/${cfg.limits.maxAttempts} undetermined verdicts since the frame) — accept or re-frame`
+    if (n >= cfg.limits.maxAttempts) return `attempt budget exhausted (${n}/${cfg.limits.maxAttempts} undetermined verdicts since the frame) — re-frame (resets the budget) or record a concluding claim (supported/reproduced/refuted)`
   }
   return null
 }
@@ -1285,20 +1296,20 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             const h2 = createHash("sha256").update(readFileSync(resolve(cfg.root, String(p.held_out.test)))).digest("hex")
             if (h1 === h2) throw new Error("held_out calibration and test must differ in content")
             // A partition, not just two files: neither may contain the other, and no
-            // *record* may appear in both. A shared first line is a header, not a record.
+            // *record* may appear in both. A first line is a header only if it looks
+            // like one (non-numeric) in BOTH files — otherwise it is a record.
             const c1 = readFileSync(resolve(cfg.root, String(p.held_out.calibration)), "utf8")
             const c2 = readFileSync(resolve(cfg.root, String(p.held_out.test)), "utf8")
             if (c1.includes(c2) || c2.includes(c1))
               throw new Error("held_out calibration and test overlap (one contains the other) — the split is not a partition")
-            const lines = (s: string) => {
-              const ls = s.split("\n").map((l) => l.trim()).filter(Boolean)
-              return new Set(ls.slice(ls.length > 1 ? 1 : 0)) // drop a leading header
-            }
-            const l1 = lines(c1)
-            const l2 = lines(c2)
-            const shared = [...l1].filter((l) => l2.has(l))
-            if (shared.length && (c1.includes("\n") || c2.includes("\n")))
-              throw new Error(`held_out calibration and test overlap — ${shared.length} shared line(s) (e.g. \`${shared[0]}\`); the split is not a partition`)
+            const recsOf = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean)
+            const r1 = recsOf(c1)
+            const r2 = recsOf(c2)
+            const header = r1.length > 1 && r2.length > 1 && !/\d/.test(r1[0]) && !/\d/.test(r2[0])
+            const s1 = new Set(header ? r1.slice(1) : r1)
+            const s2 = new Set(header ? r2.slice(1) : r2)
+            const shared = [...s1].filter((l) => s2.has(l))
+            if (shared.length) throw new Error(`held_out calibration and test overlap — ${shared.length} shared record(s) (e.g. \`${shared[0]}\`); the split is not a partition`)
             p.held_out_hashes = { calibration: h1, test: h2 }
           }
           if (p.min_effect != null && !(Number.isFinite(Number(p.min_effect)) && Number(p.min_effect) > 0)) throw new Error("params.min_effect must be a positive number")

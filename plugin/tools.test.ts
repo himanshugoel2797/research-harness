@@ -1250,6 +1250,10 @@ test("held_out calibration/test must be a partition, not overlapping slices", as
   writeFileSync(join(root, "h3.csv"), "x,y\n1,2\n3,4\n")
   writeFileSync(join(root, "h4.csv"), "x,y\n3,4\n7,8\n")
   await expect(tools.record.execute(spec({ calibration: "h3.csv", test: "h4.csv" }), c("architect"))).rejects.toThrow(/overlap/)
+  // headerless: a shared first *record* (numeric) is an overlap
+  writeFileSync(join(root, "n1.txt"), "1\n2\n3\n")
+  writeFileSync(join(root, "n2.txt"), "1\n4\n5\n")
+  await expect(tools.record.execute(spec({ calibration: "n1.txt", test: "n2.txt" }), c("architect"))).rejects.toThrow(/overlap/)
 })
 
 test("a directional refuted needs the candidate to match the reference", async () => {
@@ -1277,7 +1281,10 @@ test("a directional refuted needs the candidate to match the reference", async (
   // candidate 0.0 is off the reference 1.0 (tol 0.1) AND goes the wrong way -> reject
   const off = await mk([1.0, 1.0], [0.0, 0.0])
   await expect(off.tools.verdict.execute(verdict(off.root), c())).rejects.toThrow(/cand≈ref|reference/)
+  // a `refuted` with a reference-matching candidate but a "diverge" parity is inconsistent
+  const off2 = await mk([0.0, 0.0], [0.0, 0.0])
+  await expect(off2.tools.verdict.execute({ ...verdict(off2.root), parity: "diverge" }, c())).rejects.toThrow(/parity/)
   // candidate matches the reference (0.0) but the effect is the wrong way -> a sound refutation
   const match = await mk([0.0, 0.0], [0.0, 0.0])
-  await expect(match.tools.verdict.execute(verdict(match.root), c())).resolves.toBeDefined()
+  await expect(match.tools.verdict.execute({ ...verdict(match.root), parity: "match" }, c())).resolves.toBeDefined()
 })

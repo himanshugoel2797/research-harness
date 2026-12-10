@@ -53,14 +53,16 @@ export const lastTs = (recs: any[], pred: (r: any) => boolean) =>
   recs.filter(pred).map((r) => String(r.ts ?? "")).sort().at(-1) ?? ""
 
 /**
- * Is there a spec for the *current* task? True when a spec was recorded at/after
- * the last PASS verdict (a task reset), or — for a first task — a spec file exists.
+ * Is there a spec *recorded* for the current task? A spec file alone (e.g. a stray
+ * `specs/notes.md`) does not open the code gate for other roles — the architect must
+ * `record({kind:"spec"})`. (The drafter, which runs after verify, may use `hasSpec`.)
  */
 function hasCurrentSpec(root: string, stateDir: string): boolean {
   const recs = readProv(root, stateDir)
   const lastDoneTs = lastDone(recs)
-  if (!lastDoneTs) return hasSpec(root, stateDir)
-  return lastTs(recs, (r) => r.kind === "spec") >= lastDoneTs
+  const specs = recs.filter((r) => r.kind === "spec")
+  if (!lastDoneTs) return specs.length > 0
+  return specs.some((r) => String(r.ts ?? "") >= lastDoneTs)
 }
 
 /** The spec gate: the drafter may write with any spec (it runs after verify). */
@@ -99,10 +101,11 @@ const isPassVerdict = (r: any) =>
   !["inconclusive", "undetermined"].includes(String(r.claim ?? r.params?.claim ?? ""))
 
 /** A verdict that *concludes* the task (so the completion gate stops nudging): a
- *  positive pass, or a sound negative. An `undetermined` (underpowered) is NOT
- *  terminal — the frame is kept, so the gate keeps nudging to replicate it. */
+ *  positive pass, or a *sound* refutation (`pass` true). An `undetermined`
+ *  (underpowered) or an unsound refutation is NOT terminal — keep nudging. */
 export const isDoneVerdict = (r: any) =>
-  isPassVerdict(r) || (r.kind === "verdict" && r.agent === "verifier" && String(r.claim ?? r.params?.claim ?? "") === "refuted")
+  isPassVerdict(r) ||
+  (r.kind === "verdict" && r.agent === "verifier" && String(r.claim ?? r.params?.claim ?? "") === "refuted" && (r.pass ?? r.params?.pass) === true)
 
 export const lastDone = (recs: any[]) => lastTs(recs, isPassVerdict)
 
