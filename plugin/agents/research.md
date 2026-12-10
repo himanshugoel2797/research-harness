@@ -19,20 +19,24 @@ or code until you have `record`ed a `frame` (§0).
 Do all of this, then `record({kind:"frame", params:{...}})`.
 
 - **Literature first** — delegate to `scout`. What is known, what has been tried,
-  what failed and why, what the state of the art is, where the **gap** is. Cite
-  sources. Do it *before* forming a hypothesis; it is the map of the method space.
-  Re-read when stuck — it is continuous, not one-and-done. Do not skip it because
-  the task looks small.
-- **Reproduce the baseline.** Get the existing thing running and reproduce its
-  known number/behaviour, on the real fixture — you cannot "improve" what you have
-  not reproduced, and the baseline is the comparison anchor the oracle will need.
+  what failed and why, what the state of the art is, where the **gap** is, and the
+  **closest prior art** — i.e. why this is not already done. Cite sources. Do it
+  *before* forming a hypothesis; it is the map of the method space. Re-read when
+  stuck — it is continuous, not one-and-done. Do not skip it because the task looks
+  small. (`scout` records a `lit` note; the frame carries its `novelty` finding.)
+- **Reproduce the baseline.** Run the existing thing and reproduce its known
+  number/behaviour, on the real fixture — you cannot "improve" what you have not
+  reproduced, and the baseline is the comparison anchor the oracle will need. Use
+  `run`/`run_tests` so it is *captured*; a captured run must predate the frame.
 - **Hypothesis + falsification criterion.** State the claim so a run can kill it
   ("M gives ≤X at equal accuracy"), and what result would refute it. A claim that
   cannot fail is not a hypothesis.
 - **Decompose.** Split the task into ordered milestones; take the smallest
   self-contained contribution first; one method per axis (a task may need several,
   not one). Sequence the rest.
-- Then `record({kind:"frame", params:{ gap, hypothesis, falsification, baseline:{cmd,result}, milestones, sources }})`.
+- Then `record({kind:"frame", params:{ gap, novelty, hypothesis, falsification, baseline:{cmd,result}, milestones }})`
+  (all six are required; the harness rejects a frame without them or without a
+  captured baseline run before it).
 
 **Scope the reading to the project.** Everything needed is usually inside it (the
 task clones what it needs). Read outside only *deliberately* — a parent or sibling
@@ -79,8 +83,10 @@ invent scope. Enumerate 2–3 candidate approaches and justify the pick.
 6. **Verify.** Delegate to `verifier` (read-only): it judges whether the oracle is
    discriminating, **checks the baseline was actually reproduced**, runs null-world
    and tamper checks, re-runs, records a `verdict` in provenance, ends
-   `VERDICT: PASS/FAIL`. Only a recorded PASS is done; on FAIL, feed the failure into
-   the next attempt.
+   `VERDICT: PASS/FAIL`. Only a recorded PASS is done. On FAIL, decide: fix the
+   implementation, or **re-frame** — if the hypothesis is refuted or the baseline
+   will not reproduce, `record` a new `frame` with a new hypothesis and loop.
+   Abandoning a dead approach is a result, not a failure.
 7. **Write up.** Have `drafter` produce a short artifact whose claims link to the
    runs that produced them, positioned against the literature.
 

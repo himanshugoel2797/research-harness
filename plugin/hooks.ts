@@ -68,15 +68,42 @@ function specOk(agent: string, root: string, stateDir: string): boolean {
   return agent === "drafter" ? hasSpec(root, stateDir) : hasCurrentSpec(root, stateDir)
 }
 
-/** The frame gate: the front half (literature/gap/baseline/decomposition) recorded. */
+/** Fields a `frame` must carry to count (validated at `record` time too). */
+export const FRAME_FIELDS = ["gap", "novelty", "hypothesis", "falsification", "baseline", "milestones"]
+
+/** A frame is *valid* when every front-half field is present and non-empty. */
+export function isFrame(r: any): boolean {
+  const p = r?.params ?? {}
+  return FRAME_FIELDS.every((k) => {
+    const v = p[k]
+    if (v == null) return false
+    if (typeof v === "string") return v.trim().length > 0
+    if (Array.isArray(v)) return v.length > 0
+    if (typeof v === "object") return Object.keys(v).length > 0
+    return true
+  })
+}
+
+/** A *valid* frame at/after `afterTs`, with a captured run (the reproduced
+ *  baseline) predating it. */
+function frameAfter(recs: any[], afterTs: string): boolean {
+  const ts = (r: any) => String(r.ts ?? "")
+  const ran = (t: string) => recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && ts(r) <= t)
+  return recs.some((r) => r.kind === "frame" && isFrame(r) && ts(r) >= afterTs && ran(ts(r)))
+}
+
+/** The frame gate: the front half recorded, with the baseline actually run. */
 function hasFrame(root: string, stateDir: string): boolean {
-  return readProv(root, stateDir).some((r) => r.kind === "frame")
+  return frameAfter(readProv(root, stateDir), "")
 }
 function hasCurrentFrame(root: string, stateDir: string): boolean {
   const recs = readProv(root, stateDir)
   const lastPass = lastTs(recs, (r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier")
-  if (!lastPass) return hasFrame(root, stateDir)
-  return lastTs(recs, (r) => r.kind === "frame") >= lastPass
+  return frameAfter(recs, lastPass)
+}
+/** The drafter runs after verify, so it may use any frame (not just a current one). */
+function frameOk(agent: string, root: string, stateDir: string): boolean {
+  return agent === "drafter" ? hasFrame(root, stateDir) : hasCurrentFrame(root, stateDir)
 }
 
 /** The plan is confirmed after the latest spec (the human check-in). */
@@ -167,10 +194,10 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       }
       // Frame first: no spec or code until the front half is recorded. The
       // architect writes the spec, so it needs the frame too.
-      if (cfg.limits.requireFrame && FRAME_FIRST_AGENTS.has(agent) && !hasCurrentFrame(cfg.root, cfg.paths.stateDir)) {
+      if (cfg.limits.requireFrame && FRAME_FIRST_AGENTS.has(agent) && !frameOk(agent, cfg.root, cfg.paths.stateDir)) {
         event.effect = "deny"
         event.message =
-          "no frame — do the front half first (literature via `scout`, reproduce the baseline, state the hypothesis + falsification criterion, decompose), then record({kind:'frame', params:{gap,hypothesis,falsification,baseline,milestones,sources}}) (require_frame=false to skip)"
+          "no valid frame — read the literature (`scout`), run the baseline, then record({kind:'frame', params:{gap,novelty,hypothesis,falsification,baseline,milestones}}); the frame must carry those fields and a captured `run` must predate it (require_frame=false to skip)"
         return
       }
       // Spec before code: an implementer/oracle/drafter may not write until a
@@ -204,6 +231,17 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
     ) {
       event.effect = "deny"
       event.message = "no spec found — have the architect write the spec (e.g. specs/<task>.md) first (require_spec=false to skip)"
+      return
+    }
+    // …and the implementer may not `run`/`shell` before the plan is confirmed.
+    if (
+      (event.action === "run" || event.action === "run_tests" || event.action === "shell") &&
+      cfg.limits.requireConfirm &&
+      agent === "implementer" &&
+      !hasConfirmed(cfg.root, cfg.paths.stateDir)
+    ) {
+      event.effect = "deny"
+      event.message = "plan not confirmed — record({kind:'confirmed'}) after the user agrees (require_confirm=false to skip)"
       return
     }
 

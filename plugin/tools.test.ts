@@ -100,6 +100,17 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
   expect(v.out_of_scope).not.toContain("o.log")
 })
 
+test("record rejects an incomplete frame; accepts a full one", async () => {
+  const root = mkd(join(tmpdir(), "rh-framerec-"))
+  const { tools } = setup(root)
+  await expect(tools.record.execute({ kind: "frame" }, c())).rejects.toThrow(/frame is missing/)
+  const ok = await tools.record.execute(
+    { kind: "frame", params: { gap: "g", novelty: "n", hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r" }, milestones: ["m"] } },
+    c(),
+  )
+  expect(String(ok.content)).toContain("recorded")
+})
+
 test("log reads a captured file", async () => {  const root = mkd(join(tmpdir(), "rh-log-"))
   const { tools, cfg } = setup(root)
   await tools.record.execute({ kind: "note", note: "hello" }, c())

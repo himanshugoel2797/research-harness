@@ -151,7 +151,7 @@ test("compound shell is asked; destructive run is asked", () => {
   expect(rm.effect).toBe("ask")
 })
 
-test("frame gate blocks spec/code until a frame is recorded; confirm gate blocks the implementer", () => {
+test("frame gate needs a *valid* frame (fields + a captured baseline run); confirm gate blocks the implementer", () => {
   const root = mkd(join(tmpdir(), "rh-frame-"))
   const hooks = harness(root, { requireFrame: true, requireConfirm: true })
   const arch = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
@@ -161,21 +161,52 @@ test("frame gate blocks spec/code until a frame is recorded; confirm gate blocks
 
   const prov = join(root, ".research", "prov", "runs.jsonl")
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
-  appendFileSync(prov, JSON.stringify({ ts: "t1", kind: "frame" }) + "\n")
+  // a bare frame with no fields does NOT open the gate
+  appendFileSync(prov, JSON.stringify({ ts: "t0", kind: "frame" }) + "\n")
+  const bare = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
+  hooks.evaluate(bare)
+  expect(bare.effect).toBe("deny")
+  // a valid frame but no captured run before it does NOT open the gate
+  appendFileSync(prov, JSON.stringify({ ts: "t1", kind: "frame", params: { gap: "g", novelty: "n", hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r" }, milestones: ["m"] } }) + "\n")
+  const noRun = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
+  hooks.evaluate(noRun)
+  expect(noRun.effect).toBe("deny")
+  // now a captured baseline run, then a valid frame -> gate opens
+  appendFileSync(prov, JSON.stringify({ ts: "t2", kind: "run", log_path: "x" }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t3", kind: "frame", params: { gap: "g", novelty: "n", hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r" }, milestones: ["m"] } }) + "\n")
   const arch2 = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
   hooks.evaluate(arch2)
   expect(arch2.effect).toBeUndefined()
 
-  appendFileSync(prov, JSON.stringify({ ts: "t2", kind: "spec", agent: "architect" }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t4", kind: "spec", agent: "architect" }) + "\n")
   const impl = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })
   hooks.evaluate(impl)
   expect(impl.effect).toBe("deny")
   expect(String(impl.message)).toContain("confirm")
+  const implRun = ev({ agent: "implementer", action: "run", resources: ["true"] })
+  hooks.evaluate(implRun)
+  expect(implRun.effect).toBe("deny") // run is gated too, not just edit
 
-  appendFileSync(prov, JSON.stringify({ ts: "t3", kind: "confirmed" }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t5", kind: "confirmed" }) + "\n")
   const impl2 = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })
   hooks.evaluate(impl2)
   expect(impl2.effect).toBeUndefined()
+})
+
+test("drafter may write after a PASS (frame gate carve-out, no deadlock)", () => {
+  const root = mkd(join(tmpdir(), "rh-draftframe-"))
+  const hooks = harness(root, { requireFrame: true })
+  const prov = join(root, ".research", "prov", "runs.jsonl")
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  const frame = { gap: "g", novelty: "n", hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r" }, milestones: ["m"] }
+  appendFileSync(prov, JSON.stringify({ ts: "t0", kind: "run", log_path: "x" }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t1", kind: "frame", params: frame }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t2", kind: "spec", agent: "architect" }) + "\n")
+  // PASS after the frame -> the frame is now "not current", but the drafter must still write
+  appendFileSync(prov, JSON.stringify({ ts: "t3", kind: "verdict", pass: true, agent: "verifier" }) + "\n")
+  const d = ev({ agent: "drafter", action: "edit", resources: ["docs/writeup.md"] })
+  hooks.evaluate(d)
+  expect(d.effect).toBeUndefined()
 })
 
 test("role_write_roots restricts a role to named top-level dirs", () => {

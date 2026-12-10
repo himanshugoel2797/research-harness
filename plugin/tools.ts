@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, tailLines, treeHash } from "./exec"
-import { RESEARCH_AGENTS } from "./hooks"
+import { FRAME_FIELDS, RESEARCH_AGENTS } from "./hooks"
 
 interface CacheEntry {
   status: string
@@ -410,6 +410,23 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
       execute: async (input: any, context: any) => {
         researchOnly(context)
         readyGit(context)
+        const kind = String(input.kind ?? "").toLowerCase()
+        if (kind === "frame") {
+          const p: any = input.params ?? {}
+          const missing = FRAME_FIELDS.filter((k) => {
+            const v = p[k]
+            if (v == null) return true
+            if (typeof v === "string") return v.trim().length === 0
+            if (Array.isArray(v)) return v.length === 0
+            if (typeof v === "object") return Object.keys(v).length === 0
+            return false
+          })
+          if (missing.length) {
+            throw new Error(
+              `frame is missing ${missing.join(", ")} — a frame must carry ${FRAME_FIELDS.join(", ")} (run the baseline with \`run\` so it is captured before the frame)`,
+            )
+          }
+        }
         const rec = {
           ts: new Date().toISOString(),
           session: context.sessionID,
@@ -417,10 +434,10 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
           // A spec pins the base commit so diff-scope works after later commits.
           base_ref:
-            String(input.kind ?? "").toLowerCase() === "spec"
+            kind === "spec"
               ? git(cfg.root, ["rev-parse", "--verify", "--quiet", "HEAD"]).out.trim() || undefined
               : undefined,
-          kind: String(input.kind ?? "").toLowerCase(),
+          kind,
           params: input.params,
           metrics: input.metrics,
           outputs: input.outputs,

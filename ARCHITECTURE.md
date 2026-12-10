@@ -79,7 +79,10 @@ independent implement → oracle → falsify → verify → write up**:
 ## Enforcement details
 
 - **Frame gate**: no spec or code (`edit`) by `architect`/`implementer`/`checker`/
-  `drafter` until a `frame` record exists (`limits.require_frame`).
+  `drafter` until a *valid* `frame` exists — it must carry
+  `gap/novelty/hypothesis/falsification/baseline/milestones`, and a captured
+  `run`/`run_tests` (the reproduced baseline) must predate it (`limits.require_frame`).
+  The drafter is carved out (it runs after verify, so it uses any frame).
 - **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec exists.
 - **Confirm gate**: the `implementer` cannot write until the plan is `confirmed`
   (`limits.require_confirm`).
