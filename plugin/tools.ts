@@ -556,7 +556,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   if (cfg.limits.maxAttempts > 0) {
     const frameTs = lastTs(recs, (r) => r.kind === "frame")
     const n = recs.filter((r) => r.kind === "verdict" && ts(r) >= frameTs).length
-    if (n >= cfg.limits.maxAttempts) return `attempt budget exhausted (${n}/${cfg.limits.maxAttempts} verdicts since the frame) — accept or re-frame`
+    if (n >= cfg.limits.maxAttempts && claim !== "supported") return `attempt budget exhausted (${n}/${cfg.limits.maxAttempts} verdicts since the frame) — accept or re-frame`
   }
   return null
 }
