@@ -983,6 +983,37 @@ test("a spec with an anchor needs reference_source (or an exemption)", async () 
   await expect(p({ reference_source: { cmd: ["expr", "1", "+", "1"], parse: "(\\d+)", source: "t", tol: 1 } })).resolves.toBeDefined()
 })
 
+test("the reference_source anchor validates the reference against the paper", async () => {
+  const root = mkd(join(tmpdir(), "rh-refsrc2-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  const ref = join(root, "ref.py")
+  writeFileSync(ref, "r")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 1, min_effect: 0.1, external_reference: { cmd: ["expr", "6", "-", "1"], parse: "(\\d+)", source: "t", tol: 1 }, reference_source: { cmd: ["expr", "2", "+", "3"], parse: "(\\d+)", source: "paper", tol: 0.5 } } }) + "\n")
+  // the external anchor, by a non-oracle role
+  await tools.anchor.execute({}, c("architect"))
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "5.0")
+  writeFileSync(join(root, "b.log"), "5.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  addControl(p, root)
+  writeFileSync(join(root, "cross.log"), "cross 5.0")
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [5.0, 5.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [5.0, 5.0], reference_logs: refRuns(p, root, [5.0, 5.0]), tolerance: 0.01 } }, c("checker"))
+  const v = { pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }
+  // the reference_source program has not been run yet -> the verdict requires it
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/reference_source/)
+  // run it (the paper value 5 matches the reference 5 within tol) -> the verdict passes
+  await tools.anchor.execute({ which: "reference_source" }, c("architect"))
+  await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
+})
+
 test("a reference that imports the candidate is flagged", async () => {
   const root = mkd(join(tmpdir(), "rh-refimport-"))
   const { tools, cfg } = setup(root)
@@ -1225,6 +1256,37 @@ test("an optional max_seconds budget is enforced on the seed runs", async () => 
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).rejects.toThrow(/max_seconds/)
+})
+
+test("max_rss_kb needs measured seed runs, then enforces the budget", async () => {
+  const mk = async (rss?: number) => {
+    const root = mkd(join(tmpdir(), "rh-rss-"))
+    const { tools, cfg } = setup(root)
+    const p = statePaths(cfg).provPath
+    mkdirSync(join(root, ".research", "prov"), { recursive: true })
+    const ref = addSpec(p, root)
+    appendFileSync(p, JSON.stringify({ kind: "anchor", agent: "verifier", values: [1], source: "t", cmd: ["true"] }) + "\n")
+    appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 0.1, max_rss_kb: 1000, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" } } }) + "\n")
+    writeFileSync(join(root, "f.log"), "1.0")
+    writeFileSync(join(root, "a.log"), "2.0")
+    writeFileSync(join(root, "b.log"), "2.0")
+    const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+    w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+    addBaseline(p, root, "true", [1.0, 1.0])
+    w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+    w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+    for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0, peak_rss_kb: rss })
+    addControl(p, root)
+    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
+    return { tools, root }
+  }
+  const v = (root: string) => ({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") })
+  const unmeasured = await mk(undefined)
+  await expect(unmeasured.tools.verdict.execute(v(unmeasured.root), c())).rejects.toThrow(/RSS/)
+  const over = await mk(5000)
+  await expect(over.tools.verdict.execute(v(over.root), c())).rejects.toThrow(/max_rss_kb/)
+  const under = await mk(500)
+  await expect(under.tools.verdict.execute(v(under.root), c())).resolves.toBeDefined()
 })
 
 test("held_out calibration/test must be a partition, not overlapping slices", async () => {

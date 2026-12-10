@@ -33,6 +33,9 @@ literally instead of the structure being revised:
 | the free-text `cross_check` verdict field was stored but never read | dropped (the gate uses `cross_check_log`) |
 | `out_of_scope` was computed inline (re-reading provenance) in the verdict tool only | one `outOfScopeFiles` helper; also recorded by `record({kind:"verdict"})` |
 | `record({kind:"verdict"})` stored a *different record shape* than the `verdict` tool | both store the same flat fields |
+| cost gate checked reference runs too (so an unmeasured reference failed `max_rss_kb`) | checks the *candidate* seed runs (the budget is about the solution) |
+| `ref_source` data re-check used a full-length hash and didn't PATH-resolve the program — broken, untested | `.slice(0,16)` + `programPath`, like the anchor check |
+| the `diverge` (overturn) path and the `reference_source` path had no success test | both covered now |
 
 ## Fixed
 

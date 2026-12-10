@@ -438,11 +438,12 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     }
     if (cand.tree_hash && cand.tree_hash !== cur) return `stale oracle: recorded on tree ${String(cand.tree_hash).slice(0, 8)}, working tree is ${cur.slice(0, 8)} — re-run the oracle`
 
-    // Optional cost/latency budget: if the spec declares one, the seed runs must meet it.
+    // Optional cost/latency budget: if the spec declares one, the *candidate* seed
+    // runs must meet it (the reference is a trusted computation; its cost may differ).
     const maxS = Number(spec.params.max_seconds)
     const maxRss = Number(spec.params.max_rss_kb)
     if (Number.isFinite(maxS) || Number.isFinite(maxRss)) {
-      for (const l of [...(cand.params.logs as any[]), ...((cand.params.reference_logs as any[]) ?? [])]) {
+      for (const l of cand.params.logs as any[]) {
         const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
         if (Number.isFinite(maxS) && run?.duration_s != null && Number(run.duration_s) > maxS)
           return `a seed run took ${run.duration_s}s > spec.params.max_seconds (${maxS})`
@@ -507,7 +508,10 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       if (rsRec.data ?? rsRec.params?.data) {
         for (const [dp, dh] of Object.entries((rsRec.data ?? rsRec.params?.data) as Record<string, string>)) {
           try {
-            const cur2 = createHash("sha256").update(readFileSync(resolve(cfg.root, dp))).digest("hex")
+            const abs = resolve(cfg.root, dp)
+            const target = existsSync(abs) ? abs : programPath(dp, cfg.root)
+            if (!target) return `the paper data \`${dp}\` is missing`
+            const cur2 = createHash("sha256").update(readFileSync(target)).digest("hex").slice(0, 16)
             if (cur2 !== dh) return `the paper data \`${dp}\` changed since the ref_source ran`
           } catch {
             return `the paper data \`${dp}\` is missing`
