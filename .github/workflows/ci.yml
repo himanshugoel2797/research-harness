@@ -17,6 +17,9 @@ jobs:
         with:
           bun-version: latest
 
+      - name: Ensure GNU time (for peak-RSS measurement)
+        run: command -v /usr/bin/time || (apt-get update -qq && apt-get install -y -qq time)
+
       - name: Unit-test the plugin helpers
         run: bun test plugin --coverage --coverage-threshold 0.9
 
