@@ -60,6 +60,25 @@ accepted as a signal:
 Accepted (recorded, not a code gate): `out_of_scope` (the verifier prompt acts on it);
 `metrics`/`outputs`/`note`/`hardware`/`source` (human provenance, no evaluator).
 
+## Semantic gates (fresh-review response)
+
+Three fresh reviewers (no shared context) converged: the harness enforced *structure*
+well but the load-bearing *semantic* claims were regexes or strawmen. Code checks the
+substrate; the meaning needs a reader. Response — the **verifier** (a different session)
+makes the judgment, and the gate requires it:
+
+| Was | Now |
+| --- | --- |
+| reference "independent" ← a module-name regex | the verifier **attests** `reference_independent` (regex stays a default veto) |
+| anchor "external" ← a denylist | the verifier attests `anchor_external` |
+| negative control "a wrong solution" ← nothing | the verifier attests `control_valid` |
+| log "reports the result" ← a tag scan | the verifier attests `log_confirms` |
+| "the verifier re-ran the oracle" ← prose | the verdict requires a `run` by the verifier of `oracle_cmd`, *after* the oracle |
+| "property checks" ← prose only | `spec.params.properties: [{name,max}]`, checked separately from `cand≈ref` |
+
+A positive verdict now requires the `attest` (all true) and the verifier's own re-run.
+The regex heuristics remain as default vetoes the attestation can override.
+
 ## Patterns checked (from the review history)
 
 | Pattern | Status |
