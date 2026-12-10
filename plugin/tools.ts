@@ -109,12 +109,11 @@ function anchorShimProblem(cmd: string[], root: string): string | null {
   }
   const isAgentProgram = (p: string) => {
     if (!p || p.startsWith("-")) return false
-    if (!p.includes("/")) return false // a bare name -> a PATH program (pre-existing)
-    if (isRepoFile(p)) return true // an explicit repo path
-    const abs = resolve(root, p)
-    if (!existsSync(abs)) return false
+    if (isRepoFile(p)) return true // a repo file
+    const abs = which(p)
+    if (!abs) return false // not resolvable -> assume a program
     if (SYSTEM.some((s) => abs === s || abs.startsWith(s + "/"))) return false // a system binary
-    return true // an explicit path outside the repo and system dirs -> agent-writable
+    return true // resolvable but outside system dirs (~/bin, ~/.local/bin, /tmp) -> agent-writable
   }
   if (isAgentProgram(prog)) return `the anchor program \`${prog}\` is agent code — a shim (use a pre-existing program on PATH, or set shim:true)`
   const args = cmd.slice(1)
@@ -300,7 +299,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   if (ncRun?.tree_hash && ncRun.tree_hash !== cur) return "stale negative control: it ran on a different tree — re-run it"
 
   {
-    const minTs = cfg.limits.requireReplication ? [lastTs(recs, (r) => r.kind === "spec"), lastTs(recs, (r) => r.kind === "verdict")].sort().at(-1) ?? "" : ""
+    const minTs = [lastTs(recs, (r) => r.kind === "spec"), lastTs(recs, (r) => r.kind === "verdict")].sort().at(-1) ?? ""
     const cand = recs.filter((r) => r.kind === "oracle" && ts(r) >= minTs).at(-1)
     if (!cand) return "no `oracle` record — a verdict needs an executed oracle"
     const minSeeds = cfg.limits.requireReplication ? cfg.limits.minSeeds : 1
@@ -484,6 +483,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
         )
         if (!tr) return "the held-out truth must be machine-read: a produced run on the test data (distinct from the prediction run) must report it"
         if ((tr as any).tree_hash && (tr as any).tree_hash !== cur) return "stale truth run: it ran on a different tree"
+        if (cmdRelaysValue(((tr as any).argv ?? []).join(" "), [truth0])) return "the truth run relays its argument — machine-read the truth from a computing program"
       }
       const truth = Number(spec.params.prediction.truth)
       const ptol = Number(spec.params.prediction.tol)
@@ -1205,9 +1205,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (pts.some((x: any) => x == null || !Number.isFinite(Number(x.knob)) || !Number.isFinite(Number(x.observable))))
             throw new Error("each convergence point needs a numeric knob and observable")
           const obs = pts.map((x: any) => Number(x.observable))
-          const first = Math.abs(obs[1] - obs[0])
-          const last = Math.abs(obs[obs.length - 1] - obs[obs.length - 2])
-          if (!(last < first)) throw new Error("the observable must converge — the finest-interval change must shrink below the coarsest")
+          const diffs = obs.slice(1).map((o: number, i: number) => Math.abs(o - obs[i]))
+          if (!diffs.every((d: number, i: number) => i === 0 || d < diffs[i - 1])) throw new Error("the observable must converge monotonically — each refinement's change must shrink")
           const clp = String(p.log_path ?? "")
           if (!clp || !existsSync(resolve(cfg.root, clp))) throw new Error("convergence needs params.log_path (a produced run reporting the observables)")
           if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, clp)))

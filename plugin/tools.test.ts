@@ -1016,6 +1016,8 @@ test("a declared held-out prediction is required and must be produced", async ()
   writeFileSync(ref, "reference")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "anchor", values: [1], source: "t", cmd: ["true"] }) + "\n")
+  writeFileSync(join(root, "cal.csv"), "cal\n")
+  writeFileSync(join(root, "test.csv"), "9.9\n")
   appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 1e-9, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" }, prediction: { coordinate: "high-x", fit_coordinate: "low-x", truth: 9.9, tol: 0.1 }, held_out: { calibration: "cal.csv", test: "test.csv" } } }) + "\n")
   writeFileSync(join(root, "f.log"), "1.0")
   writeFileSync(join(root, "a.log"), "2.0")
@@ -1034,7 +1036,7 @@ test("a declared held-out prediction is required and must be produced", async ()
   const plp = JSON.parse(String(r.content)).log_path
   const rf = await tools.run.execute({ command: "echo", args: ["cal.csv", "fit", "a=1"] }, c())
   const flp = JSON.parse(String(rf.content)).log_path
-  const rt = await tools.run.execute({ command: "echo", args: ["test.csv", "truth", "9.9"] }, c())
+  const rt = await tools.run.execute({ command: "awk", args: ["{print}", "test.csv"] }, c())
   const tlp = JSON.parse(String(rt.content)).log_path
   void tlp
   w({ kind: "fit", params: { coordinate: "low-x", params: { a: 1 }, log_path: flp } })
