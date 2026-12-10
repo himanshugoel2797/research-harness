@@ -109,11 +109,12 @@ function anchorShimProblem(cmd: string[], root: string): string | null {
   }
   const isAgentProgram = (p: string) => {
     if (!p || p.startsWith("-")) return false
-    if (isRepoFile(p)) return true // a repo file
-    const abs = which(p)
-    if (!abs) return false // not resolvable -> assume a program
+    if (!p.includes("/")) return false // a bare name -> a PATH program (pre-existing)
+    if (isRepoFile(p)) return true // an explicit repo path
+    const abs = resolve(root, p)
+    if (!existsSync(abs)) return false
     if (SYSTEM.some((s) => abs === s || abs.startsWith(s + "/"))) return false // a system binary
-    return true // resolvable but outside system dirs (/tmp, ~/bin) -> agent-writable
+    return true // an explicit path outside the repo and system dirs -> agent-writable
   }
   if (isAgentProgram(prog)) return `the anchor program \`${prog}\` is agent code — a shim (use a pre-existing program on PATH, or set shim:true)`
   const args = cmd.slice(1)
