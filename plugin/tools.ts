@@ -1405,7 +1405,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (!TASK_CLASSES.includes(String(p.task_class)))
             throw new Error(`params.task_class must be one of ${TASK_CLASSES.join("|")} (got "${p.task_class}")`)
           if (String(p.task_class) === "resource" && !(Array.isArray(p.properties) && p.properties.length))
-            throw new Error("a `resource` task must declare params.properties:[{name, max|baseline}] — the resource bound is the point")
+            throw new Error("a `resource` task must declare params.properties:[{name, baseline}] — the resource bound is the point")
           if (String(p.task_class) === "resource" && Array.isArray(p.properties) && p.properties.some((x: any) => !Number.isFinite(Number(x?.baseline))))
             throw new Error("a `resource` property needs params.baseline (the unchanged value) — a ceiling alone isn't a cut")
           if (!Number.isFinite(tolScaled(p.tolerances, 1)))
