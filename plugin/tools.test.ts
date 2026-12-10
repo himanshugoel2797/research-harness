@@ -963,7 +963,7 @@ test("a reference that imports the candidate is flagged", async () => {
   await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
-  ).rejects.toThrow(/imports/)
+  ).rejects.toThrow(/import|mention/)
 })
 
 test("a declared held-out prediction is required and must be produced", async () => {
@@ -976,7 +976,7 @@ test("a declared held-out prediction is required and must be produced", async ()
   writeFileSync(ref, "reference")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "anchor", values: [1], source: "t", cmd: ["true"] }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, prediction: { coordinate: "high-x" }, held_out: { calibration: "cal.csv", test: "test.csv" } } }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, prediction: { coordinate: "high-x", fit_coordinate: "low-x", truth: 9.9, tol: 0.1 }, held_out: { calibration: "cal.csv", test: "test.csv" } } }) + "\n")
   writeFileSync(join(root, "f.log"), "1.0")
   writeFileSync(join(root, "a.log"), "2.0")
   writeFileSync(join(root, "b.log"), "2.0")
