@@ -47,7 +47,9 @@ Return the spec path and one-paragraph summary. Record it for provenance:
 (the first five params are required — the oracle is bound to `oracle_cmd`; `external_reference`
 is required unless `anchor_exempt: {reason}`). Then run `anchor({which:"external"})` —
 the harness invokes the anchor program and machine-reads its value(s); the candidate
-and the reference must match it. This is what binds correctness to something *outside
-the repo*. When `prediction` is set, the candidate must predict the held-out
+and the reference must match it. Run it **before the oracle and from a role other
+than the oracle's** (the checker runs the oracle): a different role records the
+anchor, so the binding is independent. This is what binds correctness to something
+*outside the repo*. When `prediction` is set, the candidate must predict the held-out
 `coordinate` with its fit parameters **frozen** (a `prediction` record), so a
 flexible fit can't refit the held-out point — "predicts, not fits".

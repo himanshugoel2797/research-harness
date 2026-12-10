@@ -72,6 +72,21 @@ function dataHashes(args: string[], root: string): Record<string, string> {
   return out
 }
 
+/** Resolve a program token to an absolute path (a repo file, or via PATH). */
+function programPath(p: string, root: string): string | null {
+  if (!p || p.startsWith("-")) return null
+  if (p.includes("/")) {
+    const abs = resolve(root, p)
+    return existsSync(abs) ? abs : null
+  }
+  for (const d of (process.env.PATH ?? "").split(":")) {
+    if (!d) continue
+    const c = join(d, p)
+    if (existsSync(c)) return c
+  }
+  return null
+}
+
 /** True when a value appears numerically among the command's tokens — the program
  *  merely relays its argument rather than computing it (e.g. `echo 3.14`). */
 function cmdRelaysValue(cmd: string, values: number[]): boolean {
@@ -117,9 +132,9 @@ function anchorShimProblem(cmd: string[], root: string): string | null {
   }
   if (isAgentProgram(prog)) return `the anchor program \`${prog}\` is agent code — a shim (use a pre-existing program on PATH, or set shim:true)`
   const args = cmd.slice(1)
-  const INTERP = new Set(["python", "python3", "python2", "node", "deno", "bun", "ruby", "perl", "php", "bash", "sh", "zsh", "awk", "gawk", "mawk", "sed", "dc", "bc", "tclsh", "wish", "lua", "julia", "Rscript", "octave", "gnuplot", "escript", "raku", "jq", "guile", "sbcl", "racket", "scala", "swift", "nix", "csi", "groovy", "crystal", "elixir", "erl"])
+  const INTERP = /^(python[0-9.]*|pypy[0-9.]*|node(js)?[0-9.]*|deno|bun|ruby[0-9.]*|perl[0-9.]*|php[0-9.]*|bash|sh|dash|zsh|ksh|awk|gawk|mawk|nawk|sed|dc|bc|tclsh[0-9.]*|wish[0-9.]*|lua[0-9.]*|julia|Rscript|octave(-cli)?|gnuplot|escript|raku|jq|guile[0-9.]*|sbcl|racket|scala|swift|nix|csi|groovy|crystal|elixir|erl)$/i
   const SRC = /\.(py|pyx|js|mjs|cjs|ts|rb|pl|pm|php|sh|bash|zsh|tcl|lua|jl|r|R|awk|sed|scala|clj|groovy|rs|go|c|cc|cpp|h|hpp)$/i
-  if (INTERP.has(basename(prog)))
+  if (INTERP.test(basename(prog)))
     return `the anchor runs the interpreter \`${prog}\` — inline/script code is agent-authored (use a pre-existing program, or set shim:true)`
   for (const a of args) {
     if (/^-{1,2}(c|e|E|m|module|eval|command|r|p|n|R|input|file)$/.test(a)) return `the anchor passes inline/module code (\`${a}\`) — a shim (set shim:true to accept)`
@@ -377,12 +392,14 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const maxS = Number(spec.params.max_seconds)
     const maxRss = Number(spec.params.max_rss_kb)
     if (Number.isFinite(maxS) || Number.isFinite(maxRss)) {
-      for (const l of cand.params.logs as any[]) {
+      for (const l of [...(cand.params.logs as any[]), ...((cand.params.reference_logs as any[]) ?? [])]) {
         const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
         if (Number.isFinite(maxS) && run?.duration_s != null && Number(run.duration_s) > maxS)
           return `a seed run took ${run.duration_s}s > spec.params.max_seconds (${maxS})`
-        if (Number.isFinite(maxRss) && run?.peak_rss_kb != null && Number(run.peak_rss_kb) > maxRss)
-          return `a seed run used ${run.peak_rss_kb} KB > spec.params.max_rss_kb (${maxRss}) — run with measure:true to record RSS`
+        if (Number.isFinite(maxRss)) {
+          if (run?.peak_rss_kb == null) return `spec.params.max_rss_kb is set but a seed run recorded no RSS — run with measure:true`
+          if (Number(run.peak_rss_kb) > maxRss) return `a seed run used ${run.peak_rss_kb} KB > spec.params.max_rss_kb (${maxRss})`
+        }
       }
     }
 
@@ -409,17 +426,20 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const hasAnchor = !!anchorRec && Number.isFinite(atol) && anchorVals.length > 0
     if (anchorRec && !hasAnchor) return "the anchor record must carry numeric values and the spec an external_reference.tol"
     if (anchorRec && ts(anchorRec) > ts(cand)) return "the anchor must PREDATE the oracle (run it after the spec, before the candidate)"
-    // The anchor must be independent of the oracle: some anchor is recorded by a role
-    // different from the oracle's (a verifier re-run counts, even after the oracle).
-    if (anchorRec?.agent && cand.agent && !anchorsAfterSpec.some((r) => r.agent && r.agent !== cand.agent))
-      return `the anchor and the oracle were both recorded by "${cand.agent}" — the anchor must be independent of the oracle (have a different role record it)`
+    // The bound anchor must be independent of the oracle: a different role records it
+    // (the verifier's later re-run does not change the bound value).
+    if (anchorRec?.agent && cand.agent && anchorRec.agent === cand.agent)
+      return `the anchor and the oracle were both recorded by "${cand.agent}" — have a different role run the anchor before the oracle`
     const anchorMean = hasAnchor ? anchorVals.map(Number).reduce((a, b) => a + b, 0) / anchorVals.length : NaN
     if (hasAnchor && atol > 1e7 * Math.max(Math.abs(anchorMean), 1))
       return `external_reference.tol (${atol}) is far larger than the anchor (|${anchorMean.toPrecision(3)}|) — parity becomes vacuous`
     if (anchorRec && typeof (anchorRec.data ?? anchorRec.params?.data) === "object") {
       for (const [p, h] of Object.entries((anchorRec.data ?? anchorRec.params?.data) as Record<string, string>)) {
         try {
-          const cur2 = createHash("sha256").update(readFileSync(resolve(cfg.root, p))).digest("hex").slice(0, 16)
+          const abs = resolve(cfg.root, p)
+          const target = existsSync(abs) ? abs : programPath(p, cfg.root)
+          if (!target) return `the anchor's program/data \`${p}\` is missing`
+          const cur2 = createHash("sha256").update(readFileSync(target)).digest("hex").slice(0, 16)
           if (cur2 !== h) return `the anchor's data \`${p}\` changed since the anchor ran — the anchor's input is not pinned`
         } catch {
           return `the anchor's data \`${p}\` is missing`
@@ -824,6 +844,14 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         }
         if (!values.length) throw new Error(`the anchor produced no parseable number (parse=${JSON.stringify(parse)}, exit ${res.code})`)
         if (cmdRelaysValue(argv.join(" "), values)) throw new Error("the anchor value appears in the cmd — the program relays its argument; use a program that computes it")
+        const data = dataHashes(argv, cfg.root)
+        // Pin the anchor program itself (incl. a bare PATH name) so it can't change.
+        const pp = programPath(argv[0], cfg.root)
+        if (pp) {
+          try {
+            data[argv[0]] = createHash("sha256").update(readFileSync(pp)).digest("hex").slice(0, 16)
+          } catch {}
+        }
         appendProv(provPath, {
           ts: new Date().toISOString(),
           kind: which === "external" ? "anchor" : "ref_source",
@@ -832,7 +860,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           source: src.source,
           cmd: argv,
           shim: !!shim,
-          data: dataHashes(argv, cfg.root),
+          data,
           log_path: res.logPath,
           tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
         })
@@ -1232,6 +1260,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             const h1 = createHash("sha256").update(readFileSync(resolve(cfg.root, String(p.held_out.calibration)))).digest("hex")
             const h2 = createHash("sha256").update(readFileSync(resolve(cfg.root, String(p.held_out.test)))).digest("hex")
             if (h1 === h2) throw new Error("held_out calibration and test must differ in content")
+            // A partition, not just two files: a slice must not contain the other.
+            const c1 = readFileSync(resolve(cfg.root, String(p.held_out.calibration)), "utf8")
+            const c2 = readFileSync(resolve(cfg.root, String(p.held_out.test)), "utf8")
+            if (c1.includes(c2) || c2.includes(c1))
+              throw new Error("held_out calibration and test overlap (one contains the other) — the split is not a partition")
             p.held_out_hashes = { calibration: h1, test: h2 }
           }
           if (p.min_effect != null && !(Number.isFinite(Number(p.min_effect)) && Number(p.min_effect) > 0)) throw new Error("params.min_effect must be a positive number")

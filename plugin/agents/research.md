@@ -105,7 +105,9 @@ Before you write the spec:
    **fixture**, the **trusted reference** (not written by the solver), the
    **properties**, and **tolerances**. After the spec, run the **anchor**
    (`anchor({which:"external"})`) — the harness invokes the external program and
-   machine-reads its value; the candidate must match it. If a class truly has no
+   machine-reads its value; the candidate must match it. Run the anchor **before the
+   checker runs the oracle, and from a role other than the oracle's** (the anchor must
+   predate and be independent of the candidate). If a class truly has no
    external constant, set `params.anchor_exempt`.
 2. **Check in.** Present the framed plan to the user in 3–5 lines (`question`) and
    get a yes *before* implementing. If you cannot ask, state the assumption and

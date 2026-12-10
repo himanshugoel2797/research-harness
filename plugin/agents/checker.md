@@ -57,5 +57,6 @@ the reference that contains that `reference_results` value; `params.tolerance` m
 not exceed the spec's tolerances; if the seeds give identical results, pass the seed
 to the command so the runs are distinct invocations). Ground every number in the
 fixture — never "the function is the oracle". The candidate and the reference are
-then compared to the spec's **external anchor** (run via `anchor`), so parity is
+then compared to the spec's **external anchor** (run via `anchor` by a *different*
+role — usually the architect/research, before your oracle), so parity is
 bound to something outside the repo.
