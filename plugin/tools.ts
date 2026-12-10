@@ -1,7 +1,7 @@
 // Research tools: run (argv + full log), log, run_tests (throttled), record (provenance).
 
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs"
-import { randomUUID } from "node:crypto"
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync, writeSync } from "node:fs"
+import { createHash, randomUUID } from "node:crypto"
 import { cpus, totalmem } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 
@@ -50,6 +50,20 @@ function std(xs: number[]): number {
   return Math.sqrt(xs.reduce((a, b) => a + (b - m) * (b - m), 0) / (n - 1))
 }
 
+/** Content hashes of the file arguments an anchor reads (so its input data is pinned,
+ *  not just its path). */
+function dataHashes(args: string[], root: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const a of args) {
+    if (a.startsWith("-")) continue
+    const abs = resolve(root, a)
+    try {
+      if (existsSync(abs) && statSync(abs).isFile()) out[a] = createHash("sha256").update(readFileSync(abs)).digest("hex").slice(0, 16)
+    } catch {}
+  }
+  return out
+}
+
 /** True when a value appears numerically among the command's tokens — the program
  *  merely relays its argument rather than computing it (e.g. `echo 3.14`). */
 function cmdRelaysValue(cmd: string, values: number[]): boolean {
@@ -95,7 +109,7 @@ function anchorShimProblem(cmd: string[], root: string): string | null {
   }
   if (isAgentProgram(prog)) return `the anchor program \`${prog}\` is agent code — a shim (use a pre-existing program on PATH, or set shim:true)`
   const args = cmd.slice(1)
-  const INTERP = new Set(["python", "python3", "python2", "node", "deno", "bun", "ruby", "perl", "php", "bash", "sh", "zsh", "awk", "gawk", "mawk", "sed", "dc", "bc", "tclsh", "wish", "lua", "julia", "Rscript", "octave", "gnuplot", "escript", "raku"])
+  const INTERP = new Set(["python", "python3", "python2", "node", "deno", "bun", "ruby", "perl", "php", "bash", "sh", "zsh", "awk", "gawk", "mawk", "sed", "dc", "bc", "tclsh", "wish", "lua", "julia", "Rscript", "octave", "gnuplot", "escript", "raku", "jq"])
   const SRC = /\.(py|pyx|js|mjs|cjs|ts|rb|pl|pm|php|sh|bash|zsh|tcl|lua|jl|r|R|awk|sed|scala|clj|groovy|rs|go|c|cc|cpp|h|hpp)$/i
   if (INTERP.has(basename(prog)))
     return `the anchor runs the interpreter \`${prog}\` — inline/script code is agent-authored (use a pre-existing program, or set shim:true)`
@@ -363,6 +377,16 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const anchorMean = hasAnchor ? anchorVals.map(Number).reduce((a, b) => a + b, 0) / anchorVals.length : NaN
     if (hasAnchor && atol > 1e7 * Math.max(Math.abs(anchorMean), 1))
       return `external_reference.tol (${atol}) is far larger than the anchor (|${anchorMean.toPrecision(3)}|) — parity becomes vacuous`
+    if (anchorRec && typeof (anchorRec.data ?? anchorRec.params?.data) === "object") {
+      for (const [p, h] of Object.entries((anchorRec.data ?? anchorRec.params?.data) as Record<string, string>)) {
+        try {
+          const cur2 = createHash("sha256").update(readFileSync(resolve(cfg.root, p))).digest("hex").slice(0, 16)
+          if (cur2 !== h) return `the anchor's data \`${p}\` changed since the anchor ran — the anchor's input is not pinned`
+        } catch {
+          return `the anchor's data \`${p}\` is missing`
+        }
+      }
+    }
     // The reference validated against the paper's published curve, if declared.
     const rs: any = spec.params.reference_source ?? {}
     if (rs.cmd) {
@@ -710,6 +734,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           source: src.source,
           cmd: argv,
           shim: !!shim,
+          data: dataHashes(argv.slice(1), cfg.root),
           log_path: res.logPath,
           tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
         })
@@ -1129,6 +1154,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const er = spec?.params?.external_reference
           const cmd = Array.isArray(er?.cmd) ? er.cmd.join(" ") : ""
           if (cmd && norm(run.argv.join(" ")) !== norm(cmd)) throw new Error("the anchor log's argv must equal the spec's external_reference.cmd (no smuggled args)")
+          p.data = dataHashes((run.argv ?? []).slice(1), cfg.root)
           const cmd2 = cmd
           if (cmd2 && cmdRelaysValue(cmd2, vals.map(Number)))
             throw new Error("the anchor value appears numerically in the cmd — the program just relays its argument; use a program that computes it")
