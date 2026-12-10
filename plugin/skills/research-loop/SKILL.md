@@ -132,11 +132,12 @@ produce a short artifact whose claims link to the runs that produced them.
   (the harness state dir is harness-owned); `implementer`/`checker`/`drafter` cannot
   write before a spec exists; `research` may spawn only the harness subagents.
 - The verifier records a `verdict`; a recorded PASS (or a refuted result) is done.
-- A PASS needs a fresh `oracle` with `params.seeds`, `params.results`, and
-  `params.logs` (≥2 each; distinct seeds and *produced* logs, one per seed; each
-  numeric result appearing **as a number** in its log) — and the effect must beat the
-  **combined** candidate+baseline spread in the stated `direction` (or reproduce
-  within a stated tolerance). Replicate, don't pass on one seed.
+- A PASS needs a fresh `oracle` with `params.cmd`, `params.seeds`, `params.results`,
+  and `params.logs` (≥2 each; `cmd` is required; distinct seeds and *produced* logs,
+  one per seed, each log produced by `cmd`; each numeric result appearing **as a
+  number** in its log) — and the effect must beat the **combined** candidate+baseline
+  spread in the stated `direction` (or reproduce within a stated tolerance). Replicate,
+  don't pass on one seed.
 - An `inconclusive` verdict replicates on the same frame; `max_attempts` (default 5)
   caps the loop, after which you must conclude or re-frame.
 - A concluding `verdict` is **claim-aware and evidence-bound** (whether via the

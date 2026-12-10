@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, tailLines, treeHash } from "./exec"
-import { FRAME_FIELDS, frameProblem, lastDone, lastTs, logHasNumber, RESEARCH_AGENTS } from "./hooks"
+import { argvMatches, FRAME_FIELDS, frameProblem, lastDone, lastTs, logHasNumber, RESEARCH_AGENTS } from "./hooks"
 
 interface CacheEntry {
   status: string
@@ -58,11 +58,13 @@ function appendProv(provPath: string, rec: Record<string, unknown>): void {
 }
 
 /** Why an `oracle` record is not a valid replication. A replication must rest on
- *  *executed* evidence: >=`minSeeds` distinct seeds, a numeric result per seed, a
- *  distinct *produced* run log per seed that actually contains that result, and
- *  (>=2 seeds) a non-degenerate spread or an explicit tolerance. */
-export function oracleProblem(rec: any, root: string, produced: Set<string>, minSeeds: number): string | null {
+ *  *executed* evidence: a `cmd`, >=`minSeeds` distinct seeds, a numeric result per
+ *  seed, a distinct *produced* run log per seed whose run executes `cmd` and which
+ *  contains that result, and — for a degenerate spread — distinct seed invocations. */
+export function oracleProblem(rec: any, recs: any[], root: string, produced: Set<string>, minSeeds: number): string | null {
   const p = rec?.params ?? {}
+  const cmd = Array.isArray(p.cmd) ? p.cmd.join(" ") : String(p.cmd ?? "")
+  if (!cmd) return "needs params.cmd: the command the oracle ran (so the seed runs are tied to it)"
   const seeds = p.seeds
   const results = p.results
   const logs = p.logs
@@ -73,9 +75,13 @@ export function oracleProblem(rec: any, root: string, produced: Set<string>, min
   if (p.tolerance != null && !(Number.isFinite(Number(p.tolerance)) && Number(p.tolerance) > 0)) return "params.tolerance must be a positive number"
   if (!Array.isArray(logs) || logs.length !== seeds.length) return "needs one params.logs entry per seed"
   if (new Set(logs.map((l: any) => resolve(root, String(l)))).size !== logs.length) return "params.logs must be distinct — one run per seed"
+  const runOf = (l: any) =>
+    recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(root, String(r.log_path ?? "")) === resolve(root, String(l)))
   for (let i = 0; i < logs.length; i++) {
     const lp = String(logs[i])
     if (!produced.has(resolve(root, lp))) return `params.logs[${i}] is not a produced run log`
+    const run = runOf(logs[i])
+    if (!run || !argvMatches(cmd, run.argv)) return `params.logs[${i}] was not produced by \`${cmd}\` — the oracle must run the command`
     if (!logHasNumber(root, lp, results[i])) return `params.results[${i}] (${results[i]}) does not appear as a number in its run log — the number must be measured`
   }
   const nums = results.map(Number)
@@ -87,8 +93,13 @@ export function oracleProblem(rec: any, root: string, produced: Set<string>, min
     if (tol > bound)
       return `params.tolerance (${tol}) is far larger than the data (spread ${spread.toPrecision(3)}, |mean| ${Math.abs(mean).toPrecision(3)}) — the effect check becomes vacuous`
   }
-  if (seeds.length >= 2 && spread === 0 && !(Number.isFinite(Number(p.tolerance)) && Number(p.tolerance) > 0))
-    return "results are identical across seeds — state params.tolerance (the noise floor) or vary the seed"
+  if (seeds.length >= 2 && spread === 0) {
+    if (!(Number.isFinite(Number(p.tolerance)) && Number(p.tolerance) > 0))
+      return "results are identical across seeds — state params.tolerance (the noise floor) or vary the seed"
+    const argvs = logs.map((l: any) => (runOf(l)?.argv ?? []).join(" "))
+    if (new Set(argvs).size !== argvs.length)
+      return "identical results with identical seed argv — pass the seed to the command so the runs are distinct invocations"
+  }
   return null
 }
 
@@ -113,14 +124,14 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   try {
     ncText = readFileSync(resolve(cfg.root, nc), "utf8")
   } catch {}
-  const failed = (typeof ncRun?.exit_code === "number" && ncRun.exit_code !== 0) || /\b(fail|failed|refut)/i.test(ncText)
+  const failed = typeof ncRun?.exit_code === "number" ? ncRun.exit_code !== 0 : /\b(fail|failed|refut)/i.test(ncText)
   if (!failed) return "negative_control_log must be a run that FAILED (non-zero exit or a FAIL marker) — it proves the oracle is discriminating"
   const cur = treeHash(cfg.root, { stateDir: cfg.paths.stateDir })
   if (ncRun?.tree_hash && ncRun.tree_hash !== cur) return "stale negative control: it ran on a different tree"
   if (cfg.limits.requireReplication) {
     const minTs = [lastTs(recs, (r) => r.kind === "spec"), lastTs(recs, (r) => r.kind === "verdict")].sort().at(-1) ?? ""
     const cand = recs.filter((r) => r.kind === "oracle" && ts(r) >= minTs).at(-1)
-    const prob = cand ? oracleProblem(cand, cfg.root, producedLogs, 2) : "no fresh `oracle` record"
+    const prob = cand ? oracleProblem(cand, recs, cfg.root, producedLogs, 2) : "no fresh `oracle` record"
     if (prob) return `verdict requires a fresh \`oracle\` record (after the last spec/verdict): ${prob}`
     const candLogs = (cand.params.logs as any[]).map((l) => resolve(cfg.root, String(l)))
     if (!candLogs.includes(resolve(cfg.root, ol))) return "oracle_log must be one of the fresh oracle's own params.logs (not an unrelated run)"
@@ -131,6 +142,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     }
     if (cand.tree_hash && cand.tree_hash !== cur) return `stale oracle: recorded on tree ${String(cand.tree_hash).slice(0, 8)}, working tree is ${cur.slice(0, 8)} — re-run the oracle`
     const frame = recs.filter((r) => r.kind === "frame").at(-1)
+    if (!frame) return "no grounded frame — a concluding verdict must be compared to a baseline"
     if (frame) {
       const prob2 = frameProblem(recs, frame, "", cfg.root)
       if (prob2) return `the frame is no longer grounded: ${prob2}`
@@ -153,7 +165,8 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       const opposite = dir === "higher" ? -diff > noise : dir === "lower" ? diff > noise : false
       const within = Math.abs(diff) <= noise
       const reproduce = hasTol && Math.abs(diff) <= tol
-      const ok = claim === "supported" ? beats || (reproduce && !opposite) : claim === "refuted" ? opposite || within : within || reproduce
+      const refutedOk = dir === "any" ? within : opposite
+      const ok = claim === "supported" ? beats || (reproduce && !opposite) : claim === "refuted" ? refutedOk : within || reproduce
       if (!ok)
         return `the evidence (mean ${mean.toPrecision(4)} vs baseline ${base.toPrecision(4)}${dir !== "any" ? `, want ${dir}` : ""}; noise ${noise.toPrecision(4)}) does not support claim "${claim}" — supported must beat the noise${dir !== "any" ? " in direction" : ""}, refuted must be opposite or null, inconclusive must be within the noise`
     }
@@ -325,6 +338,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             session: context.sessionID,
             action,
             argv,
+            tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
             ...extra,
           })
 
@@ -503,7 +517,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         }
         if (kind === "oracle" && cfg.limits.requireReplication) {
           const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
-          const prob = oracleProblem({ params: input.params }, cfg.root, produced, 1)
+          const prob = oracleProblem({ params: input.params }, recs, cfg.root, produced, 1)
           if (prob) throw new Error(`oracle record rejected: ${prob} (require_replication=false to skip)`)
         }
         // A verdict written through `record` must clear the same gate as the `verdict`

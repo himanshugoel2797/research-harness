@@ -118,7 +118,7 @@ export function logHasNumber(root: string, logPath: string, value: unknown): boo
 
 /** Does a run's argv execute `cmd`? Every cmd token must appear in argv, in order,
  *  so `run(["python"])` does NOT ground `python bench.py` (the script never ran). */
-function argvMatches(cmd: string, argv: any[]): boolean {
+export function argvMatches(cmd: string, argv: any[]): boolean {
   const c = norm(cmd).split(" ").filter(Boolean)
   const a = (argv ?? []).map((x: any) => norm(String(x))).filter(Boolean)
   if (!c.length || !a.length) return false

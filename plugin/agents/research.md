@@ -84,11 +84,11 @@ invent scope. Enumerate 2–3 candidate approaches and justify the pick.
    and re-run the narrowest check; keep the passing attempt with a one-line
    rationale.
 4. **Oracle.** Delegate to `checker`: run the **baseline and the candidate on the
-   same fixture** across **≥2 seeds**, report **mean ± spread**, and record **one
-   produced run log per seed** (the numbers must be *in* the logs), plus property
-   checks, plus a **negative control**; report `ORACLE: PASS/FAIL`. Route the
-   strongest applicable checks through the `validation` skill — analytic ground
-   truth, convergence, invariants.
+   same fixture** across **≥2 seeds**, report **mean ± spread**, and record the
+   **`cmd`** plus **one produced run log per seed** (the numbers must be *in* the
+   logs), plus property checks, plus a **negative control**; report `ORACLE: PASS/FAIL`.
+   Route the strongest applicable checks through the `validation` skill — analytic
+   ground truth, convergence, invariants.
 5. **Falsify.** Have `critic` attack the result and demand the **independent
    cross-check** *and* a comparison against the **baseline and the obvious
    alternatives** — not just correctness. A claim that survives an adversary is the
