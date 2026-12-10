@@ -96,11 +96,17 @@ Before you write the spec:
    the spec is the **contract, grounded in the frame** (default `specs/<task>.md`, or
    the path the task names), recorded with
    `params.{task_class, files, reference, oracle_cmd, tolerances}` (all required — the
-   oracle is bound to `oracle_cmd`). It must carry
+   oracle is bound to `oracle_cmd`), plus `params.external_reference` (a **pre-existing
+   program** `cmd` + a `parse` regex + `source` + `tol`) so correctness is bound to
+   something *outside the repo*, and `params.min_effect` (the smallest effect worth
+   detecting). It must carry
    the gap, the hypothesis + falsification criterion, the reproduced baseline, the
    milestone decomposition, and the interface contract + **style anchor** — plus the
    **fixture**, the **trusted reference** (not written by the solver), the
-   **properties**, and **tolerances**.
+   **properties**, and **tolerances**. After the spec, run the **anchor**
+   (`anchor({which:"external"})`) — the harness invokes the external program and
+   machine-reads its value; the candidate must match it. If a class truly has no
+   external constant, set `params.anchor_exempt`.
 2. **Check in.** Present the framed plan to the user in 3–5 lines (`question`) and
    get a yes *before* implementing. If you cannot ask, state the assumption and
    proceed. `record({kind:"confirmed"})` once agreed.
@@ -109,11 +115,12 @@ Before you write the spec:
    and re-run the narrowest check; keep the passing attempt with a one-line
    rationale.
 4. **Oracle.** Delegate to `checker`: run the **baseline and the candidate on the
-   same fixture** across **≥2 seeds**, report **mean ± spread**, and record the
+   same fixture** across **≥3 seeds**, report **mean ± spread**, and record the
    **`cmd`** plus **one produced run log per seed** (the numbers must be *in* the
-   logs), plus property checks, plus a **negative control**; report `ORACLE: PASS/FAIL`.
-   Route the strongest applicable checks through the `validation` skill — analytic
-   ground truth, convergence, invariants.
+   logs) **and the trusted reference executed per seed** (`params.reference_results`
+   + `params.reference_logs`), plus property checks, plus a **negative control**;
+   report `ORACLE: PASS/FAIL`. Route the strongest applicable checks through the
+   `validation` skill — analytic ground truth, convergence, invariants.
 5. **Falsify.** Have `critic` attack the result and demand the **independent
    cross-check** *and* a comparison against the **baseline and the obvious
    alternatives** — not just correctness. A claim that survives an adversary is the
@@ -121,12 +128,13 @@ Before you write the spec:
 6. **Verify.** Delegate to `verifier` (read-only): it judges whether the oracle is
    discriminating, **checks the baseline was actually reproduced** and that the
    per-seed results appear in their logs, runs null-world and tamper checks, re-runs,
-   records a `verdict` in provenance, ends `VERDICT: PASS/FAIL`. Only a recorded PASS
-   is done — and the effect must beat the spread (or reproduce within tolerance). A
-   `refuted` verdict spends the frame — `record` a new grounded frame (new hypothesis)
-   and loop; an `inconclusive` verdict means the evidence is thin — replicate (more
-   seeds/attempts) before concluding. Abandoning a dead approach is a result, not a
-   failure.
+   records a `verdict` in provenance, ends `VERDICT: PASS/FAIL`. The verdict records
+   **`parity`** (`match`/`diverge`) and a **`claim`** (`supported`/`refuted`/
+   `reproduced`/`undetermined`); the gate **forces the claim from the evidence** — a
+   `supported` needs |effect| > max(noise, min_effect) in the frame's direction and
+   the candidate to match the anchor on held-out data. A `refuted` verdict spends the
+   frame — `record` a new grounded frame; `reproduced` means no effect was seen;
+   `undetermined` (underpowered) needs `min_effect` and `seeds_needed`.
 7. **Write up.** Have `drafter` produce a short artifact whose claims link to the
    runs that produced them, positioned against the literature.
 

@@ -260,9 +260,10 @@ options). **SRW pack** (registered only when the project looks SRW —
 
 ## Enforcement
 
-**Tools**: `run` (one program + args, full log), `log` (grep/tail a captured log), `run_tests`
-(throttled + cached), `record` (provenance), `verdict` (the verifier's structured
-PASS/FAIL, recorded).
+**Tools**: `run` (one program + args, full log; `detach`+`poll` for long jobs), `log`
+(grep/tail a captured log), `run_tests` (throttled + cached), `anchor` (harness-run,
+machine-read external value), `record` (provenance), `verdict` (the verifier's
+structured PASS/FAIL, recorded).
 
 **Hooks**: compound `shell` → `ask` (`compound_shell`); destructive ops → ask; a confined subagent
 writing outside the project → deny; spec-before-code gate for
@@ -274,8 +275,9 @@ custom agent) is left to you.
 `run`/`run_tests` are capped by `run_gate_seconds` (override with
 `timeout_s`, up to 7 days), so a hung command cannot hang the task. `run` is
 synchronous and argv-only: for a job longer than the cap pass `timeout_s`
-(a >10-min run is SIGKILLed and reported as exit 124), and for cluster work
-wrap the scheduler (`srun …`, or `sbatch --wait`) in the argv.
+(a >10-min run is SIGKILLed and reported as exit 124), or use `run({detach:true})`
+then `poll` (the run record is written once, at poll, with the real exit code). For
+cluster work wrap the scheduler (`srun …`, or `sbatch --wait`).
 
 ### Honest scope
 
@@ -314,8 +316,10 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "require_frame": true,                 // frame-before-spec gate (lit+baseline)
         "require_target_confirm": true,        // critique the framing + confirm the target before the spec
         "require_confirm": true,               // confirm the plan before implementing
-        "require_replication": true,           // a PASS needs >=2 seeds (mean ± spread)
-        "max_attempts": 5,                     // inconclusive→replicate oracles before a forced decision (0 = unlimited)
+        "require_replication": true,           // a PASS needs >=min_seeds seeds (mean ± spread)
+        "require_anchor": true,                // require an executed external anchor
+        "min_seeds": 3,                        // minimum distinct seeds for a PASS
+        "max_attempts": 5,                     // verdicts per frame before a forced re-frame (0 = unlimited)
         "require_verdict": true,               // nudge if idle with no PASS
         "freeze_spec": true                    // only the architect may revise a spec
       } }

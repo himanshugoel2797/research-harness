@@ -49,16 +49,16 @@ export function looksLikeSrw(root: string, maxDepth = 3): boolean {
 export const ALLOW: Record<string, string[]> = {
   // The orchestrator delegates; it does not implement directly (no `edit`).
   research: [
-    "read", "glob", "grep", "shell", "run", "run_tests", "log", "record", "verdict",
+    "read", "glob", "grep", "shell", "run", "run_tests", "poll", "log", "anchor", "record", "verdict",
     "skill", "execute", "question", "subagent", "webfetch", "websearch",
   ],
-  architect: ["read", "glob", "grep", "edit", "shell", "run", "log", "record", "skill", "execute", "question"],
-  checker: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "log", "record", "skill", "execute"],
+  architect: ["read", "glob", "grep", "edit", "shell", "run", "poll", "log", "anchor", "record", "skill", "execute", "question"],
+  checker: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "poll", "log", "anchor", "record", "skill", "execute"],
   scout: ["read", "glob", "grep", "webfetch", "websearch", "record", "skill", "execute"],
-  "critic": ["read", "glob", "grep", "run", "run_tests", "webfetch", "websearch", "record", "skill", "execute"],
-  implementer: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "log", "record", "skill", "execute", "question"],
-  verifier: ["read", "glob", "grep", "run", "run_tests", "log", "record", "verdict", "skill", "execute"],
-  drafter: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "log", "record", "skill", "execute"],
+  "critic": ["read", "glob", "grep", "run", "run_tests", "poll", "webfetch", "websearch", "anchor", "record", "skill", "execute"],
+  implementer: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "poll", "log", "record", "skill", "execute", "question"],
+  verifier: ["read", "glob", "grep", "run", "run_tests", "poll", "log", "anchor", "record", "verdict", "skill", "execute"],
+  drafter: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "poll", "log", "record", "skill", "execute"],
 }
 
 // The only subagents the orchestrator may spawn (an explicit allowlist, not `*`).

@@ -89,11 +89,18 @@ export function isFrame(r: any): boolean {
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ")
 
-/** A verdict that concludes the task: a verifier PASS, unless the claim is
- *  `inconclusive` (sound evidence, no conclusion — the frame stays to replicate). */
+/** A PASS verdict that *resets the task* (advances `lastDone`): a positive pass,
+ *  not an `inconclusive` (replicate) one. */
+const isPassVerdict = (r: any) =>
+  r.kind === "verdict" && r.agent === "verifier" && (r.pass ?? r.params?.pass) === true && String(r.claim ?? r.params?.claim ?? "") !== "inconclusive"
+
+/** A verdict that *concludes* the task (so the completion gate stops nudging): a
+ *  positive pass, or a sound negative / underpowered result. */
 export const isDoneVerdict = (r: any) =>
-  r.kind === "verdict" && r.agent === "verifier" && (r.pass ?? r.params?.pass) === true && (r.claim ?? r.params?.claim) !== "inconclusive"
-export const lastDone = (recs: any[]) => lastTs(recs, isDoneVerdict)
+  isPassVerdict(r) ||
+  (r.kind === "verdict" && r.agent === "verifier" && ["refuted", "undetermined"].includes(String(r.claim ?? r.params?.claim ?? "")))
+
+export const lastDone = (recs: any[]) => lastTs(recs, isPassVerdict)
 
 /** Does the log *report* `value`? Targeted: prefer the number after a tag
  *  (`result`/`baseline`/`score`/…), else the last number in the file — so a
@@ -569,7 +576,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
         delete event.tools[t]
       }
     } else if (event.agent && !RESEARCH_AGENTS.has(event.agent)) {
-      for (const t of ["run", "log", "run_tests", "record", "verdict"]) delete event.tools[t]
+      for (const t of ["run", "log", "run_tests", "poll", "anchor", "record", "verdict"]) delete event.tools[t]
     }
   })
 }

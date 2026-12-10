@@ -34,20 +34,25 @@ Do exactly this:
 6. **Make it discriminating** — each check must fail on a plausible wrong solution;
    include a null-world / negative control. Run the oracle against a *wrong* or
    *unchanged* solution and confirm it FAILs; save that run's log as the
-   `negative_control_log`. For cost/memory claims, run with `measure: true` so the
-   peak RSS and hardware are recorded.
+   `negative_control_log`. Keep the tree constant by passing a flag the oracle
+   understands (e.g. `oracle_cmd --baseline`, so it selects the unchanged solution
+   internally) — reverting files changes the tree and reads as stale. For cost/memory
+   claims, run with `measure: true` so the peak RSS and hardware are recorded.
 
 You write **only** verification scripts (under `tests/` or `oracle/`), never the
 implementation. Run everything; report each check with its command, result, and
 tolerance.
 
 End with exactly one line: `ORACLE: PASS` or `ORACLE: FAIL`, then the commands and
-results. Record the oracle scripts and the per-seed outcomes **and the run log of
-each seed run** for provenance:
-`record({ kind: "oracle", outputs: [<script paths>], params: { cmd: [<the spec's oracle_cmd>], reference: [<the spec's trusted reference>], seeds: [<seeds>], results: [<one numeric outcome per seed>], logs: [<run log_path per seed>] } })`
-(a PASS needs >=2; `cmd` and `reference` are required and must match the spec; seeds
+results. Record the oracle scripts and the per-seed outcomes, the run log of
+each seed run, **and the trusted reference executed per seed**, for provenance:
+`record({ kind: "oracle", outputs: [<script paths>], params: { cmd: [<the spec's oracle_cmd>], reference: [<the spec's trusted reference>], seeds: [<seeds>], results: [<one numeric outcome per seed>], logs: [<run log_path per seed>], reference_results: [<the reference's outcome per seed>], reference_logs: [<reference run log per seed>] } })`
+(a PASS needs >=3; `cmd` and `reference` are required and must match the spec; seeds
 and logs must be distinct; each `logs` entry must be a log a `run` actually produced
-*by `cmd`* and must contain that result; `params.tolerance` must not exceed the spec's
-tolerances; if the seeds give identical results, pass the seed to the command so the
-runs are distinct invocations). Ground every number in the fixture — never "the
-function is the oracle".
+*by `cmd`* and must contain that result; each `reference_logs` entry must be a run of
+the reference that contains that `reference_results` value; `params.tolerance` must
+not exceed the spec's tolerances; if the seeds give identical results, pass the seed
+to the command so the runs are distinct invocations). Ground every number in the
+fixture — never "the function is the oracle". The candidate and the reference are
+then compared to the spec's **external anchor** (run via `anchor`), so parity is
+bound to something outside the repo.

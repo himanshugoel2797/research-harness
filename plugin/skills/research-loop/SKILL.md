@@ -98,12 +98,14 @@ with a one-line rationale.
 ## 5. Oracle — grounded numbers
 
 Delegate to `checker` (independent; writes only verification scripts). It runs the
-**baseline and the candidate on the same fixture** across **≥2 seeds**, reports
-**mean ± spread**, and records **one produced run log per seed** so the spread is
-*executed*, not typed. It adds property checks and a **negative control** (a run that
-FAILS on a wrong/unchanged solution), and reports `ORACLE: PASS/FAIL` with commands
+**baseline and the candidate on the same fixture** across **≥3 seeds**, reports
+**mean ± spread**, records **one produced run log per seed** *and* the **reference
+executed per seed** so parity is *executed*, not typed. It adds property checks and a
+**negative control** (the oracle failing on a wrong/unchanged solution, via a flag so
+the tree stays constant), and reports `ORACLE: PASS/FAIL` with commands
 and numbers. Route the strongest applicable checks through the `validation` skill —
-but only where the domain has them.
+but only where the domain has them. Correctness is bound to the spec's **external
+anchor** (a pre-existing program the harness runs and machine-reads) on held-out data.
 
 ## 6. Falsify — independent cross-check, against alternatives
 
@@ -148,18 +150,22 @@ produce a short artifact whose claims link to the runs that produced them.
   write before a spec exists; `research` may spawn only the harness subagents.
 - The verifier records a `verdict`; a recorded PASS (or a refuted result) is done.
 - A PASS needs a fresh `oracle` with `params.cmd`, `params.reference`, `params.seeds`,
-  `params.results`, and `params.logs` (≥2 each; `cmd` and `reference` must match the
-  spec; distinct seeds and *produced* logs, one per seed, each log produced by `cmd`;
-  each numeric result appearing **as a number** in its log; tolerance ≤ the spec's) —
-  and the effect must beat the **combined** candidate+baseline spread in the stated
-  `direction` (or reproduce within a stated tolerance). Replicate, don't pass on one seed.
-- An `inconclusive` verdict replicates on the same frame; `max_attempts` (default 5)
-  caps the loop, after which you must conclude or re-frame.
-- A concluding `verdict` is **claim-aware and evidence-bound** (whether via the
-  `verdict` tool or `record({kind:"verdict"})`): a fresh oracle on the *current tree*,
-  its own `oracle_log`, a negative control that *actually failed*, and a
-  `cross_check_log` on a **different command** whose log **reports the result** (an
-  independent confirmation); `supported`
-  beats the noise in `direction` (tolerance does not rescue an opposite effect),
-  `refuted` is opposite/null, `inconclusive` is within the noise.
+  `params.results`, `params.logs` (≥3 each; `cmd` and `reference` must match the spec;
+  distinct seeds and *produced* logs, one per seed, each log produced by `cmd`; each
+  numeric result appearing **as a number** in its log; tolerance ≤ the spec's) **and the
+  reference executed per seed** (`params.reference_results` + `params.reference_logs`) —
+  and the effect must beat **max(noise, min_effect)** in the stated `direction`. The
+  candidate must also match the spec's **external anchor** (recorded by `anchor`, a
+  pre-existing program, machine-read, predating the oracle). Replicate, don't pass on
+  one seed.
+- The `verdict` records **`parity`** (`match`/`diverge`) and a **`claim`**
+  (`supported`/`refuted`/`reproduced`/`undetermined`); the gate forces the claim from
+  the evidence and computes `pass` from the matrix — `supported`/`reproduced` need
+  `parity:"match"`; a `diverge` is an overturn (candidate sides with the anchor, the
+  reference does not). A `refuted` result is a valid terminal; `undetermined` (with
+  `seeds_needed`) is honest when the noise floor exceeds `min_effect`. `max_attempts`
+  caps verdicts per frame.
+- `run` is argv-only and **blocks** (default 600 s cap, override with `timeout_s`); for
+  a long/HPC job use `run({detach:true})` then `poll` (the record is written once, at
+  poll, with a real exit code).
 - State (frame + spec + status) lives in files, not in one context window.

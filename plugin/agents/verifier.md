@@ -38,15 +38,20 @@ Method, in order:
    change touched files the spec never named — judge whether that's acceptable.
 
 Prefer running over reading. Record your decision with the `verdict` tool
-(`pass` = evidence is sound; `claim` = supported|refuted|inconclusive; `oracle_log`
-must be one of the oracle's own seed logs; `negative_control_log` must be a run that
-*actually failed*; `cross_check_log` must be a produced run on a **different command**
-that **reports the oracle's result** within tolerance — the independent cross-check;
-`note`). The gate is **claim-aware**: `supported`
-must beat the noise in the frame's direction, `refuted` must be opposite or null, and
-`inconclusive` must be within the noise — so a wrong-direction result is a refutation,
-not a pass. A sound **refuted** hypothesis is a valid completed result. End your final
-message with exactly one line: `VERDICT: PASS` or `VERDICT: FAIL`.
+(`pass` = evidence is sound; `claim` = supported|refuted|reproduced|undetermined — the
+gate *forces* it from the evidence; `parity` = match|diverge; `oracle_log` must be one
+of the oracle's own seed logs; `negative_control_log` must be the spec's `oracle_cmd`
+on a wrong/unchanged solution that *actually failed*; `cross_check_log` must be a
+produced run on a **different command** that **reports the oracle's result** within
+tolerance — the independent cross-check; `note`). The gate is evidence-forced:
+`supported` needs |effect| > max(noise, min_effect) in the frame's direction AND the
+candidate to match the **external anchor** (recorded by `anchor`, machine-read from a
+pre-existing program, predating the oracle); `parity:"match"` needs cand≈ref≈anchor,
+and a `diverge` is an overturn (the candidate sides with the anchor, the reference does
+not, over ≥3 seeds). A sound **refuted** hypothesis is a valid completed result;
+`undetermined` is honest when the noise floor exceeds `min_effect` (record
+`seeds_needed`). End your final message with exactly one line:
+`VERDICT: PASS` or `VERDICT: FAIL`.
 
 Write it with the `verdict` tool (or `record({kind:"verdict"})` — both run the same
 gate). The oracle must have run on the current tree, `oracle_log` must be one of its

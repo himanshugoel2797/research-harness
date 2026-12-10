@@ -22,6 +22,8 @@ export interface ResearchConfig {
     requireConfirm: boolean
     requireReplication: boolean
     requireTargetConfirm: boolean
+    requireAnchor: boolean
+    minSeeds: number
     maxAttempts: number
     subagentSteps: Record<string, number>
   }
@@ -165,6 +167,8 @@ export function loadConfig(ctx: any): ResearchConfig {
       requireConfirm: bool(o.require_confirm, true),
       requireReplication: bool(o.require_replication, true),
       requireTargetConfirm: bool(o.require_target_confirm, true),
+      requireAnchor: bool(o.require_anchor, true),
+      minSeeds: Math.max(2, Math.floor(num(o.min_seeds, 3))),
       maxAttempts: Math.max(0, Math.floor(num(o.max_attempts, 5))),
       subagentSteps: steps,
     },

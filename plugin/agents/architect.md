@@ -43,5 +43,9 @@ and the repo:
    prose; a fixture beats "the function".
 
 Return the spec path and a one-paragraph summary. Record it for provenance:
-`record({ kind: "spec", outputs: [<spec path>], params: { task_class, files: [<files to touch>], reference: <trusted reference>, oracle_cmd: <the Definition-of-done command>, tolerances: <numeric bounds> } })`
-(all five params are required — the oracle is bound to `oracle_cmd`).
+`record({ kind: "spec", outputs: [<spec path>], params: { task_class, files: [<files to touch>], reference: <trusted reference>, oracle_cmd: <the Definition-of-done command>, tolerances: <numeric bounds>, external_reference: { cmd: [<a pre-existing anchor program>], parse: <regex with a capture group>, source: <citation>, tol: <bound> }, min_effect: <the smallest effect worth detecting> } })`
+(the first five params are required — the oracle is bound to `oracle_cmd`; `external_reference`
+is required unless `anchor_exempt: {reason}`). Then run `anchor({which:"external"})` —
+the harness invokes the anchor program and machine-reads its value(s); the candidate
+and the reference must match it. This is what binds correctness to something *outside
+the repo*.
