@@ -384,8 +384,8 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
         return "the fit record's coordinate must equal spec.prediction.fit_coordinate"
       const flp = String(fit.params?.log_path ?? "")
       if (!flp || !existsSync(resolve(cfg.root, flp))) return "the fit's log_path must be a produced run"
-      if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, flp)))
-        return "the fit must be a produced run (its log_path is not a run)"
+      const frun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, flp))
+      if (!frun) return "the fit must be a produced run (its log_path is not a run)"
       if (resolve(cfg.root, flp) === resolve(cfg.root, plp)) return "the fit log must differ from the prediction log"
       const pv = Object.values(fit.params?.params ?? {}).map(Number).filter(Number.isFinite)
       if (pv.length && !pv.every((v) => logHasNumberWithin(cfg.root, flp, v, Math.max(1e-9, Math.abs(v) * 1e-9))))
@@ -395,6 +395,11 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
         return "the prediction log must report the frozen params (the run must have used them)"
       if (!pr.params?.frozen || canon(pr.params.frozen) !== canon(fit.params?.params))
         return "the prediction's frozen params must equal the fit record's params — otherwise it is a refit"
+      const cal = String(spec.params.held_out?.calibration ?? "")
+      const test = String(spec.params.held_out?.test ?? "")
+      const names = (run: any, p: string) => !!p && (run?.argv ?? []).some((t: any) => String(t).includes(p) || basename(String(t)) === basename(p))
+      if (cal && !names(frun, cal)) return "the fit run must name the held-out calibration data (spec.held_out.calibration)"
+      if (test && !names(prun, test)) return "the prediction run must name the held-out test data (spec.held_out.test)"
       const truth = Number(spec.params.prediction.truth)
       const ptol = Number(spec.params.prediction.tol)
       if (Math.abs(Number(pr.params?.value) - truth) > ptol)
