@@ -80,7 +80,7 @@ export function isWithinWriteRoots(
     if (rel.split(sep).length === 1) return relRoots.includes(".") || relRoots.includes(rel) // root-level file, or the root itself
     if (relRoots.length === 0) return false // only external roots -> no in-root
     return relRoots.some((r) => {
-      if (r === ".") return false
+      if (r === ".") return true // the whole root
       if (rel === r || rel.startsWith(r + sep)) return true
       // A single-segment root (e.g. "tests") matches that segment anywhere, so it
       // works for a subdir task like `topk-redo/tests/`.

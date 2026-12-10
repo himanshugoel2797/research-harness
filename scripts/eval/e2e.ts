@@ -13,6 +13,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { ResearchConfig } from "../../plugin/config"
+import { registerHooks } from "../../plugin/hooks"
 import { registerTools, statePaths } from "../../plugin/tools"
 
 const dirs: string[] = []
@@ -27,18 +28,29 @@ const c = (agent = "verifier") => ({ sessionID: "ses_eval", agent, messageID: "m
 
 function setup(root: string, limits: Record<string, any> = {}) {
   const tools: Record<string, any> = {}
+  const hooks: Record<string, Function> = {}
   const ctx = {
-    tool: { transform: (f: Function) => f({ add: (t: any) => (tools[t.name] = t) }) },
-    permission: { assert: async () => {} },
+    tool: { transform: (f: Function) => f({ add: (t: any) => (tools[t.name] = t) }), hook: (n: string, f: Function) => (hooks["tool:" + n] = f) },
+    permission: { assert: async () => {}, hook: (n: string, f: Function) => (hooks["permission:" + n] = f) },
+    shell: { hook: (n: string, f: Function) => (hooks["shell:" + n] = f) },
+    session: { hook: (n: string, f: Function) => (hooks["session:" + n] = f) },
   }
   const cfg = {
     root,
-    paths: { writeRoots: [], roleWriteRoots: {}, stateDir: ".research" },
+    paths: { writeRoots: [root], roleWriteRoots: {}, stateDir: ".research" },
     limits: { runGateSeconds: 60, requireReplication: true, minSeeds: 2, requireAnchor: true, ...limits },
     env: { python: "python3", test: ["true"] },
   } as unknown as ResearchConfig
   registerTools(ctx, cfg)
-  return { tools, cfg }
+  registerHooks(ctx, cfg)
+  return { tools, cfg, hooks }
+}
+
+/** Run the permission "evaluate" hook for an edit and return the effect. */
+function editEffect(hooks: Record<string, Function>, agent: string, root: string, file: string): string | undefined {
+  const event: any = { agent, action: "edit", resources: [join(root, file)], effect: undefined }
+  hooks["permission:evaluate"](event)
+  return event.effect
 }
 
 const raw = (p: string, rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
@@ -122,6 +134,18 @@ async function scenarioDetach(): Promise<void> {
   void statePaths(cfg)
 }
 
+/** The permission hook: an implementer edit is denied before the frame/spec, allowed after. */
+async function scenarioHooks(): Promise<void> {
+  const root = mkd(join(tmpdir(), "rh-eval-hooks-"))
+  const { hooks } = setup(root, { requireFrame: true, requireSpec: true })
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  const before = editEffect(hooks, "implementer", root, "scripts/x.py")
+  if (before !== "deny") throw new Error(`expected the implementer's first edit to be denied (no frame/spec), got ${before}`)
+  await world(root, { a: 2.0, b: 2.0 })
+  const after = editEffect(hooks, "implementer", root, "scripts/x.py")
+  if (after === "deny") throw new Error("expected the implementer's edit to be allowed once the frame+spec exist")
+}
+
 let refC = 0
 async function refRuns(tools: any, root: string, results: number[]) {
   const ref = join(root, "ref.py")
@@ -138,6 +162,7 @@ const scenarios: [string, () => Promise<void>][] = [
   ["supported chapter", scenarioSupported],
   ["refuted chapter", scenarioRefuted],
   ["detach + poll", scenarioDetach],
+  ["permission hook", scenarioHooks],
 ]
 
 let failed = 0

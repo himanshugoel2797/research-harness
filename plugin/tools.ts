@@ -587,9 +587,15 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       }
     }
     const correct = parity === "match" ? cand_ref && ref_anchor && cand_anchor : cand_anchor && !ref_anchor
-    const pass = claim === "refuted" || claim === "undetermined" ? true : correct
+    // A `refuted` is a claim about the *effect*, so it is only sound if the candidate
+    // is a correct implementation: for a directional hypothesis it must match the
+    // reference (and the reference must match the anchor, or the reference is a
+    // strawman). For `direction:"any"` the hypothesis *is* "matches the reference",
+    // so a refutation is the candidate being off it. `undetermined` is a replicate-more
+    // terminal — correctness is not yet claimed.
+    const pass = claim === "undetermined" ? true : claim === "refuted" ? (dir === "any" ? !cand_ref : cand_ref && ref_anchor) : correct
     if ((input.pass === true) !== pass)
-      return `pass=${input.pass === true} but the matrix says ${pass} (claim "${claim}", parity "${parity}") — supported/reproduced need correctness; refuted/undetermined are valid terminals`
+      return `pass=${input.pass === true} but the matrix says ${pass} (claim "${claim}", parity "${parity}") — supported/reproduced need correctness, a directional refuted needs cand≈ref (${cand_ref}) and ref≈anchor (${ref_anchor})`
     if (spec.params.convergence && (claim === "supported" || claim === "reproduced")) {
       const conv = recs.filter((r) => r.kind === "convergence" && ts(r) >= specTs).at(-1)
       if (!conv) return "spec.params.convergence is set — record a fresh convergence study ({kind:'convergence', params:{knob, points}}) before a positive verdict"
@@ -1007,7 +1013,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         // Stamp the tree *before* the run so the record is bound to the code that ran.
         const tree = treeHash(cfg.root, { stateDir: cfg.paths.stateDir })
         // Hash the whole tree (paths only select which tests run, not what they import).
-        const key = tree + "|" + JSON.stringify(argv)
+        const key = tree + "|" + JSON.stringify(argv) + (input.measure === true ? "|m" : "")
         const cache = readCache(cachePath)
         const force = input.force === true
         const prior = cache[key] as CacheEntry | undefined
@@ -1279,12 +1285,15 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             const h2 = createHash("sha256").update(readFileSync(resolve(cfg.root, String(p.held_out.test)))).digest("hex")
             if (h1 === h2) throw new Error("held_out calibration and test must differ in content")
             // A partition, not just two files: neither may contain the other, and no
-            // record (line) may appear in both.
+            // *record* may appear in both. A shared first line is a header, not a record.
             const c1 = readFileSync(resolve(cfg.root, String(p.held_out.calibration)), "utf8")
             const c2 = readFileSync(resolve(cfg.root, String(p.held_out.test)), "utf8")
             if (c1.includes(c2) || c2.includes(c1))
               throw new Error("held_out calibration and test overlap (one contains the other) — the split is not a partition")
-            const lines = (s: string) => new Set(s.split("\n").map((l) => l.trim()).filter(Boolean))
+            const lines = (s: string) => {
+              const ls = s.split("\n").map((l) => l.trim()).filter(Boolean)
+              return new Set(ls.slice(ls.length > 1 ? 1 : 0)) // drop a leading header
+            }
             const l1 = lines(c1)
             const l2 = lines(c2)
             const shared = [...l1].filter((l) => l2.has(l))
@@ -1297,10 +1306,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           // Sanity-bound it against the baseline scale: a min_effect far larger than
           // the baseline makes `supported` unreachable (|effect| can never exceed it).
           const base0 = Number(recs.filter((r) => r.kind === "frame").at(-1)?.params?.baseline?.result)
+          // min_effect has no lower bound: a tiny value only means more seeds
+          // (`seeds_needed` covers it). It needs only an upper sanity bound — a value
+          // larger than any achievable effect makes `supported` unreachable.
           if (Number.isFinite(base0) && Number(p.min_effect) > Math.max(Math.abs(base0), 1) * 1e3)
             throw new Error(`params.min_effect (${p.min_effect}) is >1000x the baseline scale (${base0}) — \`supported\` may be unreachable`)
-          if (Number.isFinite(base0) && Number(p.min_effect) < Math.max(Math.abs(base0), 1) * 1e-9)
-            throw new Error(`params.min_effect (${p.min_effect}) is <1e-9x the baseline scale (${base0}) — below the likely noise floor, so \`undetermined\` may fire always`)
           if (p.anchor_exempt && !String(p.anchor_exempt.reason ?? "").trim()) throw new Error("anchor_exempt needs a reason")
           if (p.reference_source_exempt && !String(p.reference_source_exempt.reason ?? "").trim()) throw new Error("reference_source_exempt needs a reason")
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")

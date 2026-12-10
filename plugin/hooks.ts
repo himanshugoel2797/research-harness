@@ -99,10 +99,10 @@ const isPassVerdict = (r: any) =>
   !["inconclusive", "undetermined"].includes(String(r.claim ?? r.params?.claim ?? ""))
 
 /** A verdict that *concludes* the task (so the completion gate stops nudging): a
- *  positive pass, or a sound negative / underpowered result. */
+ *  positive pass, or a sound negative. An `undetermined` (underpowered) is NOT
+ *  terminal — the frame is kept, so the gate keeps nudging to replicate it. */
 export const isDoneVerdict = (r: any) =>
-  isPassVerdict(r) ||
-  (r.kind === "verdict" && r.agent === "verifier" && ["refuted", "undetermined"].includes(String(r.claim ?? r.params?.claim ?? "")))
+  isPassVerdict(r) || (r.kind === "verdict" && r.agent === "verifier" && String(r.claim ?? r.params?.claim ?? "") === "refuted")
 
 export const lastDone = (recs: any[]) => lastTs(recs, isPassVerdict)
 

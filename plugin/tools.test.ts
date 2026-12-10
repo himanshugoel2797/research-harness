@@ -1242,4 +1242,42 @@ test("held_out calibration/test must be a partition, not overlapping slices", as
   await expect(tools.record.execute(spec({ calibration: "cal.txt", test: "test.txt" }), c("architect"))).rejects.toThrow(/overlap/)
   writeFileSync(join(root, "cal2.txt"), "9 8 7")
   await expect(tools.record.execute(spec({ calibration: "cal2.txt", test: "test.txt" }), c("architect"))).resolves.toBeDefined()
+  // a shared *header* line is metadata, not a shared record
+  writeFileSync(join(root, "h1.csv"), "x,y\n1,2\n3,4\n")
+  writeFileSync(join(root, "h2.csv"), "x,y\n5,6\n7,8\n")
+  await expect(tools.record.execute(spec({ calibration: "h1.csv", test: "h2.csv" }), c("architect"))).resolves.toBeDefined()
+  // but a shared interior row is an overlap
+  writeFileSync(join(root, "h3.csv"), "x,y\n1,2\n3,4\n")
+  writeFileSync(join(root, "h4.csv"), "x,y\n3,4\n7,8\n")
+  await expect(tools.record.execute(spec({ calibration: "h3.csv", test: "h4.csv" }), c("architect"))).rejects.toThrow(/overlap/)
+})
+
+test("a directional refuted needs the candidate to match the reference", async () => {
+  const mk = async (refVals: number[], candVals: number[]) => {
+    const root = mkd(join(tmpdir(), "rh-refmatch-"))
+    const { tools, cfg } = setup(root)
+    const p = statePaths(cfg).provPath
+    mkdirSync(join(root, ".research", "prov"), { recursive: true })
+    addSpec(p, root, "true", 0.1)
+    writeFileSync(join(root, "f.log"), "1.0")
+    writeFileSync(join(root, "a.log"), String(candVals[0]))
+    writeFileSync(join(root, "b.log"), String(candVals[1]))
+    const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+    w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+    addBaseline(p, root, "true", [1.0, 1.0])
+    w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+    w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+    for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+    addControl(p, root)
+    writeFileSync(join(root, "cross.log"), `cross ${(candVals[0] + candVals[1]) / 2}`)
+    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: candVals, logs: [join(root, "a.log"), join(root, "b.log")], reference_results: refVals, reference_logs: refRuns(p, root, refVals), tolerance: 1e-5 } }, c("checker"))
+    return { tools, root }
+  }
+  const verdict = (root: string) => ({ pass: true, claim: "refuted", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") })
+  // candidate 0.0 is off the reference 1.0 (tol 0.1) AND goes the wrong way -> reject
+  const off = await mk([1.0, 1.0], [0.0, 0.0])
+  await expect(off.tools.verdict.execute(verdict(off.root), c())).rejects.toThrow(/cand≈ref|reference/)
+  // candidate matches the reference (0.0) but the effect is the wrong way -> a sound refutation
+  const match = await mk([0.0, 0.0], [0.0, 0.0])
+  await expect(match.tools.verdict.execute(verdict(match.root), c())).resolves.toBeDefined()
 })

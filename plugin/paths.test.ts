@@ -66,6 +66,14 @@ test("a project under the temp dir still respects write_roots", () => {
   expect(allow(join(tmpdir(), "elsewhere.txt"))).toBe(true)
 })
 
+test("an absolute write-root equal to the project root allows subdirectories", () => {
+  const root = mkd(join(tmpdir(), "rh-absroot-"))
+  const allow = (p: string) => isWithinWriteRoots(root, [root], ".research", p)
+  expect(allow(join(root, "scripts", "x.py"))).toBe(true)
+  expect(allow(join(root, "a", "b", "c.txt"))).toBe(true)
+  expect(allow(join(root, "top.py"))).toBe(true)
+})
+
 test("canonicalises absolute paths and .. (no lexical escape)", () => {
   expect(isWithinWriteRoots("/proj", [], ".research", "/tmp/../etc/passwd")).toBe(false)
   expect(isWithinWriteRoots("/proj", [], ".research", "/proj/.research/../x")).toBe(true)

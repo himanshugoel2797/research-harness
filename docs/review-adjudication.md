@@ -40,6 +40,13 @@ a reason) · `OPEN`.
 | `undetermined` no longer advances `lastDone` (keeps the frame) | `93a9f15` |
 | held_out partition catches shared lines, not just containment | `93a9f15` |
 | eval harness drives run/anchor/poll, not hand-written records | `93a9f15` |
+| directional `refuted` requires the candidate to match the reference | `2fbda89`+ |
+| `min_effect` has only an upper bound (no lower — more seeds handles tiny) | `2fbda89`+ |
+| `isDoneVerdict` excludes `undetermined` (gate agrees with the frame rule) | `2fbda89`+ |
+| `run_tests` cache key includes `measure` | `2fbda89`+ |
+| held_out shared *header* line is not an overlap | `2fbda89`+ |
+| eval drives the permission hook (frame/spec gate) | `2fbda89`+ |
+| `isWithinWriteRoots`: an absolute write-root = the root now allows subdirs | `2fbda89`+ |
 
 ## Settled (accepted as inherent — do not re-list unless disputed with evidence)
 
@@ -48,7 +55,7 @@ a reason) · `OPEN`.
 | `anchor_exempt` / no `external_reference` makes `cand_anchor`/`ref_anchor` vacuous | When `require_anchor` and an `external_reference` exist and it is *not* exempt, the verdict already forces a fresh anchor, so `hasAnchor` is true and the default never fires. It is only vacuous under an **explicit** exemption, which is the point of the escape hatch. |
 | `hasSpec` opens on any pre-existing `*spec*.md` / `specs/` file | Only affects the **first** task (`hasCurrentSpec` uses the file fallback only when no PASS verdict exists). It is the bootstrap path that lets the architect write the spec file before recording it. |
 | `freezeSpec` freezes spec *files*, multiple spec *records* allowed | A spec revision is a feature: the architect re-records to supersede. The file freeze stops silent edits by other roles. |
-| `refuted` / `undetermined` pass without matching ref/anchor | That is the definition: `refuted` = the candidate is off (opposite direction, or off the reference for `direction:"any"`); it is not supposed to match. The oracle record already pins cmd/reference/freshness. |
+| `refuted` / `undetermined` pass without matching ref/anchor | A directional `refuted` now requires cand≈ref and ref≈anchor (a buggy candidate is not a sound refutation); `undetermined` stays open (correctness not yet claimed). |
 | `dataHashes` misses config/env/cwd-read files | Cannot know what a program reads without sandboxing `open()`; pins argv files + the program itself (best effort). |
 | shim denylist gaps | "Is this program agent code?" is undecidable in general; a versioned-interpreter regex + non-system-PATH rule is the honest best effort. |
 | convergence is opt-in | A task with no refinement knob legitimately has no convergence study; the spec decides. When declared, order + shrink are now enforced. |
