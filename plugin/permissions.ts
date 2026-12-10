@@ -113,14 +113,16 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
           .filter((r) => r.kind === "run" || r.kind === "run_tests" || r.kind === "shell")
           .map((r) => String(r.ts ?? ""))
           .sort()
+        // A verdict is terminal when it PASSes or refutes (a negative result is done).
+        const isDone = (r: any) => r.kind === "verdict" && r.agent === "verifier" && (r.pass === true || r.claim === "refuted")
         const passTs = recs
-          .filter((r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier")
+          .filter(isDone)
           .map((r) => String(r.ts ?? ""))
           .sort()
         const worked = workTs.length > 0
         const current = worked ? treeHash(cfg.root, { stateDir: cfg.paths.stateDir }) : ""
-        // Task-scoped: only a PASS after the last spec counts, so a prior task's
-        // PASS doesn't silence this one.
+        // Task-scoped: only a done verdict after the last spec counts, so a prior
+        // task's verdict doesn't silence this one.
         const lastSpec = recs
           .filter((r) => r.kind === "spec")
           .map((r) => String(r.ts ?? ""))
@@ -128,12 +130,7 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
           .at(-1) ?? ""
         const lastPass = passTs.at(-1) ?? ""
         const treeMatch = recs.some(
-          (r) =>
-            r.kind === "verdict" &&
-            r.pass === true &&
-            r.agent === "verifier" &&
-            r.tree_hash === current &&
-            String(r.ts ?? "") >= lastSpec,
+          (r) => isDone(r) && r.tree_hash === current && String(r.ts ?? "") >= lastSpec,
         )
         const passed =
           treeMatch ||

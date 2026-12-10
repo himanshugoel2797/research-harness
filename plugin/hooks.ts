@@ -120,15 +120,18 @@ export function frameProblem(recs: any[], frame: any, afterTs = ""): string | nu
 /** A *valid, grounded, unspent* frame at/after `afterTs`. */
 function frameAfter(recs: any[], afterTs: string): boolean {
   const ts = (r: any) => String(r.ts ?? "")
-  const refutedAfter = (t: string) => recs.some((r) => r.kind === "verdict" && r.claim === "refuted" && ts(r) >= t)
+  const terminal = (t: string) =>
+    recs.some((r) => r.kind === "verdict" && (r.claim === "refuted" || r.claim === "inconclusive") && ts(r) >= t)
   return recs.some(
-    (r) => r.kind === "frame" && ts(r) >= afterTs && !refutedAfter(ts(r)) && frameProblem(recs, r, afterTs) === null,
+    (r) => r.kind === "frame" && ts(r) >= afterTs && !terminal(ts(r)) && frameProblem(recs, r, afterTs) === null,
   )
 }
 
-/** The frame gate: the front half recorded, with the baseline actually run. */
+/** Any grounded frame (even one spent by a refutation — the drafter may write up a
+ *  negative result). */
 function hasFrame(root: string, stateDir: string): boolean {
-  return frameAfter(readProv(root, stateDir), "")
+  const recs = readProv(root, stateDir)
+  return recs.some((r) => r.kind === "frame" && frameProblem(recs, r, "") === null)
 }
 function hasCurrentFrame(root: string, stateDir: string): boolean {
   const recs = readProv(root, stateDir)

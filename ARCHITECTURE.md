@@ -83,7 +83,11 @@ independent implement → oracle → falsify → verify → write up**:
   `gap/novelty/sources/hypothesis/falsification/baseline/milestones`, with a `lit`
   note and a captured `run`/`run_tests` **matching `params.baseline.cmd`** predating
   it (`limits.require_frame`). `record` rejects an ungrounded frame at write time. A
-  `refuted` verdict spends the frame, forcing a re-frame. The drafter is carved out.
+  `refuted` or `inconclusive` verdict spends the frame, forcing a re-frame. The
+  drafter is carved out (it may write up a negative result).
+- **Replication gate**: a PASS verdict requires an `oracle` record with
+  `params.seeds` (>=2), so a numeric result cannot PASS on a single seed
+  (`limits.require_replication`). The checker reports mean ± spread.
 - **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec exists.
 - **Confirm gate**: the `implementer` cannot write until the plan is `confirmed`
   (`limits.require_confirm`).

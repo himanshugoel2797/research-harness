@@ -17,7 +17,8 @@ Do exactly this:
    the existing implementation, an analytic limit, or a measured value. It must
    **not** have been written by the solver.
 3. **Build the fixture** — the concrete inputs: real parameters/settings, sizes,
-   and how the data is produced. Fix the seed. The fixture is what makes the
+   and how the data is produced. Fix a **list of seeds** (>=2) and report each check
+   as mean ± spread across them, not a single run. The fixture is what makes the
    numbers exist.
 4. **Run both on the identical fixture** — reference and candidate — and compare
    the quantities the reference produces, within a stated tolerance. **Compare the
@@ -36,6 +37,6 @@ implementation. Run everything; report each check with its command, result, and
 tolerance.
 
 End with exactly one line: `ORACLE: PASS` or `ORACLE: FAIL`, then the commands and
-results. Record the oracle scripts for provenance:
-`record({ kind: "oracle", outputs: [<script paths>], params: { seed: <held-out seed> } })`.
-Ground every number in the fixture — never "the function is the oracle".
+results. Record the oracle scripts and the seed list for provenance:
+`record({ kind: "oracle", outputs: [<script paths>], params: { seeds: [<seeds>] } })`
+(a PASS needs >=2 seeds). Ground every number in the fixture — never "the function is the oracle".

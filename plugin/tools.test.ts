@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test"
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -23,7 +23,7 @@ function setup(root: string) {
   const cfg = {
     root,
     paths: { writeRoots: [], roleWriteRoots: {}, stateDir: ".research" },
-    limits: { runGateSeconds: 60 },
+    limits: { runGateSeconds: 60, requireReplication: true },
     env: { python: "python3", test: ["true"] },
   } as unknown as ResearchConfig
   registerTools(ctx, cfg)
@@ -41,6 +41,7 @@ test("record and verdict append provenance with a tree_hash", async () => {
   // produced run logs that the verdict will cite
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log") }) + "\n")
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2] } }, c("checker"))
   await tools.verdict.execute(
     { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log"), note: "ok" },
     c(),
@@ -90,6 +91,7 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
   writeFileSync(join(root, "n.log"), "FAIL")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log") }) + "\n")
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2] } }, c("checker"))
   await tools.verdict.execute(
     { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") },
     c(),
@@ -109,6 +111,22 @@ test("record rejects an ungrounded frame; accepts a grounded one", async () => {
   await tools.run.execute({ command: "true" }, c()) // captured baseline run (argv ["true"])
   const ok = await tools.record.execute({ kind: "frame", params }, c())
   expect(String(ok.content)).toContain("recorded")
+})
+
+test("verdict pass requires an oracle record with >=2 seeds", async () => {
+  const root = mkd(join(tmpdir(), "rh-repl-"))
+  const { tools, cfg } = setup(root)
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "o.log"), "x")
+  writeFileSync(join(root, "n.log"), "y")
+  appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
+  appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log") }) + "\n")
+  const v = { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") }
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/seeds/)
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1] } }, c("checker"))
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/seeds/)
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2] } }, c("checker"))
+  await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
 })
 
 test("log reads a captured file", async () => {  const root = mkd(join(tmpdir(), "rh-log-"))

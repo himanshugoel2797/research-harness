@@ -88,8 +88,9 @@ switch to the agent and describe the task; it delegates to subagents.
 stated a falsifiable hypothesis, and decomposed the task into milestones —
 `record`ed as a `frame` that must carry those fields, with the `lit` note and a
 captured `run` **matching the frame's `baseline.cmd`** predating it. And no
-implementation until you confirm the plan. A **refuted** verdict spends the frame,
-so the agent must re-frame with a new hypothesis before continuing. That is what
+implementation until you confirm the plan. A **refuted** or **inconclusive** verdict
+spends the frame — the agent re-frames with a new hypothesis, or replicates — and a
+PASS needs the oracle to have run **≥2 seeds** (mean ± spread), not one. That is what
 stops the agent from reading the code, guessing an interpretation, and building on it.
 
 **The one thing to get right: the oracle** — and the `implementer` must not have
@@ -297,6 +298,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "require_spec": true,                  // spec-before-code gate
         "require_frame": true,                 // frame-before-spec gate (lit+baseline)
         "require_confirm": true,               // confirm the plan before implementing
+        "require_replication": true,           // a PASS needs >=2 seeds (mean ± spread)
         "require_verdict": true,               // nudge if idle with no PASS
         "freeze_spec": true                    // only the architect may revise a spec
       } }

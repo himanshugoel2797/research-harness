@@ -331,6 +331,23 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
               throw new Error(`verdict pass requires ${name} to be a produced run log`)
             }
           }
+          // Replication: a pass needs an oracle that ran >=2 seeds.
+          if (cfg.limits.requireReplication) {
+            let oracles: any[] = []
+            try {
+              oracles = readFileSync(provPath, "utf8")
+                .split("\n")
+                .filter(Boolean)
+                .map((l) => JSON.parse(l))
+                .filter((r) => r.kind === "oracle")
+            } catch {}
+            const seeds = oracles.at(-1)?.params?.seeds
+            if (!Array.isArray(seeds) || seeds.length < 2) {
+              throw new Error(
+                "verdict pass requires an `oracle` record with params.seeds (>=2) — replicate, don't PASS on one seed (require_replication=false to skip)",
+              )
+            }
+          }
         }
         let outOfScope: string[] = []
         try {
@@ -425,6 +442,14 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
               .at(-1) ?? ""
           const prob = frameProblem(recs, { ts, params: input.params }, lastPass)
           if (prob) throw new Error(`frame not grounded: ${prob} — the frame opens the gate only once its fields, a \`lit\` note, and a matching baseline run are recorded`)
+        }
+        if (kind === "oracle" && cfg.limits.requireReplication) {
+          const seeds = (input.params as any)?.seeds
+          if (!Array.isArray(seeds) || seeds.length < 1) {
+            throw new Error(
+              "oracle needs params.seeds: a list of seeds so the result is replicated (mean ± spread); a verdict PASS needs >=2 (require_replication=false to skip)",
+            )
+          }
         }
         const rec = {
           ts,

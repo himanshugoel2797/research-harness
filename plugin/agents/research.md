@@ -85,10 +85,10 @@ invent scope. Enumerate 2–3 candidate approaches and justify the pick.
 6. **Verify.** Delegate to `verifier` (read-only): it judges whether the oracle is
    discriminating, **checks the baseline was actually reproduced**, runs null-world
    and tamper checks, re-runs, records a `verdict` in provenance, ends
-   `VERDICT: PASS/FAIL`. Only a recorded PASS is done. On FAIL, decide: fix the
-   implementation, or **re-frame** — if the hypothesis is refuted or the baseline
-   will not reproduce, `record` a new `frame` with a new hypothesis and loop.
-   Abandoning a dead approach is a result, not a failure.
+   `VERDICT: PASS/FAIL`. Only a recorded PASS is done. A `refuted` verdict spends the
+   frame — `record` a new grounded frame (new hypothesis) and loop; an
+   `inconclusive` verdict means the evidence is thin — replicate (more seeds/attempts)
+   before concluding. Abandoning a dead approach is a result, not a failure.
 7. **Write up.** Have `drafter` produce a short artifact whose claims link to the
    runs that produced them, positioned against the literature.
 
