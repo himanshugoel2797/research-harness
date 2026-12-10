@@ -927,6 +927,19 @@ test("parity match requires the candidate to match the external anchor", async (
   ).rejects.toThrow(/match|disagree/)
 })
 
+test("the anchor tool flags a program created after the spec (name-before-create)", async () => {
+  const root = mkd(join(tmpdir(), "rh-anchorlate-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  addSignoff(p)
+  const ext = join(tmpdir(), `rh-ext-${Date.now()}-${Math.floor(Math.random() * 1e6)}.py`)
+  // the spec names an external script that does not exist yet
+  await tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd: ["python", ext], parse: "(\\d+)", source: "t", tol: 1 } } }, c("architect"))
+  writeFileSync(ext, "print(5)\n")
+  await expect(tools.anchor.execute({}, c("verifier"))).rejects.toThrow(/shim/)
+})
+
 test("a repo-shim anchor cmd is rejected (use a pre-existing program)", async () => {
   const root = mkd(join(tmpdir(), "rh-shim-"))
   const { tools, cfg } = setup(root)
@@ -992,7 +1005,9 @@ test("a declared held-out prediction is required and must be produced", async ()
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/prediction/)
   const r = await tools.run.execute({ command: "echo", args: ["predicted", "9.9"] }, c())
   const plp = JSON.parse(String(r.content)).log_path
-  w({ kind: "fit", params: { coordinate: "low-x", params: { a: 1 } } })
+  const rf = await tools.run.execute({ command: "echo", args: ["fit", "a=1"] }, c())
+  const flp = JSON.parse(String(rf.content)).log_path
+  w({ kind: "fit", params: { coordinate: "low-x", params: { a: 1 }, log_path: flp } })
   w({ kind: "prediction", params: { value: 9.9, log_path: plp, frozen: { a: 1 } } })
   await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
 })

@@ -379,9 +379,13 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       if (!prun) return "the prediction must be a produced run (its log_path is not a run)"
       if (!logHasNumber(cfg.root, plp, pr.params?.value)) return "the predicted value must appear as a number in its run log"
       const fit = recs.filter((r) => r.kind === "fit" && ts(r) >= specTs).at(-1)
-      if (!fit) return "spec.params.prediction is set — record the fit ({kind:'fit', params:{coordinate, params}}) whose parameters the prediction froze"
+      if (!fit) return "spec.params.prediction is set — record the fit ({kind:'fit', params:{coordinate, params, log_path}}) whose parameters the prediction froze"
       if (String(fit.params?.coordinate) !== String(spec.params.prediction.fit_coordinate))
         return "the fit record's coordinate must equal spec.prediction.fit_coordinate"
+      const flp = String(fit.params?.log_path ?? "")
+      if (!flp || !existsSync(resolve(cfg.root, flp))) return "the fit's log_path must be a produced run"
+      if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, flp)))
+        return "the fit must be a produced run (its log_path is not a run)"
       if (!pr.params?.frozen || canon(pr.params.frozen) !== canon(fit.params?.params))
         return "the prediction's frozen params must equal the fit record's params — otherwise it is a refit"
       const truth = Number(spec.params.prediction.truth)
@@ -631,6 +635,10 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         if (!src || !Array.isArray(src.cmd) || !src.cmd.length)
           throw new Error(`spec.params.${field} must carry a cmd (argv) — the external ${which} program`)
         const argv = src.cmd.map(String)
+        // Re-check at run time: a program created after the spec (name-before-create)
+        // is now visible, so a shim can't slip through the spec-time check.
+        const shim = anchorShimProblem(argv, cfg.root)
+        if (shim && !src.shim) throw new Error(`${shim}`)
         await ctx.permission.assert({
           sessionID: context.sessionID,
           agent: context.agent,
@@ -669,6 +677,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           values,
           source: src.source,
           cmd: argv,
+          shim: !!shim,
           log_path: res.logPath,
           tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
         })
@@ -1071,6 +1080,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         if (kind === "fit") {
           if (!String(p.coordinate ?? "").trim()) throw new Error("fit needs params.coordinate (where the parameters were fit)")
           if (!p.params || typeof p.params !== "object" || !Object.keys(p.params).length) throw new Error("fit needs params.params (the fitted parameters)")
+          if (!p.log_path) throw new Error("fit needs params.log_path (a produced run whose log reports the fit)")
         }
         // A verdict written through `record` must clear the same gate as the `verdict`
         // tool, or the gate is bypassable.
