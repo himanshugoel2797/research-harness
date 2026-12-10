@@ -2004,3 +2004,58 @@ test("a reference that just relays its argument is flagged (unless allow_relay)"
   const allowed = await mk(true)
   await expect(allowed.tools.verdict.execute(v(allowed.root), c())).resolves.toBeDefined()
 })
+
+test("the reference_independent attestation veto (false) rejects", async () => {
+  const root = mkd(join(tmpdir(), "rh-refveto-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  addSpec(p, root)
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  addControl(p, root)
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
+  verifierRerun(p, root)
+  await expect(
+    tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: { ...ATT, reference_independent: false } }, c()),
+  ).rejects.toThrow(/not independent/)
+})
+
+test("a property baseline must be measured (appear in a produced log)", async () => {
+  const mk = async (baseInLog: boolean) => {
+    const root = mkd(join(tmpdir(), "rh-propmb-"))
+    const { tools, cfg } = setup(root)
+    const p = statePaths(cfg).provPath
+    mkdirSync(join(root, ".research", "prov"), { recursive: true })
+    const ref = join(root, "ref.py")
+    writeFileSync(ref, "r")
+    appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
+    appendFileSync(p, JSON.stringify({ kind: "anchor", agent: "verifier", values: [1], source: "t", cmd: ["true"] }) + "\n")
+    appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "resource", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 0.1, properties: [{ name: "mem", baseline: 1000 }], external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" } } }) + "\n")
+    writeFileSync(join(root, "f.log"), "1.0")
+    writeFileSync(join(root, "a.log"), baseInLog ? "result 2.0\nmem 800\nbaseline 1000" : "result 2.0\nmem 800")
+    writeFileSync(join(root, "b.log"), "result 2.0\nmem 800")
+    const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+    w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+    addBaseline(p, root, "true", [1.0, 1.0])
+    w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+    w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+    for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+    addControl(p, root)
+    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01, properties: { mem: 800 } } }, c("checker"))
+    verifierRerun(p, root)
+    return { tools, root }
+  }
+  const v = (root: string) => ({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT })
+  const missing = await mk(false)
+  await expect(missing.tools.verdict.execute(v(missing.root), c())).rejects.toThrow(/baseline/)
+  const present = await mk(true)
+  await expect(present.tools.verdict.execute(v(present.root), c())).resolves.toBeDefined()
+})

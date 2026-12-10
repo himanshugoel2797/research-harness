@@ -446,10 +446,13 @@ function oracleGate(
   if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && (r.argv ?? []).some((t: any) => basename(String(t)) === basename(String(ref)))))
     return { problem: "the reference must be *executed* — a produced run whose argv contains it, not just cited", ctx: null }
   if (!spec.params.allow_relay) {
-    const refRuns = recs.filter((r) => (r.kind === "run" || r.kind === "run_tests") && (r.argv ?? []).some((t: any) => basename(String(t)) === basename(String(ref))))
-    const refRun = refRuns.at(-1)
-    if (refRun && argvRelaysResult(refRun.argv, refMean))
-      return { problem: "the reference relays its argument (e.g. it just prints the value passed in) — it must *compute* the number", ctx: null }
+    const refLogs = ((cand.params.reference_logs as any[]) ?? []).map((l) => resolve(cfg.root, String(l)))
+    const refResults = ((cand.params.reference_results as any[]) ?? []).map(Number)
+    for (let i = 0; i < refLogs.length; i++) {
+      const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === refLogs[i])
+      if (run && argvRelaysResult(run.argv, refResults[i]))
+        return { problem: "the reference relays its argument (it just prints the value passed in) — it must *compute* the number", ctx: null }
+    }
   }
   // Reference independence: the verifier's attestation *overrides* the text heuristic;
   // `false` is a veto; absent → the heuristic governs. The architect can also clear it.
@@ -546,10 +549,14 @@ function effectProblem(
     if (!Number.isFinite(val)) return `spec declares property \`${pr.name}\` — record its measured value in oracle.params.properties.${pr.name}`
     const base = Number(pr.baseline)
     const bound = Math.min(Number.isFinite(Number(pr.max)) ? Number(pr.max) : Infinity, Number.isFinite(base) ? base : Infinity)
-    if (vacuous(bound, val, 0, cfg.limits.vacuousFactor))
+    const eps = (x: number) => Math.max(1e-9, Math.abs(x) * 1e-9)
+    const inALog = (x: number) => (cand.params.logs as any[]).some((l) => logHasNumberWithin(cfg.root, String(l), x, eps(x)))
+    // Guard the *binding* comparison (the baseline when present), so an inflated declared
+    // baseline is caught rather than masked by a smaller `max`.
+    if (vacuous(Number.isFinite(base) ? base : bound, val, 0, cfg.limits.vacuousFactor))
       return `property \`${pr.name}\` bound (${bound}) is far larger than the value (${val}) — the bound is vacuous`
-    if (!(cand.params.logs as any[]).some((l) => logHasNumberWithin(cfg.root, String(l), val, Math.max(1e-9, Math.abs(val) * 1e-9))))
-      return `property \`${pr.name}\` (${val}) must appear in a produced seed log — it must be measured`
+    if (!inALog(val)) return `property \`${pr.name}\` (${val}) must appear in a produced seed log — it must be measured`
+    if (Number.isFinite(base) && !inALog(base)) return `property \`${pr.name}\` baseline (${base}) must appear in a produced log — it must be measured`
     if (val > bound) return `property \`${pr.name}\` (${val}) exceeds its bound (${bound}) — the change does not meet the spec`
     if (Number.isFinite(base) && !(val < base)) return `property \`${pr.name}\` (${val}) is not below its baseline (${base}) — the resource was not cut`
   }
@@ -1396,7 +1403,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (!TASK_CLASSES.includes(String(p.task_class)))
             throw new Error(`params.task_class must be one of ${TASK_CLASSES.join("|")} (got "${p.task_class}")`)
           if (String(p.task_class) === "resource" && !(Array.isArray(p.properties) && p.properties.length))
-            throw new Error("a `resource` task must declare params.properties:[{name,max,baseline?}] — the resource bound is the point")
+            throw new Error("a `resource` task must declare params.properties:[{name, max|baseline}] — the resource bound is the point")
           if (!Number.isFinite(tolScaled(p.tolerances, 1)))
             throw new Error("spec params.tolerances must be a number or an object with a numeric `rel`/`abs`")
           // The external anchor: correctness is bound outside the repo (unless exempted).

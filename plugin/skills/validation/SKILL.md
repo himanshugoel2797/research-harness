@@ -22,6 +22,8 @@ numbers. State the tolerance and why it is acceptable.
 ## By task class (pick the recipe; not every task is numeric)
 
 - **numeric** — the tiers above (analytic limit, exact-vs-approx, convergence, UQ).
+- **resource** — a measured cost/memory/error bound (`properties`), cut below the
+  reproduced baseline while correctness (`results`) is held — two quantities, not one.
 - **refactor** — parity on small cases **plus** unchanged API surface and a diff
   limited to the spec's files; the new method's *advantage* needs a structural check.
 - **security** — a PoC that fails **after** and passes **before**; the reference
