@@ -42,9 +42,10 @@ tolerance.
 End with exactly one line: `ORACLE: PASS` or `ORACLE: FAIL`, then the commands and
 results. Record the oracle scripts and the per-seed outcomes **and the run log of
 each seed run** for provenance:
-`record({ kind: "oracle", outputs: [<script paths>], params: { cmd: [<the oracle command>], seeds: [<seeds>], results: [<one numeric outcome per seed>], logs: [<run log_path per seed>] } })`
-(a PASS needs >=2; `cmd` is required; seeds and logs must be distinct; each `logs`
-entry must be a log a `run` actually produced *by `cmd`* and must contain that result;
-if the seeds give identical results, state `params.tolerance` **and** pass the seed to
-the command so the runs are distinct invocations). Ground every number in the fixture —
-never "the function is the oracle".
+`record({ kind: "oracle", outputs: [<script paths>], params: { cmd: [<the spec's oracle_cmd>], reference: [<the spec's trusted reference>], seeds: [<seeds>], results: [<one numeric outcome per seed>], logs: [<run log_path per seed>] } })`
+(a PASS needs >=2; `cmd` and `reference` are required and must match the spec; seeds
+and logs must be distinct; each `logs` entry must be a log a `run` actually produced
+*by `cmd`* and must contain that result; `params.tolerance` must not exceed the spec's
+tolerances; if the seeds give identical results, pass the seed to the command so the
+runs are distinct invocations). Ground every number in the fixture — never "the
+function is the oracle".

@@ -137,14 +137,27 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     if (prob) return `verdict requires a fresh \`oracle\` record (after the last spec/verdict): ${prob}`
     const candLogs = (cand.params.logs as any[]).map((l) => resolve(cfg.root, String(l)))
     if (!candLogs.includes(resolve(cfg.root, ol))) return "oracle_log must be one of the fresh oracle's own params.logs (not an unrelated run)"
-    // The oracle must run the command the *spec* named.
+    // The oracle must run the command the *spec* named, against the spec's reference,
+    // within the spec's tolerances — the executed oracle is the written contract.
     const spec = recs.filter((r) => r.kind === "spec").at(-1)
-    if (spec?.params?.oracle_cmd) {
-      const scmd = Array.isArray(spec.params.oracle_cmd) ? spec.params.oracle_cmd.join(" ") : String(spec.params.oracle_cmd)
-      const ccmd = Array.isArray(cand.params.cmd) ? cand.params.cmd.join(" ") : String(cand.params.cmd ?? "")
-      if (!(norm(ccmd) === norm(scmd) || argvMatches(ccmd, scmd.split(" ")) || argvMatches(scmd, ccmd.split(" "))))
-        return `the oracle cmd (\`${ccmd}\`) does not match the spec's oracle_cmd (\`${scmd}\`) — the oracle must run the specified command`
-    }
+    if (!spec) return "no spec record — record({kind:'spec', params:{task_class, files, reference, oracle_cmd, tolerances}}); the oracle is bound to the contract"
+    const scmd = Array.isArray(spec.params.oracle_cmd) ? spec.params.oracle_cmd.join(" ") : String(spec.params.oracle_cmd ?? "")
+    const ccmd = Array.isArray(cand.params.cmd) ? cand.params.cmd.join(" ") : String(cand.params.cmd ?? "")
+    if (norm(ccmd) !== norm(scmd)) return `the oracle cmd (\`${ccmd}\`) does not match the spec's oracle_cmd (\`${scmd}\`) — the oracle must run the specified command`
+    const ref = cand.params?.reference
+    if (!ref || !existsSync(resolve(cfg.root, String(ref)))) return "the oracle must cite the spec's trusted reference (params.reference, an existing path)"
+    if (spec.params.reference && resolve(cfg.root, String(ref)) !== resolve(cfg.root, String(spec.params.reference)))
+      return "the oracle's reference must be the spec's reference"
+    const files: string[] = Array.isArray(spec.params.files) ? spec.params.files : []
+    const refRel = relative(cfg.root, resolve(cfg.root, String(ref))).replace(/^\.\//, "")
+    if (files.some((f) => {
+      const n = relative(cfg.root, resolve(cfg.root, String(f))).replace(/^\.\//, "").replace(/\/$/, "")
+      return n !== "" && (refRel === n || refRel.startsWith(n + "/"))
+    }))
+      return "the oracle's reference is under the spec's files — it may be the solver's own code, not a trusted reference"
+    const stol = Number(spec.params.tolerances)
+    if (Number.isFinite(stol) && cand.params.tolerance != null && !(Number(cand.params.tolerance) <= stol))
+      return `the oracle tolerance (${cand.params.tolerance}) exceeds the spec's tolerances (${stol}) — the bound is the contract`
     // The oracle's seed runs must have executed on the current tree.
     for (const l of cand.params.logs as any[]) {
       const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))

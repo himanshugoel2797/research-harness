@@ -97,12 +97,14 @@ independent implement → oracle → falsify → verify → write up**:
   checks the per-seed results and logs.
 - **Verdict gate** (both the `verdict` tool and `record({kind:"verdict"})`): a
   concluding verdict needs a **grounded frame** (no frame ⇒ no baseline comparison),
-  a fresh oracle on the *current tree* (a stale `tree_hash` is rejected; the oracle
-  must name its `cmd` and its seed runs must execute it), whose cited `oracle_log` is
-  one of the oracle's own seed logs, plus a `negative_control_log` that *actually
-  failed* on the current tree. The effect test is claim-aware: `supported` must beat
-  the noise in the frame's direction (an opposite effect is not rescued by tolerance),
-  `refuted` must be opposite, `inconclusive` must be within the noise.
+  a **spec record** whose contract binds the oracle (the oracle `cmd` must equal
+  `spec.oracle_cmd`, cite `spec.reference`, and its tolerance must not exceed
+  `spec.tolerances`), a fresh oracle on the *current tree* (a stale `tree_hash` is
+  rejected), whose cited `oracle_log` is one of the oracle's own seed logs, plus a
+  `negative_control_log` that *actually failed* on the current tree. The effect test is
+  claim-aware: `supported` must beat the noise in the frame's direction (an opposite
+  effect is not rescued by tolerance), `refuted` must be opposite, `inconclusive` must
+  be within the noise.
 - **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec exists.
   A `spec` record must carry `params.task_class`, `params.files`, `params.reference`,
   `params.oracle_cmd`, `params.tolerances` — and the fresh oracle's `cmd` must match
