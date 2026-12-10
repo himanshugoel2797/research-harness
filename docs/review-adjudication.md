@@ -60,6 +60,21 @@ accepted as a signal:
 Accepted (recorded, not a code gate): `out_of_scope` (the verifier prompt acts on it);
 `metrics`/`outputs`/`note`/`hardware`/`source` (human provenance, no evaluator).
 
+## Patterns checked (from the review history)
+
+| Pattern | Status |
+| --- | --- |
+| a gate that cannot change the outcome | unified the vacuity guards; checked for dead branches |
+| a measure recorded but unused | fixed (`noise`); accepted as provenance (`hardware`/`metrics`/`outputs`/`note`/`source`) |
+| an invariant asserted in prose, not enforced | checked: oracle authorship + `alternatives` remain prose (inherent); anchor/predates/cross-check now enforced |
+| a heuristic with no override (unescaped false-reject) | fixed: `allow_relay`; others have `shim`/`reference_independent`/`held_out.header` |
+| "not measured" confused with "measured zero" | fixed: `duration_s`, and spread 0 → declared floor |
+| a silent skip (optional check passes when input absent) | fixed: `max_seconds` now requires `duration_s` |
+| a `?? true` default making a check vacuous | checked — the remaining ones are under explicit exemptions |
+| an untethered magic constant | unified to one named `VACUOUS` bound, tied to the observed noise |
+| two gates that can contradict | fixed earlier (`isDoneVerdict`/`lastDone`; the checker anchor fallback) |
+| a terminal state that can't be exited | fixed: the `maxAttempts` message now says "re-frame" |
+
 ## Fixed
 
 | Item | Commit |
