@@ -35,6 +35,13 @@ function readCache(path: string): Record<string, any> {
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ")
 
+/** Canonical JSON (sorted keys) so two parameter blobs compare structurally. */
+function canon(x: any): string {
+  if (Array.isArray(x)) return "[" + x.map(canon).join(",") + "]"
+  if (x && typeof x === "object") return "{" + Object.keys(x).sort().map((k) => JSON.stringify(k) + ":" + canon(x[k])).join(",") + "}"
+  return JSON.stringify(x)
+}
+
 /** Sample standard deviation (n-1); 0 for n<2. A better noise floor than a range. */
 function std(xs: number[]): number {
   const n = xs.length
@@ -57,13 +64,25 @@ function anchorShimProblem(cmd: string[], root: string): string | null {
   }
   const SYSTEM = ["/usr", "/bin", "/sbin", "/opt", "/lib", "/lib64", "/etc"]
   const isRepoFile = (p: string) => underRoot(p) && existsSync(resolve(root, p))
+  const which = (p: string): string | null => {
+    if (p.includes("/")) {
+      const abs = resolve(root, p)
+      return existsSync(abs) ? abs : null
+    }
+    for (const d of (process.env.PATH ?? "").split(":")) {
+      if (!d) continue
+      const c = join(d, p)
+      if (existsSync(c)) return c
+    }
+    return null
+  }
   const isAgentProgram = (p: string) => {
     if (!p || p.startsWith("-")) return false
-    const abs = resolve(root, p)
-    if (!existsSync(abs)) return false // a bare name not in the repo -> a PATH program
-    if (underRoot(p)) return true
-    if (SYSTEM.some((s) => abs === s || abs.startsWith(s + "/"))) return false
-    return true // outside the repo and outside system dirs -> agent-writable
+    if (isRepoFile(p)) return true // a repo file
+    const abs = which(p)
+    if (!abs) return false // not resolvable -> assume a program
+    if (SYSTEM.some((s) => abs === s || abs.startsWith(s + "/"))) return false // a system binary
+    return true // resolvable but outside system dirs (/tmp, ~/bin) -> agent-writable
   }
   if (isAgentProgram(prog)) return `the anchor program \`${prog}\` is agent code — a shim (use a pre-existing program on PATH, or set shim:true)`
   const args = cmd.slice(1)
@@ -359,7 +378,12 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       const prun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, plp))
       if (!prun) return "the prediction must be a produced run (its log_path is not a run)"
       if (!logHasNumber(cfg.root, plp, pr.params?.value)) return "the predicted value must appear as a number in its run log"
-      if (!pr.params?.frozen || !Object.keys(pr.params.frozen).length) return "the prediction must record the frozen fit parameters (params.frozen) — otherwise it is a refit"
+      const fit = recs.filter((r) => r.kind === "fit" && ts(r) >= specTs).at(-1)
+      if (!fit) return "spec.params.prediction is set — record the fit ({kind:'fit', params:{coordinate, params}}) whose parameters the prediction froze"
+      if (String(fit.params?.coordinate) !== String(spec.params.prediction.fit_coordinate))
+        return "the fit record's coordinate must equal spec.prediction.fit_coordinate"
+      if (!pr.params?.frozen || canon(pr.params.frozen) !== canon(fit.params?.params))
+        return "the prediction's frozen params must equal the fit record's params — otherwise it is a refit"
       const truth = Number(spec.params.prediction.truth)
       const ptol = Number(spec.params.prediction.tol)
       if (Math.abs(Number(pr.params?.value) - truth) > ptol)
@@ -1043,6 +1067,10 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (p.value == null || !Number.isFinite(Number(p.value))) throw new Error("prediction needs a numeric params.value (the predicted held-out outcome)")
           if (!p.log_path) throw new Error("prediction needs params.log_path (a produced run whose log reports the value)")
           if (!p.frozen || typeof p.frozen !== "object" || !Object.keys(p.frozen).length) throw new Error("prediction needs params.frozen (the fit-coordinate parameters, applied unchanged)")
+        }
+        if (kind === "fit") {
+          if (!String(p.coordinate ?? "").trim()) throw new Error("fit needs params.coordinate (where the parameters were fit)")
+          if (!p.params || typeof p.params !== "object" || !Object.keys(p.params).length) throw new Error("fit needs params.params (the fitted parameters)")
         }
         // A verdict written through `record` must clear the same gate as the `verdict`
         // tool, or the gate is bypassable.

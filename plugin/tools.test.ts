@@ -992,6 +992,7 @@ test("a declared held-out prediction is required and must be produced", async ()
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/prediction/)
   const r = await tools.run.execute({ command: "echo", args: ["predicted", "9.9"] }, c())
   const plp = JSON.parse(String(r.content)).log_path
+  w({ kind: "fit", params: { coordinate: "low-x", params: { a: 1 } } })
   w({ kind: "prediction", params: { value: 9.9, log_path: plp, frozen: { a: 1 } } })
   await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
 })
