@@ -128,7 +128,7 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
           .filter((r) => r.kind === "run" || r.kind === "run_tests" || r.kind === "shell")
           .map((r) => String(r.ts ?? ""))
           .sort()
-        // A verdict is terminal when it PASSes (or refutes) — but an `inconclusive`
+        // A verdict is terminal when it PASSes (or refutes) — but an `undetermined`
         // one is not done (the frame is kept to replicate). One shared predicate.
         const passTs = recs
           .filter(isDoneVerdict)

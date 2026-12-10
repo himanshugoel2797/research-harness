@@ -338,7 +338,7 @@ test("attempt budget bounds the undetermined→replicate loop", async () => {
   await expect(tools.verdict.execute(und(2), c())).rejects.toThrow(/budget/)
 })
 
-test("after an inconclusive verdict, a new frame may reuse the lit/run (record uses lastDone)", async () => {
+test("after an undetermined verdict, a new frame may reuse the lit/run (record uses lastDone)", async () => {
   const root = mkd(join(tmpdir(), "rh-inconframe-"))
   const { tools, cfg } = setup(root)
   await tools.record.execute({ kind: "lit", agent: "scout", params: { sources: ["s"] } }, c("scout"))
@@ -347,7 +347,7 @@ test("after an inconclusive verdict, a new frame may reuse the lit/run (record u
   const log = JSON.parse(String(r.content)).log_path
   const frame = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "echo 0", result: "0", log }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" }
   await tools.record.execute({ kind: "frame", params: frame }, c())
-  appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "verdict", pass: true, claim: "inconclusive", agent: "verifier" }) + "\n")
+  appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "verdict", pass: true, claim: "undetermined", agent: "verifier" }) + "\n")
   await expect(tools.record.execute({ kind: "frame", params: frame }, c())).resolves.toBeDefined()
 })
 
@@ -582,7 +582,7 @@ test("a concluding verdict needs a grounded frame", async () => {
   ).rejects.toThrow(/frame/)
 })
 
-test("a null result is inconclusive, not refuted", async () => {
+test("a null result is reproduced, not refuted", async () => {
   const root = mkd(join(tmpdir(), "rh-null-"))
   const { tools, cfg } = setup(root)
   const p = statePaths(cfg).provPath
@@ -602,7 +602,7 @@ test("a null result is inconclusive, not refuted", async () => {
   await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.98, 1.02], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [0.98, 1.02], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.98, 1.02]) } }, c("checker"))
   const v = (claim: string) => ({ pass: true, claim, oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") })
   await expect(tools.verdict.execute(v("refuted"), c())).rejects.toThrow(/support/)
-  await expect(tools.verdict.execute(v("inconclusive"), c())).resolves.toBeDefined()
+  await expect(tools.verdict.execute(v("reproduced"), c())).resolves.toBeDefined()
 })
 
 test("a spec must carry its contract fields", async () => {
@@ -1291,4 +1291,38 @@ test("a directional refuted needs the candidate to match the reference", async (
   // candidate matches the reference (0.0) but the effect is the wrong way -> a sound refutation
   const match = await mk([0.0, 0.0], [0.0, 0.0])
   await expect(match.tools.verdict.execute({ ...verdict(match.root), parity: "match" }, c())).resolves.toBeDefined()
+})
+
+test("a diverge verdict (overturn) is reachable when the candidate sides with the anchor", async () => {
+  const root = mkd(join(tmpdir(), "rh-diverge-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  const ref = join(root, "ref.py")
+  writeFileSync(ref, "r")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
+  // a 2-point anchor curve (5,6); the reference (1.0) is off it; the candidate (5.5) sides with it
+  appendFileSync(p, JSON.stringify({ kind: "anchor", agent: "verifier", values: [5, 6], source: "t", cmd: ["true"] }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 0.5, min_effect: 0.1, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 0.5 }, reference_source_exempt: { reason: "t" } } }) + "\n")
+  writeFileSync(join(root, "f.log"), "1.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+  const seeds = [5.4, 5.5, 5.6]
+  const logs = ["a", "b", "c"].map((x, i) => {
+    const lp = join(root, `${x}.log`)
+    writeFileSync(lp, `result ${seeds[i]}`)
+    w({ kind: "run", log_path: lp, argv: ["true", x], exit_code: 0 })
+    return lp
+  })
+  writeFileSync(join(root, "control.log"), "ORACLE: FAIL")
+  w({ kind: "run", log_path: join(root, "control.log"), argv: ["true"], exit_code: 1 })
+  writeFileSync(join(root, "cross.log"), "cross 5.5")
+  w({ kind: "run", log_path: join(root, "cross.log"), argv: ["cross.py"], exit_code: 0 })
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2, 3], results: seeds, logs, reference_results: [1.0, 1.0, 1.0], reference_logs: refRuns(p, root, [1.0, 1.0, 1.0]) } }, c("checker"))
+  await expect(
+    tools.verdict.execute({ pass: true, claim: "supported", parity: "diverge", oracle_log: logs[0], negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
+  ).resolves.toBeDefined()
 })

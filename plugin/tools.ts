@@ -72,9 +72,41 @@ function dataHashes(args: string[], root: string): Record<string, string> {
   return out
 }
 
+/** Files changed since the spec's base commit that are outside the spec's scope —
+ *  informational, recorded on a verdict so the verifier can flag drift. */
+function outOfScopeFiles(cfg: ResearchConfig, recs: any[]): string[] {
+  try {
+    const specs = recs.filter((r) => r.kind === "spec")
+    const spec = specs.filter((r) => r.base_ref).at(-1) ?? specs.at(-1)
+    if (!spec) return []
+    const files: string[] = Array.isArray(spec?.params?.files) ? spec.params.files : []
+    const norm = (s: string) => relative(cfg.root, resolve(cfg.root, String(s))).replace(/^\.\//, "")
+    const inFiles = (p: string) =>
+      files.some((f) => {
+        const n = norm(f)
+        return n === "" || p === n || p.startsWith(n.replace(/\/$/, "") + "/")
+      })
+    const state = cfg.paths.stateDir.replace(/\/$/, "")
+    const specLike = (p: string) => /\.(md|txt|rst|adoc)$/i.test(p) && /spec(s|ification)?/i.test(basename(p))
+    return changedPaths(cfg.root, spec.base_ref).filter(
+      (p) =>
+        !inFiles(p) &&
+        !specLike(p) &&
+        !/(^|\/)specs?(\/|$)/i.test(p) &&
+        !/(^|\/)tests?(\/|$)/i.test(p) &&
+        !/(^|\/)oracle(\/|$)/i.test(p) &&
+        !/^(test|oracle)[_.-]/i.test(basename(p)) &&
+        !/\.log$/i.test(p) &&
+        p !== state &&
+        !p.startsWith(state + "/"),
+    )
+  } catch {
+    return []
+  }
+}
+
 /** Resolve a program token to an absolute path (a repo file, or via PATH). */
-function programPath(p: string, root: string): string | null {
-  if (!p || p.startsWith("-")) return null
+function programPath(p: string, root: string): string | null {  if (!p || p.startsWith("-")) return null
   if (p.includes("/")) {
     const abs = resolve(root, p)
     return existsSync(abs) ? abs : null
@@ -307,7 +339,6 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   const ol = String(input.oracle_log ?? "")
   const nc = String(input.negative_control_log ?? "")
   let claim = String(input.claim ?? "")
-  if (claim === "inconclusive") claim = "reproduced" // legacy alias
   const parity = input.parity ? String(input.parity) : "match"
   const CLAIMS = ["supported", "refuted", "reproduced", "undetermined"]
   if (!CLAIMS.includes(claim)) return `claim must be ${CLAIMS.join("|")} (got "${input.claim}")`
@@ -1119,13 +1150,12 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         type: "object",
         properties: {
           pass: { type: "boolean" },
-          claim: { type: "string", enum: ["supported", "refuted", "reproduced", "undetermined", "inconclusive"], description: "The effect finding vs the baseline (the gate forces it from the evidence)." },
+          claim: { type: "string", enum: ["supported", "refuted", "reproduced", "undetermined"], description: "The effect finding vs the baseline (the gate forces it from the evidence)." },
           parity: { type: "string", enum: ["match", "diverge"], description: "Candidate vs the trusted reference/anchor: match, or a reproduced overturn." },
           seeds_needed: { type: "number", description: "For `undetermined`: the N that would resolve min_effect." },
           oracle_log: { type: "string", description: "log_path of the oracle run the verdict is based on." },
           negative_control_log: { type: "string", description: "log_path of the oracle_cmd failing on a wrong/unchanged solution." },
           cross_check_log: { type: "string", description: "log_path of an *independent* cross-check run (a different command/method)." },
-          cross_check: { description: "Independent cross-check (analytic limit / second implementation / external tool) — object or string." },
           note: { type: "string" },
         },
         required: ["pass", "claim", "parity", "oracle_log", "negative_control_log", "cross_check_log"],
@@ -1149,46 +1179,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         const producedLogs = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
         const prob = verdictProblem(recs, input, cfg, producedLogs)
         if (prob) throw new Error(prob)
-        let outOfScope: string[] = []
-        try {
-          const recs = readFileSync(provPath, "utf8")
-            .split("\n")
-            .filter(Boolean)
-            .map((l) => {
-              try {
-                return JSON.parse(l)
-              } catch {
-                return null
-              }
-            })
-            .filter(Boolean)
-          const specs = recs.filter((r) => r.kind === "spec")
-          const spec = specs.filter((r) => r.base_ref).at(-1) ?? specs.at(-1)
-          const files: string[] = Array.isArray(spec?.params?.files) ? spec.params.files : []
-          const norm = (s: string) => relative(cfg.root, resolve(cfg.root, String(s))).replace(/^\.\//, "")
-          const inFiles = (p: string) =>
-            files.some((f) => {
-              const n = norm(f)
-              return n === "" || p === n || p.startsWith(n.replace(/\/$/, "") + "/")
-            })
-          const state = cfg.paths.stateDir.replace(/\/$/, "")
-          const specLike = (p: string) =>
-            /\.(md|txt|rst|adoc)$/i.test(p) && /(^|[^a-z])spec(s|ification)?([^a-z]|$)|[a-z]spec(s|ification)?([^a-z]|$)/i.test(basename(p))
-          outOfScope = spec
-            ? changedPaths(cfg.root, spec.base_ref).filter(
-                (p) =>
-                  !inFiles(p) &&
-                  !specLike(p) &&
-                  !/(^|\/)specs?(\/|$)/i.test(p) &&
-                  !/(^|\/)tests?(\/|$)/i.test(p) &&
-                  !/(^|\/)oracle(\/|$)/i.test(p) &&
-                  !/^(test|oracle)[_.-]/i.test(basename(p)) &&
-                  !/\.log$/i.test(p) &&
-                  p !== state &&
-                  !p.startsWith(state + "/"),
-              )
-            : []
-        } catch {}
+        const outOfScope = outOfScopeFiles(cfg, recs)
         const rec = {
           ts: new Date().toISOString(),
           kind: "verdict",
@@ -1201,7 +1192,6 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           oracle_log: input.oracle_log,
           negative_control_log: input.negative_control_log,
           cross_check_log: input.cross_check_log,
-          cross_check: input.cross_check,
           note: input.note,
           out_of_scope: outOfScope,
           tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
@@ -1459,6 +1449,19 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           metrics: input.metrics,
           outputs: input.outputs,
           note: input.note,
+          // Keep a `record({kind:"verdict"})` the same shape as the `verdict` tool.
+          ...(kind === "verdict"
+            ? {
+                pass: (p.pass ?? input.pass) === true,
+                claim: p.claim ?? input.claim,
+                parity: p.parity ?? input.parity,
+                seeds_needed: p.seeds_needed ?? input.seeds_needed,
+                oracle_log: p.oracle_log,
+                negative_control_log: p.negative_control_log,
+                cross_check_log: p.cross_check_log,
+                out_of_scope: outOfScopeFiles(cfg, recs),
+              }
+            : {}),
         }
         mkdirSync(dirname(provPath), { recursive: true })
         appendFileSync(provPath, JSON.stringify(rec) + "\n")

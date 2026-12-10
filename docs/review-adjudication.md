@@ -29,6 +29,10 @@ literally instead of the structure being revised:
 | `min_effect` had a bogus lower bound | upper bound only (tiny values just need more seeds) |
 | dead `cache.__runs` counter (per-task counting reads provenance) | removed |
 | checker/critic/verifier docs said "run the anchor" | roles + prompts agree the anchor is `research`/`architect` |
+| `inconclusive` was a legacy alias that duplicated `reproduced` (evidence) and `undetermined` (frame-keeping) | dropped — claims are `supported`/`refuted`/`reproduced`/`undetermined` |
+| the free-text `cross_check` verdict field was stored but never read | dropped (the gate uses `cross_check_log`) |
+| `out_of_scope` was computed inline (re-reading provenance) in the verdict tool only | one `outOfScopeFiles` helper; also recorded by `record({kind:"verdict"})` |
+| `record({kind:"verdict"})` stored a *different record shape* than the `verdict` tool | both store the same flat fields |
 
 ## Fixed
 

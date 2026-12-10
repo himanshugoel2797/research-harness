@@ -93,7 +93,7 @@ independent implement → oracle → falsify → verify → write up**:
   matches `baseline.cmd` and whose log **contains that number** (numeric
   `baseline.result`), plus a replicated **`baseline` record** (>=2 seeds) whose mean
   equals it, all predating it (`limits.require_frame`). `record` rejects an ungrounded
-  frame at write time. A `refuted` verdict spends the frame (re-frame); `inconclusive`
+  frame at write time. A `refuted` verdict spends the frame (re-frame); `undetermined`
   keeps it (replicate). The drafter is carved out.
 - **Replication gate**: a PASS verdict requires a *fresh* `oracle` record (after the
   last spec/verdict) with >=`limits.min_seeds` distinct `params.seeds`, a **numeric**

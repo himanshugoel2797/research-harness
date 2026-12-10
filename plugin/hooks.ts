@@ -94,14 +94,14 @@ const norm = (s: string) => s.trim().replace(/\s+/g, " ")
 const claimOf = (r: any) => String(r.claim ?? r.params?.claim ?? "")
 
 /** A verdict that *concludes the task*: a positive pass (supported/reproduced) or a
- *  *sound* refutation (`pass` true). An `undetermined`/`inconclusive` (underpowered)
- *  or unsound refutation is not terminal — the frame is kept and the hypothesis
- *  replicated. This is both the completion signal and the task boundary (`lastDone`). */
+ *  *sound* refutation (`pass` true). An `undetermined` (underpowered) or unsound
+ *  refutation is not terminal — the frame is kept and the hypothesis replicated. This
+ *  is both the completion signal and the task boundary (`lastDone`). */
 export const isDoneVerdict = (r: any) =>
   r.kind === "verdict" &&
   r.agent === "verifier" &&
   (r.pass ?? r.params?.pass) === true &&
-  !["inconclusive", "undetermined"].includes(claimOf(r))
+  claimOf(r) !== "undetermined"
 
 export const lastDone = (recs: any[]) => lastTs(recs, isDoneVerdict)
 

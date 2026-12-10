@@ -65,7 +65,7 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
 - `freeze_spec` — once a spec exists, only the architect may revise it.
 - `require_verdict` — nudge a research session that goes idle with work done but no
   recorded PASS `verdict`.
-- `max_attempts` — `inconclusive` verdicts allowed per frame before one is refused
+- `max_attempts` — `undetermined` verdicts allowed per frame before one is refused
   (forces a conclusion or a re-frame). Default 5; `0` = unlimited.
 
 ## Notes

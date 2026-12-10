@@ -266,7 +266,7 @@ test("a refuted verdict spends the frame — a new frame is required", () => {
   expect(reframed.effect).toBeUndefined()
 })
 
-test("an inconclusive verdict (pass:true) keeps the frame; a refuted one spends it", () => {
+test("an undetermined verdict (pass:true) keeps the frame; a refuted one spends it", () => {
   const root = mkd(join(tmpdir(), "rh-incon-"))
   const hooks = harness(root, { requireFrame: true })
   const prov = join(root, ".research", "prov", "runs.jsonl")
@@ -281,10 +281,10 @@ test("an inconclusive verdict (pass:true) keeps the frame; a refuted one spends 
     { ts: "t3", kind: "spec", agent: "architect" },
   ])
     appendFileSync(prov, JSON.stringify(r) + "\n")
-  appendFileSync(prov, JSON.stringify({ ts: "t4", kind: "verdict", pass: true, claim: "inconclusive", agent: "verifier" }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t4", kind: "verdict", pass: true, claim: "undetermined", agent: "verifier" }) + "\n")
   const kept = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
   hooks.evaluate(kept)
-  expect(kept.effect).toBeUndefined() // inconclusive keeps the frame
+  expect(kept.effect).toBeUndefined() // undetermined keeps the frame
 })
 
 test("a failed baseline run does not ground the frame", () => {

@@ -119,7 +119,7 @@ just correctness. A claim that survives an adversary is the only claim worth kee
 Delegate to `verifier` (read-only). It judges whether the oracle is *sound*
 (grounded, discriminating), **checks the baseline was actually reproduced**, runs
 null-world and tamper checks, re-runs, ends `VERDICT: PASS/FAIL`. A PASS or a
-**refuted** result is done; `inconclusive` means replicate (more seeds) and re-verify.
+**refuted** result is done; `undetermined` means replicate (more seeds) and re-verify.
 
 ## 8. Select and write up
 
