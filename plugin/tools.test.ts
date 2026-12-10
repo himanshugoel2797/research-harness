@@ -14,7 +14,7 @@ const mkd = (p: string) => {
 }
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 
-function setup(root: string) {
+function setup(root: string, limits: Record<string, any> = {}) {
   const tools: Record<string, any> = {}
   const ctx = {
     tool: { transform: (f: Function) => f({ add: (t: any) => (tools[t.name] = t) }) },
@@ -23,7 +23,7 @@ function setup(root: string) {
   const cfg = {
     root,
     paths: { writeRoots: [], roleWriteRoots: {}, stateDir: ".research" },
-    limits: { runGateSeconds: 60, requireReplication: true },
+    limits: { runGateSeconds: 60, requireReplication: true, ...limits },
     env: { python: "python3", test: ["true"] },
   } as unknown as ResearchConfig
   registerTools(ctx, cfg)
@@ -105,7 +105,7 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
 test("record rejects an ungrounded frame; accepts a grounded one", async () => {
   const root = mkd(join(tmpdir(), "rh-framerec-"))
   const { tools } = setup(root)
-  const base = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "echo 0", result: "0" }, milestones: ["m"] }
+  const base = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "echo 0", result: "0" }, milestones: ["m"], direction: "higher" }
   await expect(tools.record.execute({ kind: "frame", params: base }, c())).rejects.toThrow(/not grounded/)
   await tools.record.execute({ kind: "lit", params: { sources: ["s"] }, note: "x" }, c())
   const r = await tools.run.execute({ command: "echo", args: ["0"] }, c())
@@ -156,6 +156,8 @@ test("oracle replication is executed evidence: distinct produced logs, numeric r
   await expect(rec({ seeds: [1, 2], results: [0.1, 0.1], logs: [join(root, "a.log"), join(root, "b.log")] })).rejects.toThrow(/tolerance/)
   // identical results + a stated tolerance is fine
   await expect(rec({ seeds: [1, 2], results: [0.1, 0.1], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 })).resolves.toBeDefined()
+  // a tolerance far larger than the data is rejected
+  await expect(rec({ seeds: [1, 2], results: [0.1, 0.1], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 1e9 })).rejects.toThrow(/vacuous|larger/)
 })
 
 test("verdict pass requires the effect to beat the spread (or reproduce within tolerance)", async () => {
@@ -171,7 +173,7 @@ test("verdict pass requires the effect to beat the spread (or reproduce within t
   const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
   w({ kind: "lit", params: { sources: ["s"] } })
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
-  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"] } })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
   for (const f of ["a", "b", "o", "n"]) w({ kind: "run", log_path: join(root, `${f}.log`) })
   const v = { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") }
   // mean 1.0, spread 0.1, baseline 1.0 -> effect 0 is within the spread
@@ -200,13 +202,38 @@ test("the effect is directional when the frame states params.direction", async (
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/higher|spread/)
 })
 
+test("attempt budget bounds the inconclusive→replicate loop", async () => {
+  const root = mkd(join(tmpdir(), "rh-budget-"))
+  const { tools, cfg } = setup(root, { maxAttempts: 2 })
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "o.log"), "x")
+  writeFileSync(join(root, "n.log"), "y")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", params: { sources: ["s"] } })
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "run", log_path: join(root, "o.log") })
+  w({ kind: "run", log_path: join(root, "n.log") })
+  for (let i = 0; i < 3; i++) {
+    writeFileSync(join(root, `s${i}a.log`), "1.0")
+    writeFileSync(join(root, `s${i}b.log`), "1.0")
+    w({ kind: "run", log_path: join(root, `s${i}a.log`) })
+    w({ kind: "run", log_path: join(root, `s${i}b.log`) })
+    await tools.record.execute({ kind: "oracle", params: { seeds: [i, i + 10], results: [1.0, 1.0], logs: [join(root, `s${i}a.log`), join(root, `s${i}b.log`)], tolerance: 0.001 } }, c("checker"))
+  }
+  const inc = { pass: true, claim: "inconclusive", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") }
+  await expect(tools.verdict.execute(inc, c())).rejects.toThrow(/budget/)
+})
+
 test("after an inconclusive verdict, a new frame may reuse the lit/run (record uses lastDone)", async () => {
   const root = mkd(join(tmpdir(), "rh-inconframe-"))
   const { tools, cfg } = setup(root)
   await tools.record.execute({ kind: "lit", params: { sources: ["s"] } }, c("scout"))
   const r = await tools.run.execute({ command: "echo", args: ["0"] }, c())
   const log = JSON.parse(String(r.content)).log_path
-  const frame = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "echo 0", result: "0", log }, milestones: ["m"] }
+  const frame = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "echo 0", result: "0", log }, milestones: ["m"], direction: "higher" }
   await tools.record.execute({ kind: "frame", params: frame }, c())
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ ts: "z", kind: "verdict", pass: true, claim: "inconclusive", agent: "verifier" }) + "\n")
   await expect(tools.record.execute({ kind: "frame", params: frame }, c())).resolves.toBeDefined()

@@ -20,8 +20,9 @@ Do exactly this:
 3. **Build the fixture** — the concrete inputs: real parameters/settings, sizes,
    and how the data is produced. Fix a **list of seeds** (>=2) and report each check
    as mean ± spread across them, not a single run; the per-seed outcomes must be
-   numbers that *appear in their run logs*. The fixture is what makes the numbers
-   exist.
+   numbers that *appear in their run logs* — print each one tagged (`result=<value>`)
+   or as the last number on the line, so the harness can read it. The fixture is what
+   makes the numbers exist.
 4. **Run both on the identical fixture** — reference and candidate — and compare
    the quantities the reference produces, within a stated tolerance. **Compare the
    candidate against the reproduced baseline**, not only the reference.

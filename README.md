@@ -303,6 +303,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "require_frame": true,                 // frame-before-spec gate (lit+baseline)
         "require_confirm": true,               // confirm the plan before implementing
         "require_replication": true,           // a PASS needs >=2 seeds (mean ± spread)
+        "max_attempts": 5,                     // inconclusive→replicate oracles before a forced decision (0 = unlimited)
         "require_verdict": true,               // nudge if idle with no PASS
         "freeze_spec": true                    // only the architect may revise a spec
       } }

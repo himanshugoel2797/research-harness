@@ -121,9 +121,9 @@ produce a short artifact whose claims link to the runs that produced them.
 ## Discipline the harness enforces
 
 - **No spec or code until a `frame` exists** (literature + gap + hypothesis +
-  baseline + decomposition), grounded by a `lit` note and a run whose argv matches
-  `baseline.cmd` and whose log contains that number (numeric `baseline.result`); **no
-  implementation until the plan is `confirmed`**.
+  direction + baseline + decomposition), grounded by a `lit` note and a run whose argv
+  matches `baseline.cmd` and whose log reports that number (numeric `baseline.result`);
+  **no implementation until the plan is `confirmed`**.
 - `run` is argv-only; `run_tests` is cached; full logs are kept; provenance is
   appended.
 - The verifier cannot edit; a confined subagent may only edit inside the project
@@ -135,4 +135,6 @@ produce a short artifact whose claims link to the runs that produced them.
   numeric result appearing **as a number** in its log) — and the effect must beat the
   spread in the stated `direction` (or reproduce within a stated tolerance).
   Replicate, don't pass on one seed.
+- An `inconclusive` verdict replicates on the same frame; `max_attempts` (default 5)
+  caps the loop, after which you must conclude or re-frame.
 - State (frame + spec + status) lives in files, not in one context window.

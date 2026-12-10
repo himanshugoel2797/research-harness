@@ -29,8 +29,9 @@ Do all of this, then `record({kind:"frame", params:{...}})`.
   number/behaviour, on the real fixture — you cannot "improve" what you have not
   reproduced, and the baseline is the comparison anchor the oracle will need. Use
   `run`/`run_tests` so it is *captured*, **cite its `log_path` and the result**, and
-  make sure the log actually *contains* that number (the harness reads it); the run's
-  argv must match the command. A successful captured run must predate the frame.
+  make sure the log actually *reports* that number — tag it (`baseline=<value>`) or
+  leave it as the last number, since the harness reads the log; the run's argv must
+  match the command. A successful captured run must predate the frame.
 - **Hypothesis + falsification criterion.** State the claim so a run can kill it
   ("M gives ≤X at equal accuracy"), and what result would refute it. A claim that
   cannot fail is not a hypothesis. State the `direction` (`higher`/`lower`) so the
@@ -38,11 +39,12 @@ Do all of this, then `record({kind:"frame", params:{...}})`.
 - **Decompose.** Split the task into ordered milestones; take the smallest
   self-contained contribution first; one method per axis (a task may need several,
   not one). Sequence the rest.
-- Then `record({kind:"frame", params:{ gap, novelty, sources, hypothesis, falsification, baseline:{cmd,result,log}, milestones }})`
-  (all seven are required). The harness also requires a `lit` note and a **successful**
-  captured `run` whose argv matches `baseline.cmd` and whose log contains that number
-  (numeric `baseline.result`) to predate the frame — so do the literature and run the
-  baseline *first*, not after. A frame that is later refuted is spent: record a new one.
+- Then `record({kind:"frame", params:{ gap, novelty, sources, hypothesis, falsification, baseline:{cmd,result,log}, milestones, direction }})`
+  (all eight are required; `direction` is `higher`/`lower`/`any`). The harness also
+  requires a `lit` note and a **successful** captured `run` whose argv matches
+  `baseline.cmd` and whose log reports that number (numeric `baseline.result`) to
+  predate the frame — so do the literature and run the baseline *first*, not after. A
+  frame that is later refuted is spent: record a new one.
 
 **Scope the reading to the project.** Everything needed is usually inside it (the
 task clones what it needs). Read outside only *deliberately* — a parent or sibling

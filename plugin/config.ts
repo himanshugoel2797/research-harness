@@ -21,6 +21,7 @@ export interface ResearchConfig {
     requireFrame: boolean
     requireConfirm: boolean
     requireReplication: boolean
+    maxAttempts: number
     subagentSteps: Record<string, number>
   }
   paths: { writeRoots: string[]; roleWriteRoots: Record<string, string[]>; stateDir: string }
@@ -162,6 +163,7 @@ export function loadConfig(ctx: any): ResearchConfig {
       requireFrame: bool(o.require_frame, true),
       requireConfirm: bool(o.require_confirm, true),
       requireReplication: bool(o.require_replication, true),
+      maxAttempts: Math.max(0, Math.floor(num(o.max_attempts, 5))),
       subagentSteps: steps,
     },
     paths: {

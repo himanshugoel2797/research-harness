@@ -80,6 +80,13 @@ export function oracleProblem(rec: any, root: string, produced: Set<string>, min
   }
   const nums = results.map(Number)
   const spread = Math.max(...nums) - Math.min(...nums)
+  if (p.tolerance != null) {
+    const tol = Number(p.tolerance)
+    const mean = nums.reduce((a, b) => a + b, 0) / nums.length
+    const bound = 100 * Math.max(spread, Math.abs(mean), 1e-6)
+    if (tol > bound)
+      return `params.tolerance (${tol}) is far larger than the data (spread ${spread.toPrecision(3)}, |mean| ${Math.abs(mean).toPrecision(3)}) — the effect check becomes vacuous`
+  }
   if (seeds.length >= 2 && spread === 0 && !(Number.isFinite(Number(p.tolerance)) && Number(p.tolerance) > 0))
     return "results are identical across seeds — state params.tolerance (the noise floor) or vary the seed"
   return null
@@ -402,6 +409,21 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
                 )
               }
             }
+          }
+        }
+        // Attempt budget: bound the inconclusive→replicate loop.
+        if (cfg.limits.maxAttempts > 0 && input.claim === "inconclusive") {
+          let brecs: any[] = []
+          try {
+            brecs = readFileSync(provPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
+          } catch {}
+          const bts = (r: any) => String(r.ts ?? "")
+          const frameTs = lastTs(brecs, (r) => r.kind === "frame")
+          const attempts = brecs.filter((r) => r.kind === "oracle" && bts(r) >= frameTs).length
+          if (attempts > cfg.limits.maxAttempts) {
+            throw new Error(
+              `attempt budget exhausted (${attempts}/${cfg.limits.maxAttempts} oracles since the frame) — conclude (supported/refuted) or re-frame; raise max_attempts to widen the budget`,
+            )
           }
         }
         let outOfScope: string[] = []

@@ -69,7 +69,7 @@ function specOk(agent: string, root: string, stateDir: string): boolean {
 }
 
 /** Fields a `frame` must carry to count (validated at `record` time too). */
-export const FRAME_FIELDS = ["gap", "novelty", "sources", "hypothesis", "falsification", "baseline", "milestones"]
+export const FRAME_FIELDS = ["gap", "novelty", "sources", "hypothesis", "falsification", "baseline", "milestones", "direction"]
 
 /** A frame is *valid* when every front-half field is present and non-empty. */
 export function isFrame(r: any): boolean {
@@ -92,8 +92,9 @@ export const isDoneVerdict = (r: any) =>
   r.kind === "verdict" && r.agent === "verifier" && r.pass === true && r.claim !== "inconclusive"
 export const lastDone = (recs: any[]) => lastTs(recs, isDoneVerdict)
 
-/** Does the log contain a *number* equal to `value` (within a small epsilon)? A
- *  numeric match, so result `0` does NOT match `0.5`, but `0.3` matches `0.30`. */
+/** Does the log *report* `value`? Targeted: prefer the number after a tag
+ *  (`result`/`baseline`/`score`/…), else the last number in the file — so a
+ *  timestamp or seed echo can't stand in for the measured output. Numeric match. */
 export function logHasNumber(root: string, logPath: string, value: unknown): boolean {
   const target = Number(value)
   if (!Number.isFinite(target)) return false
@@ -104,11 +105,15 @@ export function logHasNumber(root: string, logPath: string, value: unknown): boo
     return false
   }
   const eps = Math.max(1e-12, Math.abs(target) * 1e-9)
-  for (const m of text.matchAll(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g)) {
-    const n = Number(m[0])
-    if (Number.isFinite(n) && Math.abs(n - target) <= eps) return true
+  const eq = (s: string) => {
+    const n = Number(s)
+    return Number.isFinite(n) && Math.abs(n - target) <= eps
   }
-  return false
+  const TAG =
+    /\b(?:result|baseline|score|value|metric|outcome|accuracy|mean|median|error|loss)\b\s*[:=]?\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)/gi
+  const tagged = [...text.matchAll(TAG)].map((m) => m[1])
+  const candidates = tagged.length ? tagged : (text.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).slice(-1)
+  return candidates.some(eq)
 }
 
 /** Does a run's argv execute `cmd`? Every cmd token must appear in argv, in order,
@@ -148,6 +153,9 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
     return "baseline must cite the command, the reproduced result, and the run's log_path: baseline:{cmd,result,log}"
   if (!Number.isFinite(Number(b.result)))
     return "baseline.result must be a number (the reproduced value), so the effect can be compared to the spread"
+  const dir = frame.params?.direction
+  if (!["higher", "lower", "any"].includes(String(dir ?? "").toLowerCase()))
+    return `direction must be "higher", "lower", or "any" (got ${JSON.stringify(dir)}) — so the effect is judged the right way`
   const t = ts(frame)
   if (!recs.some((r) => r.kind === "lit" && Array.isArray(r.params?.sources) && r.params.sources.length && ts(r) >= afterTs && ts(r) <= t))
     return "no `lit` note (with sources) before it — delegate to `scout`"

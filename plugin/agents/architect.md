@@ -17,6 +17,8 @@ and the repo:
    - **Gap** — what is unknown / unaddressed, from the literature.
    - **Novelty** — the closest prior art and why this is not already done.
    - **Hypothesis** — the claim the work tests, and its rough magnitude.
+   - **Direction** — whether the candidate should be `higher` or `lower` than the
+     baseline (`any` to reproduce it); the harness judges the effect this way.
    - **Falsification criterion** — what result would prove the main claim wrong.
    - **Baseline** — the reproduced existing number/behaviour (command + result) the
      candidate is compared against.

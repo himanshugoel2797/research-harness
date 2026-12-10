@@ -80,7 +80,7 @@ independent implement → oracle → falsify → verify → write up**:
 
 - **Frame gate**: no spec or code (`edit`) by `architect`/`implementer`/`checker`/
   `drafter` until a *valid, grounded* `frame` exists — it must carry
-  `gap/novelty/sources/hypothesis/falsification/baseline{cmd,result,log}/milestones`,
+  `gap/novelty/sources/hypothesis/falsification/baseline{cmd,result,log}/milestones/direction`,
   with a `lit` note (with `sources`) and a **successful** captured run whose argv
   matches `baseline.cmd` and whose log **contains that number** (numeric
   `baseline.result`) predating it (`limits.require_frame`). `record` rejects an
