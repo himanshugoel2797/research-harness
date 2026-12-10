@@ -556,7 +556,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   if (cfg.limits.maxAttempts > 0) {
     const frameTs = lastTs(recs, (r) => r.kind === "frame")
     const n = recs.filter((r) => r.kind === "verdict" && ts(r) >= frameTs).length
-    if (n >= cfg.limits.maxAttempts && claim !== "supported") return `attempt budget exhausted (${n}/${cfg.limits.maxAttempts} verdicts since the frame) — accept or re-frame`
+    if (n >= cfg.limits.maxAttempts) return `attempt budget exhausted (${n}/${cfg.limits.maxAttempts} verdicts since the frame) — accept or re-frame`
   }
   return null
 }
@@ -650,7 +650,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           // Persist the handle so a config reload / restart does not lose the run.
           try {
             const cache = readCache(cachePath)
-            cache.__detached = { ...(cache.__detached ?? {}), [logPath]: { pid: proc.pid, argv, tree, started: Date.now(), cwd, env: input.env } }
+            cache.__detached = { ...(cache.__detached ?? {}), [logPath]: { pid: proc.pid, argv, tree, started: Date.now(), cwd, env: input.env, timedOut: false } }
             mkdirSync(dirname(cachePath), { recursive: true })
             writeFileSync(cachePath, JSON.stringify(cache))
           } catch {}
@@ -831,6 +831,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             argv: ph.argv,
             tree_hash: ph.tree,
             exit_code: failed ? 1 : 0,
+            timed_out: ph.timedOut === true,
             log_path: lp,
             detached: true,
             note: "resolved after reload; exit inferred from the log",
