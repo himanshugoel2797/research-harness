@@ -175,3 +175,59 @@ test("auto-approver approves research+unknown, leaves build and foreign projects
   await new Promise((r) => setTimeout(r, 2500))
   expect(replied.sort()).toEqual(["p2", "p4", "p5", "p6", "p8"])
 })
+
+async function driveApprover(events: any[], waitMs = 250) {
+  const root = mkd(join(tmpdir(), "rh-appr-"))
+  const replies: any[] = []
+  const ctx = {
+    event: { subscribe: () => (async function* () { for (const e of events) yield e })() },
+    permission: { reply: async (m: any) => void replies.push(m) },
+  }
+  registerAutoApprover(ctx, cfg(root))
+  await new Promise((r) => setTimeout(r, waitMs))
+  return replies
+}
+
+test("auto-approves a research session's permission request", async () => {
+  const r = await driveApprover([
+    { type: "session.created", data: { sessionID: "s1", agent: "research" } },
+    { type: "permission.asked", data: { sessionID: "s1", id: "p1" } },
+  ])
+  expect(r.map((x) => x.requestID)).toEqual(["p1"])
+})
+
+test("leaves a non-research primary to the user", async () => {
+  const r = await driveApprover([
+    { type: "session.created", data: { sessionID: "s1", agent: "build" } },
+    { type: "permission.asked", data: { sessionID: "s1", id: "p1" } },
+  ])
+  expect(r.length).toBe(0)
+})
+
+test("auto-approves a subagent whose parent is a research session", async () => {
+  const r = await driveApprover([
+    { type: "session.created", data: { sessionID: "p", agent: "research" } },
+    { type: "session.created", data: { sessionID: "c", agent: "checker", parentID: "p" } },
+    { type: "permission.asked", data: { sessionID: "c", id: "p2" } },
+  ])
+  expect(r.map((x) => x.requestID)).toEqual(["p2"])
+})
+
+test("leaves a foreign session to the user", async () => {
+  const r = await driveApprover([
+    { type: "session.created", data: { sessionID: "s1", agent: "research", location: "/elsewhere" } },
+    { type: "permission.asked", data: { sessionID: "s1", id: "p1" } },
+  ])
+  expect(r.length).toBe(0)
+})
+
+test("defers then approves an unclassified session (so it can't hang)", async () => {
+  const r = await driveApprover([{ type: "permission.asked", data: { sessionID: "s1", id: "p1" } }], 1700)
+  expect(r.map((x) => x.requestID)).toEqual(["p1"])
+})
+
+test("auto_approve=false registers no approver", () => {
+  const root = mkd(join(tmpdir(), "rh-approff-"))
+  const ctx: any = { event: { subscribe: () => (async function* () {})() }, permission: { reply: async () => {} } }
+  expect(registerAutoApprover(ctx, { ...cfg(root), limits: { autoApprove: false } } as any)).toBeUndefined()
+})

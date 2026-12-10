@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { ResearchConfig } from "./config"
-import { isDoneVerdict, registerHooks } from "./hooks"
+import { isDoneVerdict, logConfirms, logHasNumber, logHasNumberWithin, registerHooks } from "./hooks"
 
 const dirs: string[] = []
 const mkd = (p: string) => {
@@ -683,4 +683,39 @@ test("pipefail is injected (shell event has no agent)", () => {
   const already = { shell: "/bin/bash", command: "set -o pipefail; a | b" }
   hooks["create.before"](already)
   expect(already.command).toBe("set -o pipefail; a | b") // not double-injected
+})
+
+test("logConfirms prefers a tagged number, else the last number", () => {
+  const root = mkd(join(tmpdir(), "rh-conf-"))
+  const lp = join(root, "x.log")
+  writeFileSync(lp, "seed 1 result=5.0\n")
+  expect(logConfirms(root, lp, 5.0, 0.01)).toBe(true)
+  expect(logConfirms(root, lp, 1.0, 0.01)).toBe(false) // the tagged 5, not the seed echo 1
+  writeFileSync(lp, "noise 9\nvalue 5.0\n")
+  expect(logConfirms(root, lp, 5.0, 0.01)).toBe(true)
+  expect(logConfirms(root, lp, 9.0, 0.01)).toBe(false)
+  writeFileSync(lp, "noise 9\nlast 5.0\n") // untagged -> last number
+  expect(logConfirms(root, lp, 5.0, 0.01)).toBe(true)
+  expect(logConfirms(root, lp, 9.0, 0.01)).toBe(false)
+  expect(logConfirms(root, join(root, "missing.log"), 5.0, 0.01)).toBe(false)
+})
+
+test("logHasNumber reads a tagged value, else the last number", () => {
+  const root = mkd(join(tmpdir(), "rh-hasnum-"))
+  const lp = join(root, "x.log")
+  writeFileSync(lp, "seed 1 result=5.0")
+  expect(logHasNumber(root, lp, 5.0)).toBe(true)
+  expect(logHasNumber(root, lp, 1.0)).toBe(false)
+  writeFileSync(lp, "a 9\nb 5.0")
+  expect(logHasNumber(root, lp, 5.0)).toBe(true) // last number
+  expect(logHasNumber(root, lp, 9.0)).toBe(false)
+})
+
+test("logHasNumberWithin accepts any number within tolerance", () => {
+  const root = mkd(join(tmpdir(), "rh-hasnumw-"))
+  const lp = join(root, "x.log")
+  writeFileSync(lp, "a 1 b 5.0 c 9")
+  expect(logHasNumberWithin(root, lp, 5.0, 0.1)).toBe(true)
+  expect(logHasNumberWithin(root, lp, 5.05, 0.1)).toBe(true)
+  expect(logHasNumberWithin(root, lp, 5.5, 0.1)).toBe(false)
 })

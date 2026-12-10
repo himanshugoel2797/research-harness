@@ -1490,3 +1490,69 @@ test("run_tests records exit status and the tree hash", async () => {
   expect(rec?.tree_hash).toBeDefined()
   expect(rec?.log_path).toBeDefined()
 })
+
+test("the anchor pins the data file it reads (re-checked at the verdict)", async () => {
+  const root = mkd(join(tmpdir(), "rh-anchordata-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  const ref = join(root, "ref.py")
+  writeFileSync(ref, "r")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
+  writeFileSync(join(root, "data.txt"), "5")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 1, min_effect: 0.1, external_reference: { cmd: ["cat", "data.txt"], shim: true, parse: "(\\d+)", source: "t", tol: 1 }, reference_source_exempt: { reason: "t" } } }) + "\n")
+  await tools.anchor.execute({}, c("architect"))
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "5.0")
+  writeFileSync(join(root, "b.log"), "5.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  addControl(p, root)
+  writeFileSync(join(root, "cross.log"), "cross 5.0")
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [5.0, 5.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [5.0, 5.0], reference_logs: refRuns(p, root, [5.0, 5.0]), tolerance: 0.01 } }, c("checker"))
+  const v = { pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }
+  await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
+  // change the anchor's input, then re-record the oracle (so only the *anchor's* pin fires)
+  writeFileSync(join(root, "data.txt"), "6")
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [5.0, 5.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [5.0, 5.0], reference_logs: refRuns(p, root, [5.0, 5.0]), tolerance: 0.01 } }, c("checker"))
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/changed/)
+})
+
+test("run kills a job past timeout_s and records timed_out", async () => {
+  const root = mkd(join(tmpdir(), "rh-runtimeout-"))
+  const { tools } = setup(root)
+  const out = JSON.parse(String((await tools.run.execute({ command: "sh", args: ["-c", "sleep 5"], timeout_s: 0.3 }, c())).content))
+  expect(out.timed_out).toBe(true)
+})
+
+test("harness tools are research-agent-only", async () => {
+  const root = mkd(join(tmpdir(), "rh-researchonly-"))
+  const { tools } = setup(root)
+  await expect(tools.run.execute({ command: "true" }, c("build"))).rejects.toThrow(/research agent/)
+})
+
+test("detach honors timeout_s: a hung job is killed and recorded timed_out (124)", async () => {
+  const root = mkd(join(tmpdir(), "rh-detachtimeout-"))
+  const { tools, cfg } = setup(root)
+  const r = await tools.run.execute({ command: "sh", args: ["-c", "sleep 5"], detach: true, timeout_s: 0.3 }, c())
+  const lp = JSON.parse(String(r.content)).log_path
+  await new Promise((res) => setTimeout(res, 900)) // let the timer fire
+  const out = JSON.parse(String((await tools.poll.execute({ log_path: lp }, c())).content))
+  expect(out.exit_code).toBe(124)
+  const recs = readFileSync(statePaths(cfg).provPath, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+  expect(recs.find((x) => x.kind === "run" && x.log_path === lp)?.timed_out).toBe(true)
+})
+
+test("run_tests with measure records peak RSS", async () => {
+  const root = mkd(join(tmpdir(), "rh-rtmeasure-"))
+  const { tools, cfg } = setup(root)
+  const out = JSON.parse(String((await tools.run_tests.execute({ measure: true }, c())).content))
+  expect(out.action).toBe("run")
+  const recs = readFileSync(statePaths(cfg).provPath, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+  const rec = recs.find((x) => x.kind === "run_tests" && x.status)
+  expect(rec?.peak_rss_kb).toBeGreaterThan(0)
+})

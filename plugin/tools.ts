@@ -1055,7 +1055,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           env: h.env,
           argv: h.argv,
           tree_hash: h.tree,
-          exit_code: typeof code === "number" ? code : 127,
+          exit_code: h.timedOut === true ? 124 : typeof code === "number" ? code : 127,
           timed_out: h.timedOut === true,
           peak_rss_kb: rss ? Number(rss[1]) : undefined,
           duration_s: +((Date.now() - h.started) / 1000).toFixed(3),
@@ -1070,7 +1070,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             writeFileSync(cachePath, JSON.stringify(c))
           }
         } catch {}
-        return { content: JSON.stringify({ exit_code: typeof code === "number" ? code : 127, peak_rss_kb: rss ? Number(rss[1]) : undefined, log_path: h.logPath, tail: tailLines(text, 40) }) }
+        return { content: JSON.stringify({ exit_code: h.timedOut === true ? 124 : typeof code === "number" ? code : 127, peak_rss_kb: rss ? Number(rss[1]) : undefined, log_path: h.logPath, tail: tailLines(text, 40) }) }
       },
     })
 

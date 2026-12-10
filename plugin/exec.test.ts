@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { ensureGitIgnored, changedPaths, execCapture, git, treeHash } from "./exec"
+import { ensureGitIgnored, changedPaths, execCapture, git, readLog, treeHash } from "./exec"
 
 const dirs: string[] = []
 const mkd = (p: string) => {
@@ -124,4 +124,25 @@ test("git() treats a signal-killed child as failure, not success", () => {
   } finally {
     process.env.PATH = old
   }
+})
+
+test("readLog handles missing files, head/tail, and grep", () => {
+  const root = mkd(join(tmpdir(), "rh-readlog-"))
+  const lp = join(root, "x.log")
+  expect(readLog(lp, {})).toContain("missing log")
+  writeFileSync(lp, "l1\nl2\nl3\nl4\nl5")
+  expect(readLog(lp, { head: 2 })).toBe("l1\nl2")
+  expect(readLog(lp, { tail: 2 })).toBe("l4\nl5")
+  expect(readLog(lp, { grep: "l3" })).toBe("l3")
+  expect(readLog(lp, { grep: "zzz" })).toContain("no lines matching")
+  expect(readLog(lp, { head: 3, grep: "l2" })).toBe("l2") // head then grep
+})
+
+test("execCapture records a timeout and its duration", async () => {
+  const root = mkd(join(tmpdir(), "rh-exec-"))
+  const logDir = join(root, "logs")
+  const res = await execCapture(["sh", "-c", "sleep 5"], { cwd: root, logDir, timeoutMs: 300 })
+  expect(res.timedOut).toBe(true)
+  expect(res.durationMs).toBeGreaterThan(0)
+  expect(existsSync(res.logPath)).toBe(true)
 })
