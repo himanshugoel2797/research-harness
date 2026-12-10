@@ -116,16 +116,15 @@ export function logHasNumber(root: string, logPath: string, value: unknown): boo
   return candidates.some(eq)
 }
 
-/** Does a run's argv execute `cmd`? Every cmd token must appear in argv, in order,
- *  so `run(["python"])` does NOT ground `python bench.py` (the script never ran). */
+/** Does a run's argv execute `cmd`? The cmd tokens must be a *prefix* of argv
+ *  (basename-equal per token), so `cmd` denotes the program that ran — not an
+ *  arbitrary argument token. `run(["python"])` does NOT ground `python bench.py`. */
 export function argvMatches(cmd: string, argv: any[]): boolean {
   const c = norm(cmd).split(" ").filter(Boolean)
   const a = (argv ?? []).map((x: any) => norm(String(x))).filter(Boolean)
-  if (!c.length || !a.length) return false
+  if (!c.length || a.length < c.length) return false
   const eq = (x: string, y: string) => x === y || basename(x) === basename(y)
-  let i = 0
-  for (const t of a) if (i < c.length && eq(t, c[i])) i++
-  return i === c.length
+  return c.every((t, i) => eq(t, a[i]))
 }
 
 /** Does a recorded run correspond to the frame's stated baseline? Matched on the

@@ -71,7 +71,9 @@ invent scope. Enumerate 2–3 candidate approaches and justify the pick.
 ## Loop
 
 1. **Spec.** Delegate to `architect`: the spec is the **contract, grounded in the
-   frame** (default `specs/<task>.md`, or the path the task names). It must carry
+   frame** (default `specs/<task>.md`, or the path the task names), recorded with
+   `params.{task_class, files, reference, oracle_cmd, tolerances}` (all required — the
+   oracle is bound to `oracle_cmd`). It must carry
    the gap, the hypothesis + falsification criterion, the reproduced baseline, the
    milestone decomposition, and the interface contract + **style anchor** — plus the
    **fixture**, the **trusted reference** (not written by the solver), the

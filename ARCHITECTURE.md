@@ -104,6 +104,9 @@ independent implement → oracle → falsify → verify → write up**:
   the noise in the frame's direction (an opposite effect is not rescued by tolerance),
   `refuted` must be opposite, `inconclusive` must be within the noise.
 - **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec exists.
+  A `spec` record must carry `params.task_class`, `params.files`, `params.reference`,
+  `params.oracle_cmd`, `params.tolerances` — and the fresh oracle's `cmd` must match
+  the spec's `oracle_cmd`, so the executed oracle is the written contract.
 - **Confirm gate**: the `implementer` cannot write until the plan is `confirmed`
   (`limits.require_confirm`).
 - **No chaining**: `run` is argv-only. A compound `shell` command (scanner yields
@@ -131,6 +134,9 @@ independent implement → oracle → falsify → verify → write up**:
 - **Completion gate**: a research-agent session that goes idle with work recorded
   but no PASS verdict is nudged once (`limits.require_verdict`).
 - **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec exists.
+  A `spec` record must carry `params.task_class`, `params.files`, `params.reference`,
+  `params.oracle_cmd`, `params.tolerances` — and the fresh oracle's `cmd` must match
+  the spec's `oracle_cmd`, so the executed oracle is the written contract.
 
 ## Restriction mechanisms
 

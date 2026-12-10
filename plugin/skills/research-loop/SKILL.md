@@ -58,7 +58,9 @@ number); **Decomposition** (ordered milestones); **Contract** (interfaces, files
 **style anchor** — "follow `<existing file>`"); **Constraints**; **Definition of
 done** (the oracle command); **Fixture**; **Reference** (the trusted ground truth,
 not written by the solver; name its path and any withheld solution path);
-**Properties**; **Tolerances** (with rationale).
+**Properties**; **Tolerances** (with rationale). Record it with
+`params.{task_class, files, reference, oracle_cmd, tolerances}` — the oracle is bound
+to `oracle_cmd`.
 
 ## 2. Check in
 

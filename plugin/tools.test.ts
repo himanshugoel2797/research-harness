@@ -74,7 +74,7 @@ function addFrame(p: string, root: string, cmd: string, result: number, directio
 test("record and verdict append provenance with a tree_hash", async () => {
   const root = mkd(join(tmpdir(), "rh-tools-"))
   const { tools, cfg } = setup(root)
-  await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"] }, c("architect"))
+  await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"], params: { task_class: "numeric", files: ["x"], reference: "ref", oracle_cmd: "true", tolerances: "1e-3" } }, c("architect"))
   writeFileSync(join(root, "o.log"), "result 0.1")
   writeFileSync(join(root, "n.log"), "result 0.2")
   // produced run logs that the verdict will cite
@@ -123,7 +123,7 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
   writeFileSync(join(root, "base.py"), "1")
   g("add -A")
   g("commit -qm x")
-  await tools.record.execute({ kind: "spec", agent: "architect", params: { files: ["base.py"] } }, c("architect"))
+  await tools.record.execute({ kind: "spec", agent: "architect", params: { task_class: "numeric", files: ["base.py"], reference: "ref", oracle_cmd: "true", tolerances: "1e-3" } }, c("architect"))
   writeFileSync(join(root, "base.py"), "2") // in scope
   writeFileSync(join(root, "evil.py"), "1") // out of scope
   g("add -A")
@@ -540,6 +540,55 @@ test("a null result is inconclusive, not refuted", async () => {
   const v = (claim: string) => ({ pass: true, claim, oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log") })
   await expect(tools.verdict.execute(v("refuted"), c())).rejects.toThrow(/support/)
   await expect(tools.verdict.execute(v("inconclusive"), c())).resolves.toBeDefined()
+})
+
+test("a spec must carry its contract fields", async () => {
+  const root = mkd(join(tmpdir(), "rh-specval-"))
+  const { tools } = setup(root)
+  await expect(tools.record.execute({ kind: "spec" }, c("architect"))).rejects.toThrow(/spec must carry/)
+  await expect(
+    tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: "1e-3" } }, c("architect")),
+  ).resolves.toBeDefined()
+})
+
+test("cmd must be the program (prefix), not a bare argument token", async () => {
+  const root = mkd(join(tmpdir(), "rh-prefix-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "3.0")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "a.log"), argv: ["echo", "2.0"], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "b.log"), argv: ["echo", "3.0"], exit_code: 0 }) + "\n")
+  await expect(
+    tools.record.execute({ kind: "oracle", params: { cmd: "2.0", seeds: [1, 2], results: [2.0, 3.0], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker")),
+  ).rejects.toThrow(/produced by/)
+  await expect(
+    tools.record.execute({ kind: "oracle", params: { cmd: "echo", seeds: [1, 2], results: [2.0, 3.0], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker")),
+  ).resolves.toBeDefined()
+})
+
+test("the oracle cmd must match the spec's oracle_cmd", async () => {
+  const root = mkd(join(tmpdir(), "rh-speccmd-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  w({ kind: "run", log_path: join(root, "a.log"), argv: ["true", "a"], exit_code: 0 })
+  w({ kind: "run", log_path: join(root, "b.log"), argv: ["true", "b"], exit_code: 0 })
+  addControl(p, root)
+  w({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "python run.py", tolerances: "1e-3" } })
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await expect(
+    tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log") }, c()),
+  ).rejects.toThrow(/oracle_cmd/)
 })
 
 test("log reads a captured file", async () => {  const root = mkd(join(tmpdir(), "rh-log-"))

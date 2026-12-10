@@ -41,4 +41,5 @@ and the repo:
    prose; a fixture beats "the function".
 
 Return the spec path and a one-paragraph summary. Record it for provenance:
-`record({ kind: "spec", outputs: [<spec path>], params: { task_class, files: [<files to touch>] } })`.
+`record({ kind: "spec", outputs: [<spec path>], params: { task_class, files: [<files to touch>], reference: <trusted reference>, oracle_cmd: <the Definition-of-done command>, tolerances: <numeric bounds> } })`
+(all five params are required — the oracle is bound to `oracle_cmd`).
