@@ -1944,7 +1944,7 @@ test("task_class is validated, and a resource task must declare a property", asy
   const p = (extra: any) => tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, min_effect: 0.1, anchor_exempt: { reason: "t" }, ...extra } }, c("architect"))
   await expect(p({ task_class: "nonsense" })).rejects.toThrow(/task_class/)
   await expect(p({ task_class: "resource" })).rejects.toThrow(/properties/)
-  await expect(p({ task_class: "resource", properties: [{ name: "rss", max: 10 }] })).resolves.toBeDefined()
+  await expect(p({ task_class: "resource", properties: [{ name: "rss", max: 10, baseline: 20 }] })).resolves.toBeDefined()
 })
 
 test("a failed verifier re-run before a successful one does not reject", async () => {
@@ -2058,4 +2058,13 @@ test("a property baseline must be measured (appear in a produced log)", async ()
   await expect(missing.tools.verdict.execute(v(missing.root), c())).rejects.toThrow(/baseline/)
   const present = await mk(true)
   await expect(present.tools.verdict.execute(v(present.root), c())).resolves.toBeDefined()
+})
+
+test("a resource property needs a baseline, and a tight max with a baseline is not vacuous", async () => {
+  const root = mkd(join(tmpdir(), "rh-proptight-"))
+  const { tools, cfg } = setup(root)
+  addSignoff(statePaths(cfg).provPath)
+  const spec = (props: any) => tools.record.execute({ kind: "spec", params: { task_class: "resource", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, min_effect: 0.1, anchor_exempt: { reason: "t" }, properties: props } }, c("architect"))
+  await expect(spec([{ name: "mem", max: 100 }])).rejects.toThrow(/baseline/)
+  await expect(spec([{ name: "mem", max: 100, baseline: 1000 }])).resolves.toBeDefined()
 })

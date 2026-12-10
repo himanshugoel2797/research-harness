@@ -551,9 +551,9 @@ function effectProblem(
     const bound = Math.min(Number.isFinite(Number(pr.max)) ? Number(pr.max) : Infinity, Number.isFinite(base) ? base : Infinity)
     const eps = (x: number) => Math.max(1e-9, Math.abs(x) * 1e-9)
     const inALog = (x: number) => (cand.params.logs as any[]).some((l) => logHasNumberWithin(cfg.root, String(l), x, eps(x)))
-    // Guard the *binding* comparison (the baseline when present), so an inflated declared
-    // baseline is caught rather than masked by a smaller `max`.
-    if (vacuous(Number.isFinite(base) ? base : bound, val, 0, cfg.limits.vacuousFactor))
+    // Guard the *binding* bound (min of max/baseline); scale floored at 1 so a cut-to-zero
+    // or a tight ceiling isn't false-rejected.
+    if (vacuous(bound, Math.max(Math.abs(val), 1), 0, cfg.limits.vacuousFactor))
       return `property \`${pr.name}\` bound (${bound}) is far larger than the value (${val}) — the bound is vacuous`
     if (!inALog(val)) return `property \`${pr.name}\` (${val}) must appear in a produced seed log — it must be measured`
     if (Number.isFinite(base) && !inALog(base)) return `property \`${pr.name}\` baseline (${base}) must appear in a produced log — it must be measured`
@@ -1404,6 +1404,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             throw new Error(`params.task_class must be one of ${TASK_CLASSES.join("|")} (got "${p.task_class}")`)
           if (String(p.task_class) === "resource" && !(Array.isArray(p.properties) && p.properties.length))
             throw new Error("a `resource` task must declare params.properties:[{name, max|baseline}] — the resource bound is the point")
+          if (String(p.task_class) === "resource" && Array.isArray(p.properties) && p.properties.some((x: any) => !Number.isFinite(Number(x?.baseline))))
+            throw new Error("a `resource` property needs params.baseline (the unchanged value) — a ceiling alone isn't a cut")
           if (!Number.isFinite(tolScaled(p.tolerances, 1)))
             throw new Error("spec params.tolerances must be a number or an object with a numeric `rel`/`abs`")
           // The external anchor: correctness is bound outside the repo (unless exempted).
