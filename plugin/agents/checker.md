@@ -30,7 +30,10 @@ Do exactly this:
    candidate against the reproduced baseline**, not only the reference.
 5. **Add property checks** for claims that are not "matches the reference": a cost
    or memory bound, an error estimate that tracks truth, an invariance, … — on the
-   same fixture.
+   same fixture. If the spec declares a `prediction` (a held-out coordinate), run the
+   candidate on it with the fit parameters **frozen** and
+   `record({kind:"prediction", params:{value, log_path, frozen}})` — so the result is
+   a *prediction*, not a refit.
 6. **Make it discriminating** — each check must fail on a plausible wrong solution;
    include a null-world / negative control. Run the oracle against a *wrong* or
    *unchanged* solution and confirm it FAILs; save that run's log as the

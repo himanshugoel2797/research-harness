@@ -42,10 +42,12 @@ and the repo:
 3. Be concrete: exact names, paths, settings, seeds, command. "Follow X" beats
    prose; a fixture beats "the function".
 
-Return the spec path and a one-paragraph summary. Record it for provenance:
-`record({ kind: "spec", outputs: [<spec path>], params: { task_class, files: [<files to touch>], reference: <trusted reference>, oracle_cmd: <the Definition-of-done command>, tolerances: <numeric bounds>, external_reference: { cmd: [<a pre-existing anchor program>], parse: <regex with a capture group>, source: <citation>, tol: <bound> }, min_effect: <the smallest effect worth detecting> } })`
+Return the spec path and one-paragraph summary. Record it for provenance:
+`record({ kind: "spec", outputs: [<spec path>], params: { task_class, files: [<files to touch>], reference: <trusted reference>, oracle_cmd: <the Definition-of-done command>, tolerances: <numeric bounds>, external_reference: { cmd: [<a pre-existing anchor program>], parse: <regex with a capture group>, source: <citation>, tol: <bound> }, min_effect: <the smallest effect worth detecting>, prediction: { coordinate: <a held-out quantity NOT fit> }, held_out: { calibration: <path>, test: <path> } } })`
 (the first five params are required — the oracle is bound to `oracle_cmd`; `external_reference`
 is required unless `anchor_exempt: {reason}`). Then run `anchor({which:"external"})` —
 the harness invokes the anchor program and machine-reads its value(s); the candidate
 and the reference must match it. This is what binds correctness to something *outside
-the repo*.
+the repo*. When `prediction` is set, the candidate must predict the held-out
+`coordinate` with its fit parameters **frozen** (a `prediction` record), so a
+flexible fit can't refit the held-out point — "predicts, not fits".

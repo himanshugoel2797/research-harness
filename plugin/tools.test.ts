@@ -966,6 +966,36 @@ test("a reference that imports the candidate is flagged", async () => {
   ).rejects.toThrow(/imports/)
 })
 
+test("a declared held-out prediction is required and must be produced", async () => {
+  const root = mkd(join(tmpdir(), "rh-pred-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  addSignoff(p)
+  const ref = join(root, "ref.py")
+  writeFileSync(ref, "reference")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "anchor", values: [1], source: "t", cmd: ["true"] }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, prediction: { coordinate: "high-x" }, held_out: { calibration: "cal.csv", test: "test.csv" } } }) + "\n")
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  addControl(p, root)
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
+  const v = { pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/prediction/)
+  const r = await tools.run.execute({ command: "echo", args: ["predicted", "9.9"] }, c())
+  const plp = JSON.parse(String(r.content)).log_path
+  w({ kind: "prediction", params: { value: 9.9, log_path: plp, frozen: { a: 1 } } })
+  await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
+})
+
 test("the oracle must record the trusted reference executed per seed", async () => {
   const root = mkd(join(tmpdir(), "rh-refreq-"))
   const { tools, cfg } = setup(root)

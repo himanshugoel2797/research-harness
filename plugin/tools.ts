@@ -1,6 +1,6 @@
 // Research tools: run (argv + full log), log, run_tests (throttled), record (provenance).
 
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs"
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync, writeSync } from "node:fs"
 import { randomUUID } from "node:crypto"
 import { cpus, totalmem } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
@@ -43,9 +43,9 @@ function std(xs: number[]): number {
   return Math.sqrt(xs.reduce((a, b) => a + (b - m) * (b - m), 0) / (n - 1))
 }
 
-/** Best-effort "the anchor cmd is agent code (a shim)": the program is a path *under
- *  the repo*, or an interpreter runs inline code (`-c`) or a repo module (`-m`), or an
- *  argument is a repo file. An absolute external path is not a shim. */
+/** Best-effort "the anchor cmd is agent code (a shim)": the program is a repo file, a
+ *  source-extension file, or a non-executable file; or the interpreter runs inline code
+ *  (`-c`) or a repo module (`-m`). A pre-existing PATH binary is not a shim. */
 function anchorShimProblem(cmd: string[], root: string): string | null {
   const prog = String(cmd[0] ?? "")
   if (!prog) return "external_reference.cmd is empty"
@@ -54,19 +54,29 @@ function anchorShimProblem(cmd: string[], root: string): string | null {
     const r = relative(root, abs)
     return r === "" || (!r.startsWith("..") && !isAbsolute(r))
   }
-  if (underRoot(prog) && existsSync(resolve(root, prog))) return `the anchor program \`${prog}\` is a repo file — a shim (use a pre-existing program, or set shim:true)`
+  const agentFile = (p: string) => {
+    if (!p || p.startsWith("-")) return false
+    const abs = resolve(root, p)
+    if (!existsSync(abs)) return false
+    if (underRoot(p)) return true
+    if (/\.(py|js|mjs|ts|sh|rb|pl)$/i.test(p)) return true
+    try {
+      return !(statSync(abs).mode & 0o111)
+    } catch {
+      return false
+    }
+  }
+  if (agentFile(prog)) return `the anchor program \`${prog}\` is an agent script — a shim (use a pre-existing program, or set shim:true)`
   const args = cmd.slice(1)
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
     if (a === "-c" || a === "--eval") return "the anchor runs inline code (-c) — agent code (set shim:true to accept)"
     if (a === "-m" && args[i + 1]) {
       const mod = String(args[i + 1]).split(".")[0]
-      if (existsSync(resolve(root, mod)) || existsSync(resolve(root, mod + ".py")) || existsSync(resolve(root, mod + ".js")))
-        return `the anchor runs the repo module \`${args[i + 1]}\` — a shim (set shim:true to accept)`
+      if (existsSync(resolve(root, mod)) || existsSync(resolve(root, mod + ".py"))) return `the anchor runs the repo module \`${args[i + 1]}\` — a shim (set shim:true to accept)`
       continue
     }
-    if (a.startsWith("-")) continue
-    if (underRoot(a) && existsSync(resolve(root, a))) return `the anchor cmd invokes the repo file \`${a}\` — a shim (set shim:true to accept)`
+    if (agentFile(a)) return `the anchor cmd invokes the agent file \`${a}\` — a shim (set shim:true to accept)`
   }
   return null
 }
@@ -81,7 +91,7 @@ function referenceImportsCandidate(ref: string, files: string[], root: string): 
     return null
   }
   for (const line of txt.split("\n")) {
-    if (!/\b(?:import|from|require)\b/.test(line)) continue
+    if (!/import|from|require/.test(line)) continue
     for (const f of files) {
       const mod = basename(String(f)).replace(/\.\w+$/, "")
       if (mod && mod !== "." && new RegExp(`\\b${mod.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(line))
@@ -340,6 +350,16 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
         if (Math.abs(refMean - rsMean) > rstol)
           return `the reference does not match the paper's published value (|${refMean.toPrecision(4)} − ${rsMean.toPrecision(4)}| > ${rstol}) — the reference may be a strawman`
       }
+    }
+    // The held-out prediction: a quantity NOT fit, with the fit parameters frozen.
+    if (spec.params.prediction) {
+      const pr = recs.filter((r) => r.kind === "prediction" && ts(r) >= specTs).at(-1)
+      if (!pr) return "spec.params.prediction is set — record a held-out prediction ({kind:'prediction', params:{value, log_path}}) before a positive verdict"
+      const plp = String(pr.params?.log_path ?? "")
+      if (!plp || !existsSync(resolve(cfg.root, plp))) return "the prediction's log_path must be an existing produced run"
+      const prun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, plp))
+      if (!prun) return "the prediction must be a produced run (its log_path is not a run)"
+      if (!logHasNumber(cfg.root, plp, pr.params?.value)) return "the predicted value must appear as a number in its run log"
     }
 
     // ---- The frame, the baseline, the effect table. ----
@@ -652,7 +672,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           try {
             text = readFileSync(lp, "utf8")
           } catch {}
-          const failed = /\b(fail|failed|refut|error|traceback)\b/i.test(text)
+          const failed = /(^|\n)\s*(?:error|traceback)\b|\bFAIL\b/i.test(text)
           appendProv(provPath, {
             ts: new Date().toISOString(),
             kind: "run",
@@ -977,6 +997,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
               if (shim) throw new Error(`reference_source: ${shim}`)
             }
           }
+          if (p.prediction && !String(p.prediction.coordinate ?? "").trim()) throw new Error("params.prediction needs a coordinate (a held-out quantity not fit)")
+          if (p.held_out) {
+            if (!p.held_out.calibration || !p.held_out.test) throw new Error("params.held_out needs calibration and test paths")
+            if (String(p.held_out.calibration) === String(p.held_out.test)) throw new Error("held_out calibration and test must be disjoint paths")
+          }
           if (p.min_effect != null && !(Number.isFinite(Number(p.min_effect)) && Number(p.min_effect) > 0)) throw new Error("params.min_effect must be a positive number")
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
           if (p.convergence && !String(p.convergence.knob ?? "").trim()) throw new Error("params.convergence needs a knob (the refinement parameter)")
@@ -1003,6 +1028,10 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const first = Math.abs(obs[1] - obs[0])
           const last = Math.abs(obs[obs.length - 1] - obs[obs.length - 2])
           if (!(last < first)) throw new Error("the observable must converge — the finest-interval change must shrink below the coarsest")
+        }
+        if (kind === "prediction") {
+          if (p.value == null || !Number.isFinite(Number(p.value))) throw new Error("prediction needs a numeric params.value (the predicted held-out outcome)")
+          if (!p.log_path) throw new Error("prediction needs params.log_path (a produced run whose log reports the value)")
         }
         // A verdict written through `record` must clear the same gate as the `verdict`
         // tool, or the gate is bypassable.
