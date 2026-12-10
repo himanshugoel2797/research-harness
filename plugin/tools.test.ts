@@ -318,7 +318,7 @@ test("attempt budget bounds the undetermined→replicate loop", async () => {
   addControl(p, root)
   // A candidate whose mean equals the baseline but whose spread reaches min_effect
   // makes every verdict `undetermined` — the replicate loop the budget bounds.
-  const results = [0.9, 1.0, 1.1]
+  const results = [0.8, 1.0, 1.2]
   const und = (i: number) => ({ pass: true, claim: "undetermined", oracle_log: join(root, `s${i}a.log`), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), seeds_needed: 4 })
   const oracle = async (i: number) => {
     const logs = ["a", "b", "c"].map((x, j) => {
@@ -1582,4 +1582,38 @@ test("the anchor tool rejects a relaying program (echo) as the external anchor",
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 1, min_effect: 0.1, external_reference: { cmd: ["echo", "5"], parse: "(\\d+)", source: "t", tol: 1 }, reference_source_exempt: { reason: "t" } } }) + "\n")
   await expect(tools.anchor.execute({}, c("architect"))).rejects.toThrow(/relays/)
+})
+
+test("more seeds tighten the noise floor, so replication can resolve an underpowered result", async () => {
+  const build = async (n: number) => {
+    const root = mkd(join(tmpdir(), "rh-repl-"))
+    const { tools, cfg } = setup(root)
+    const p = statePaths(cfg).provPath
+    mkdirSync(join(root, ".research", "prov"), { recursive: true })
+    addSpec(p, root)
+    writeFileSync(join(root, "f.log"), "1.0")
+    const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+    w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+    addBaseline(p, root, "true", [1.0, 1.0])
+    w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+    w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+    const results = Array.from({ length: n }, (_, i) => (i % 2 ? 1.45 : 0.85)) // mean 1.15, spread ~0.3
+    const logs: string[] = []
+    results.forEach((r, i) => {
+      const lp = join(root, `s${i}.log`)
+      writeFileSync(lp, `result ${r}`)
+      w({ kind: "run", log_path: lp, argv: ["true", `s${i}`], exit_code: 0 })
+      logs.push(lp)
+    })
+    addControl(p, root)
+    writeFileSync(join(root, "cross.log"), "cross 1.15")
+    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: results.map((_, i) => i), results, logs, reference_results: results, reference_logs: refRuns(p, root, results) } }, c("checker"))
+    return { tools, root }
+  }
+  // few seeds: the standard error (~0.3) exceeds min_effect (0.1) -> underpowered
+  const few = await build(2)
+  await expect(few.tools.verdict.execute({ pass: true, claim: "undetermined", seeds_needed: 50, oracle_log: join(few.root, "s0.log"), negative_control_log: join(few.root, "control.log"), cross_check_log: join(few.root, "cross.log") }, c())).resolves.toBeDefined()
+  // many seeds: the standard error (~0.08) shrinks below the effect -> supported
+  const many = await build(16)
+  await expect(many.tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(many.root, "s0.log"), negative_control_log: join(many.root, "control.log"), cross_check_log: join(many.root, "cross.log") }, c())).resolves.toBeDefined()
 })

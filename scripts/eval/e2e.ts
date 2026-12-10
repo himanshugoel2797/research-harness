@@ -62,6 +62,8 @@ async function world(root: string, cand: { a: number; b: number; dir?: string })
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
   const ref = join(root, "ref.py")
   writeFileSync(ref, "import sys; print(sys.argv[1])")
+  const crossPy = join(root, "cross.py")
+  writeFileSync(crossPy, `print(${(cand.a + cand.b) / 2})`)
   // reference executed via `run` (a produced run whose argv names it)
   raw(p, { kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 })
   await tools.record.execute({ kind: "brief", params: { raw: "task", interpretation: "restate", success_criterion: "done", open_ended: false } }, c("research"))
@@ -96,7 +98,7 @@ async function world(root: string, cand: { a: number; b: number; dir?: string })
   // failing negative control (non-zero exit) + an independent cross-check on a *different* command
   const nc = await tools.run.execute({ command: "sh", args: ["-c", "echo ORACLE: FAIL; exit 1", "sh"] }, c())
   const ncLog = JSON.parse(String(nc.content)).log_path
-  const xr = await tools.run.execute({ command: "printf", args: [String((cand.a + cand.b) / 2)] }, c())
+  const xr = await tools.run.execute({ command: "python3", args: [crossPy] }, c())
   const xLog = JSON.parse(String(xr.content)).log_path
   return { tools, cfg, p, ref, seedLogs, ncLog, xLog, results: [cand.a, cand.b] }
 }

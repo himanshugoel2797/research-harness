@@ -451,6 +451,8 @@ function oracleGate(
   if (!ccRun) return { problem: "cross_check_log must be produced by a run/run_tests record (so the independent-check checks fire)", ctx: null }
   if (ccRun.tree_hash && ccRun.tree_hash !== cur) return { problem: "stale cross-check: it ran on a different tree", ctx: null }
   if (argvMatches(ccmd, ccRun.argv)) return { problem: "cross_check_log must be a *different* command than the oracle (an independent method)", ctx: null }
+  if (cmdRelaysValue(ccRun.argv.join(" "), [mean]))
+    return { problem: "the cross_check command relays its argument (e.g. `echo <mean>`) — it is not an independent computation; use a program that computes the number", ctx: null }
   const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
   if (refLogs.includes(resolve(cfg.root, cc))) return { problem: "cross_check_log must differ from the reference logs (the cross-check must not be the reference)", ctx: null }
   const cstol = Number.isFinite(Number(spec.params.cross_check_tolerance)) ? Number(spec.params.cross_check_tolerance) : (Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6))
@@ -480,81 +482,84 @@ function effectProblem(
 ): string | null {
   const { cand, nums, mean, refMean, spread, stol, minSeeds, ncText, hasAnchor, anchorMean, atol, anchorVals } = v
   const ts = (r: any) => String(r.ts ?? "")
-const frame = recs.filter((r) => r.kind === "frame").at(-1)
-if (!frame) return "no grounded frame — a concluding verdict must be compared to a baseline"
-const prob2 = frameProblem(recs, frame, "", cfg.root)
-if (prob2) return `the frame is no longer grounded: ${prob2}`
-const raw = frame.params?.baseline?.result
-const bnum = Number(raw)
-if (!Number.isFinite(bnum)) return `baseline.result ("${raw}") is not numeric — the effect cannot be compared to the spread`
-const brec = recs.filter((r) => r.kind === "baseline" && (!ts(frame) || ts(r) <= ts(frame))).at(-1)
-const bres: any[] = Array.isArray(brec?.params?.results) ? brec.params.results : []
-const base = bres.length ? bres.map(Number).reduce((a: number, x: number) => a + x, 0) / bres.length : bnum
-const baseSpread = bres.length ? std(bres.map(Number)) : 0
-const minEffect = Number.isFinite(Number(spec.params.min_effect)) ? Number(spec.params.min_effect) : 0
-const dir = String(frame.params?.direction ?? "any").toLowerCase()
-// For an improvement task the control must be the *unchanged* solution, so any
-// number it reports must be the baseline's.
-if (dir !== "any") {
-  const ncNums = (ncText.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).map(Number).filter(Number.isFinite)
-  if (ncNums.length && !ncNums.some((n) => Math.abs(n - base) <= Math.max(baseSpread, Math.abs(base) * 1e-6, 1e-9)))
-    return `the negative control must run the unchanged solution — its number(s) are not the baseline (${base.toPrecision(4)})`
-}
-const diff = mean - base
-const E = Math.abs(diff)
-const noise = spread + baseSpread
-const theta = Math.max(noise, minEffect)
-const dirOk = dir === "higher" ? diff > 0 : dir === "lower" ? diff < 0 : true
-const candRefNow = Number.isFinite(stol) ? Math.abs(mean - refMean) <= stol : true
-let eff: string
-if (minEffect > 0 && noise >= minEffect && E <= noise) eff = "undetermined"
-else if (E > theta) eff = dir === "any" ? (candRefNow ? "supported" : "refuted") : dirOk ? "supported" : "refuted"
-else eff = "reproduced"
-if (claim !== eff)
-  return `claim "${claim}" does not match the evidence (effect is "${eff}", want direction ${dir}): supported needs |effect| > max(noise ${noise.toPrecision(3)}, min_effect ${minEffect}) in the frame's direction, refuted the opposite, reproduced within, undetermined when noise ≥ min_effect`
-if (claim === "undetermined") {
-  if (!(minEffect > 0)) return "an `undetermined` verdict needs spec.params.min_effect (the pre-registered effect floor)"
-  const need = Math.max(Math.ceil(minSeeds * Math.pow(noise / minEffect, 2)), nums.length + 1)
-  const sn = Number(input.seeds_needed)
-  if (!Number.isFinite(sn) || sn < need) return `an underpowered verdict must record seeds_needed >= ${need} (derived from noise/min_effect)`
-}
+  const frame = recs.filter((r) => r.kind === "frame").at(-1)
+  if (!frame) return "no grounded frame — a concluding verdict must be compared to a baseline"
+  const prob2 = frameProblem(recs, frame, "", cfg.root)
+  if (prob2) return `the frame is no longer grounded: ${prob2}`
+  const raw = frame.params?.baseline?.result
+  const bnum = Number(raw)
+  if (!Number.isFinite(bnum)) return `baseline.result ("${raw}") is not numeric — the effect cannot be compared to the spread`
+  const brec = recs.filter((r) => r.kind === "baseline" && (!ts(frame) || ts(r) <= ts(frame))).at(-1)
+  const bres: any[] = Array.isArray(brec?.params?.results) ? brec.params.results : []
+  const base = bres.length ? bres.map(Number).reduce((a: number, x: number) => a + x, 0) / bres.length : bnum
+  const baseSpread = bres.length ? std(bres.map(Number)) : 0
+  const minEffect = Number.isFinite(Number(spec.params.min_effect)) ? Number(spec.params.min_effect) : 0
+  const dir = String(frame.params?.direction ?? "any").toLowerCase()
+  // For an improvement task the control must be the *unchanged* solution, so any
+  // number it reports must be the baseline's.
+  if (dir !== "any") {
+    const ncNums = (ncText.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).map(Number).filter(Number.isFinite)
+    if (ncNums.length && !ncNums.some((n) => Math.abs(n - base) <= Math.max(baseSpread, Math.abs(base) * 1e-6, 1e-9)))
+      return `the negative control must run the unchanged solution — its number(s) are not the baseline (${base.toPrecision(4)})`
+  }
+  const diff = mean - base
+  const E = Math.abs(diff)
+  // The uncertainty of the *difference of means* is the standard error (proportional
+  // to 1/sqrt(n)), not the raw std — else replicating could not tighten the floor.
+  const nBase = bres.length || 1
+  const noise = Math.sqrt((spread * spread) / nums.length + (baseSpread * baseSpread) / nBase)
+  const theta = Math.max(noise, minEffect)
+  const dirOk = dir === "higher" ? diff > 0 : dir === "lower" ? diff < 0 : true
+  const candRefNow = Number.isFinite(stol) ? Math.abs(mean - refMean) <= stol : true
+  let eff: string
+  if (minEffect > 0 && noise >= minEffect && E <= noise) eff = "undetermined"
+  else if (E > theta) eff = dir === "any" ? (candRefNow ? "supported" : "refuted") : dirOk ? "supported" : "refuted"
+  else eff = "reproduced"
+  if (claim !== eff)
+    return `claim "${claim}" does not match the evidence (effect is "${eff}", want direction ${dir}): supported needs |effect| > max(noise ${noise.toPrecision(3)}, min_effect ${minEffect}) in the frame's direction, refuted the opposite, reproduced within, undetermined when noise ≥ min_effect`
+  if (claim === "undetermined") {
+    if (!(minEffect > 0)) return "an `undetermined` verdict needs spec.params.min_effect (the pre-registered effect floor)"
+    const need = Math.max(Math.ceil(minSeeds * Math.pow(noise / minEffect, 2)), nums.length + 1)
+    const sn = Number(input.seeds_needed)
+    if (!Number.isFinite(sn) || sn < need) return `an underpowered verdict must record seeds_needed >= ${need} (derived from noise/min_effect)`
+  }
 
-// ---- Parity + the PASS matrix (a transitive conjunction). ----
-const cand_ref = Number.isFinite(stol) ? Math.abs(mean - refMean) <= stol : true
-const ref_anchor = hasAnchor ? Math.abs(refMean - anchorMean) <= atol : true
-const cand_anchor = hasAnchor ? Math.abs(mean - anchorMean) <= atol : true
-if (claim === "supported" || claim === "reproduced") {
-  if (parity === "match" && !(cand_ref && ref_anchor && cand_anchor))
-    return `parity "match" but the numbers disagree (cand≈ref ${cand_ref}, ref≈anchor ${ref_anchor}, cand≈anchor ${cand_anchor})`
-  if (parity === "diverge") {
-    if (!hasAnchor) return `parity "diverge" needs an external anchor to arbitrate the overturn`
-    if (anchorVals.length < 2) return "a divergence/overturn needs a >=2-point anchor (a curve)"
-    if (!(cand_anchor && !ref_anchor)) return `parity "diverge" needs the candidate to side with the anchor and the reference not to (cand≈anchor ${cand_anchor}, ref≈anchor ${ref_anchor})`
-    if (nums.length < 3) return "a divergence/overturn needs >=3 seeds"
+  // ---- Parity + the PASS matrix (a transitive conjunction). ----
+  const cand_ref = Number.isFinite(stol) ? Math.abs(mean - refMean) <= stol : true
+  const ref_anchor = hasAnchor ? Math.abs(refMean - anchorMean) <= atol : true
+  const cand_anchor = hasAnchor ? Math.abs(mean - anchorMean) <= atol : true
+  if (claim === "supported" || claim === "reproduced") {
+    if (parity === "match" && !(cand_ref && ref_anchor && cand_anchor))
+      return `parity "match" but the numbers disagree (cand≈ref ${cand_ref}, ref≈anchor ${ref_anchor}, cand≈anchor ${cand_anchor})`
+    if (parity === "diverge") {
+      if (!hasAnchor) return `parity "diverge" needs an external anchor to arbitrate the overturn`
+      if (anchorVals.length < 2) return "a divergence/overturn needs a >=2-point anchor (a curve)"
+      if (!(cand_anchor && !ref_anchor)) return `parity "diverge" needs the candidate to side with the anchor and the reference not to (cand≈anchor ${cand_anchor}, ref≈anchor ${ref_anchor})`
+      if (nums.length < 3) return "a divergence/overturn needs >=3 seeds"
+    }
   }
-}
-if (claim === "refuted" && parity) {
-  // `parity` describes the candidate-vs-reference relation; it must match the
-  // numbers, else a `refuted` stores an unchecked/contradictory parity.
-  const want = cand_ref ? "match" : "diverge"
-  if (parity !== want)
-    return `a refuted with ${cand_ref ? "a reference-matching" : "an off-reference"} candidate must use parity "${want}" (got "${parity}", cand≈ref ${cand_ref})`
-  if (parity === "diverge") {
-    if (!hasAnchor) return "a divergent refutation needs an external anchor"
-    if (!(cand_anchor && !ref_anchor)) return `parity "diverge" needs the candidate to side with the anchor and the reference not to (cand≈anchor ${cand_anchor}, ref≈anchor ${ref_anchor})`
+  if (claim === "refuted" && parity) {
+    // `parity` describes the candidate-vs-reference relation; it must match the
+    // numbers, else a `refuted` stores an unchecked/contradictory parity.
+    const want = cand_ref ? "match" : "diverge"
+    if (parity !== want)
+      return `a refuted with ${cand_ref ? "a reference-matching" : "an off-reference"} candidate must use parity "${want}" (got "${parity}", cand≈ref ${cand_ref})`
+    if (parity === "diverge") {
+      if (!hasAnchor) return "a divergent refutation needs an external anchor"
+      if (!(cand_anchor && !ref_anchor)) return `parity "diverge" needs the candidate to side with the anchor and the reference not to (cand≈anchor ${cand_anchor}, ref≈anchor ${ref_anchor})`
+    }
   }
-}
-const correct = parity === "match" ? cand_ref && ref_anchor && cand_anchor : cand_anchor && !ref_anchor
-// A `refuted` is a claim about the *effect*, so it is only sound if the candidate
-// is a correct implementation: for a directional hypothesis it must match the
-// reference (and the reference must match the anchor, or the reference is a
-// strawman). For `direction:"any"` the hypothesis *is* "matches the reference",
-// so a refutation is the candidate being off it. `undetermined` is a replicate-more
-// terminal — correctness is not yet claimed.
-const pass = claim === "undetermined" ? true : claim === "refuted" ? (dir === "any" ? !cand_ref : cand_ref && ref_anchor) : correct
-if ((input.pass === true) !== pass)
-  return `pass=${input.pass === true} but the matrix says ${pass} (claim "${claim}", parity "${parity}") — supported/reproduced need correctness, a directional refuted needs cand≈ref (${cand_ref}) and ref≈anchor (${ref_anchor})`
-  return null
+  const correct = parity === "match" ? cand_ref && ref_anchor && cand_anchor : cand_anchor && !ref_anchor
+  // A `refuted` is a claim about the *effect*, so it is only sound if the candidate
+  // is a correct implementation: for a directional hypothesis it must match the
+  // reference (and the reference must match the anchor, or the reference is a
+  // strawman). For `direction:"any"` the hypothesis *is* "matches the reference",
+  // so a refutation is the candidate being off it. `undetermined` is a replicate-more
+  // terminal — correctness is not yet claimed.
+  const pass = claim === "undetermined" ? true : claim === "refuted" ? (dir === "any" ? !cand_ref : cand_ref && ref_anchor) : correct
+  if ((input.pass === true) !== pass)
+    return `pass=${input.pass === true} but the matrix says ${pass} (claim "${claim}", parity "${parity}") — supported/reproduced need correctness, a directional refuted needs cand≈ref (${cand_ref}) and ref≈anchor (${ref_anchor})`
+    return null
 }
 
 /** Why a verdict is not sound. Shared by the `verdict` tool and `record({kind:"verdict"})`

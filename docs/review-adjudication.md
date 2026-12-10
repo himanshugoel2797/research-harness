@@ -33,6 +33,8 @@ literally instead of the structure being revised:
 | the free-text `cross_check` verdict field was stored but never read | dropped (the gate uses `cross_check_log`) |
 | `out_of_scope` was computed inline (re-reading provenance) in the verdict tool only | one `outOfScopeFiles` helper; also recorded by `record({kind:"verdict"})` |
 | `record({kind:"verdict"})` stored a *different record shape* than the `verdict` tool | both store the same flat fields |
+| the effect "noise" was `std` (size-invariant), so replicating did nothing | it is the **standard error** of the difference (∝1/√n), so more seeds tighten the floor — with a test proving replication resolves an underpowered result |
+| the cross-check could be a relay (`echo <mean>`) while the anchor couldn't | the cross-check must be a computing program (`cmdRelaysValue`) |
 | the `diverge` path, `reference_source` path, `poll` reload fallback, convergence binding, `run_tests` cache/force, the auto-approver, `readLog`, hook wiring — untested | covered; line coverage 92%, CI gate at 90% |
 | cost gate checked reference runs too (so an unmeasured reference failed `max_rss_kb`) | checks the *candidate* seed runs (the budget is about the solution) |
 | `ref_source` data re-check used a full-length hash and didn't PATH-resolve the program — broken, untested | `.slice(0,16)` + `programPath`, like the anchor check |
@@ -89,8 +91,18 @@ literally instead of the structure being revised:
 | `referenceImportsCandidate` matches the module name anywhere in the file + fixed extensions | A text scan cannot resolve a real import graph. |
 | `cmdRelaysValue` false-rejects a computing program whose numeric arg equals its output | Distinguishing "computes" from "relays" is undecidable; the relay check is conservative. |
 | `source` citations are free text | No resolver for arbitrary sources. |
-| the negative-control failure falls back to a text marker when there is no numeric exit | Exit code is authoritative; the marker is the fallback for `echo`-style controls. |
-| `refuted` / `undetermined` pass without matching ref/anchor | A directional `refuted` now requires cand≈ref and ref≈anchor (a buggy candidate is not a sound refutation); `undetermined` stays open (correctness not yet claimed). |
+| the negative-control failure falls back to a text marker when there is no numeric exit | Exit code is authoritative; the marker is the fallback for hand-appended records. |
+| `refuted` / `undetermined` pass without matching ref/anchor | A directional `refuted` requires cand≈ref and ref≈anchor (a buggy candidate is not a sound refutation); `undetermined` stays open (correctness not yet claimed). |
+| the held-out `truth` is agent-declared (typed in the spec, printed by a run) | Anti-overfit reduces to "the declared number appears in a produced log"; there is no external authority for it. |
+| the anchor `parse` regex is agent-authored and multi-values are averaged | The anchor is filtered/aggregated by the agent; a single external source isn't asserted. |
+| oracle authorship (checker ≠ implementer) is prose | The gate checks the reference path, not who wrote the oracle script; the implementer holds `edit`. |
+| `alternatives` is a frame field, not a branch | Nothing compares the alternatives; the first idea can win unopposed. |
+| `out_of_scope` is recorded but no gate reads it | Informational; the verifier prompt acts on it. |
+| the completion "gate" is a nudge (`session.prompt`), not a block | A session can end with no PASS; the harness only prompts. |
+| `seeds_needed` is a first-order estimate from the sample's own noise | A power number built on the underpowered sample; the gate requires the agent to state ≥ it. |
+| the convergence study is transcribed; the verdict never re-derives it | Re-deriving would re-run the candidate at each knob; the gate checks order + shrink + that the numbers are in a produced log. |
+| the `refuted` parity check guards a field that doesn't enter `pass` | It rejects a contradictory `parity` input; cheap. |
+| the tolerance is the agent's contract | The vacuity guard is the sanity bound; a loose contract is the agent's choice. |
 | `dataHashes` misses config/env/cwd-read files | Cannot know what a program reads without sandboxing `open()`; pins argv files + the program itself (best effort). |
 | shim denylist gaps | "Is this program agent code?" is undecidable in general; a versioned-interpreter regex + non-system-PATH rule is the honest best effort. |
 | convergence is opt-in | A task with no refinement knob legitimately has no convergence study; the spec decides. When declared, order + shrink are now enforced. |
