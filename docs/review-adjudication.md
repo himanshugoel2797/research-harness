@@ -121,6 +121,10 @@ guards the *binding* bound with the scale floored at 1, so a tight `max` beside 
 `resource` property. The adversarial reviewer's read: *"if those two edits land, further
 review rounds are arguing about the floor."*
 
+**Round 8 (final):** the property `baseline` must now appear in the frame's *reproduced*
+baseline run log (not just any candidate log), and the vacuity scale points at the
+baseline. Adversarial + consistency: **"this is the inherent floor; stop."**
+
 ## Patterns checked (from the review history)
 
 | Pattern | Status |
