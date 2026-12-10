@@ -121,6 +121,12 @@ function programPath(p: string, root: string): string | null {  if (!p || p.star
 
 /** True when a value appears numerically among the command's tokens — the program
  *  merely relays its argument rather than computing it (e.g. `echo 3.14`). */
+// A tolerance far larger than the data it is compared against is vacuous.
+const VACUOUS = 1e7
+/** Is `tol` so large (vs `scale` and any observed `noise`) that the check is vacuous? */
+const vacuous = (tol: number, scale: number, noise = 0): boolean =>
+  Number.isFinite(tol) && tol > VACUOUS * Math.max(Math.abs(scale), Math.abs(noise), 1e-6)
+
 function cmdRelaysValue(cmd: string, values: number[]): boolean {
   const nums = cmd
     .split(" ")
@@ -288,8 +294,7 @@ export function oracleProblem(rec: any, recs: any[], root: string, produced: Set
   if (p.tolerance != null) {
     const tol = Number(p.tolerance)
     const mean = nums.reduce((a, b) => a + b, 0) / nums.length
-    const bound = 100 * Math.max(spread, Math.abs(mean), 1e-6)
-    if (tol > bound)
+    if (vacuous(tol, mean, spread))
       return `params.tolerance (${tol}) is far larger than the data (spread ${spread.toPrecision(3)}, |mean| ${Math.abs(mean).toPrecision(3)}) — the effect check becomes vacuous`
   }
   if (seeds.length >= 2 && spread === 0) {
@@ -462,7 +467,7 @@ function oracleGate(
   const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
   if (refLogs.includes(resolve(cfg.root, cc))) return { problem: "cross_check_log must differ from the reference logs (the cross-check must not be the reference)", ctx: null }
   const cstol = Number.isFinite(Number(spec.params.cross_check_tolerance)) ? Number(spec.params.cross_check_tolerance) : (Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6))
-  if (cstol > 1e7 * Math.max(Math.abs(mean), 1)) return { problem: `cross_check_tolerance (${cstol}) is far larger than the mean — the cross-check becomes vacuous`, ctx: null }
+  if (vacuous(cstol, mean, spread)) return { problem: `cross_check_tolerance (${cstol}) is far larger than the mean — the cross-check becomes vacuous`, ctx: null }
   if (!logConfirms(cfg.root, cc, mean, cstol))
     return { problem: `the cross_check_log must *confirm* — report the oracle's mean (${mean.toPrecision(4)}) within tolerance; a bare run is not an independent check`, ctx: null }
   // The oracle's seed runs must have executed on the current tree.
@@ -649,7 +654,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const hasAnchor = !!anchorRec && Number.isFinite(atol) && anchorVals.length > 0
     if (anchorRec && !hasAnchor) return "the anchor record must carry numeric values and the spec an external_reference.tol"
     const anchorMean = hasAnchor ? anchorVals.map(Number).reduce((a, b) => a + b, 0) / anchorVals.length : NaN
-    if (hasAnchor && atol > 1e7 * Math.max(Math.abs(anchorMean), 1))
+    if (hasAnchor && vacuous(atol, anchorMean, spread))
       return `external_reference.tol (${atol}) is far larger than the anchor (|${anchorMean.toPrecision(3)}|) — parity becomes vacuous`
     if (anchorRec && typeof (anchorRec.data ?? anchorRec.params?.data) === "object") {
       for (const [p, h] of Object.entries((anchorRec.data ?? anchorRec.params?.data) as Record<string, string>)) {
@@ -696,7 +701,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       }
       if (Number.isFinite(rstol) && rsVals.length) {
         const rsMean = rsVals.map(Number).reduce((a, b) => a + b, 0) / rsVals.length
-        if (rstol > 1e7 * Math.max(Math.abs(rsMean), 1)) return "reference_source.tol is far larger than the paper value — the check becomes vacuous"
+        if (vacuous(rstol, rsMean, spread)) return "reference_source.tol is far larger than the paper value — the check becomes vacuous"
         if (Math.abs(refMean - rsMean) > rstol)
           return `the reference does not match the paper's published value (|${refMean.toPrecision(4)} − ${rsMean.toPrecision(4)}| > ${rstol}) — the reference may be a strawman`
       }
