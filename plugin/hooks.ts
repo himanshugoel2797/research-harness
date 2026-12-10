@@ -69,7 +69,7 @@ function specOk(agent: string, root: string, stateDir: string): boolean {
 }
 
 /** Fields a `frame` must carry to count (validated at `record` time too). */
-export const FRAME_FIELDS = ["gap", "novelty", "hypothesis", "falsification", "baseline", "milestones"]
+export const FRAME_FIELDS = ["gap", "novelty", "sources", "hypothesis", "falsification", "baseline", "milestones"]
 
 /** A frame is *valid* when every front-half field is present and non-empty. */
 export function isFrame(r: any): boolean {
@@ -84,22 +84,45 @@ export function isFrame(r: any): boolean {
   })
 }
 
-/** A *valid* frame at/after `afterTs`: carries the front-half fields, has a `lit`
- *  record and a captured run (the reproduced baseline) predating it, and has not
- *  been spent by a `refuted` verdict. */
+const norm = (s: string) => s.trim().replace(/\s+/g, " ")
+
+/** Does a recorded run correspond to the frame's stated baseline command? */
+function runMatchesBaseline(run: any, baseline: any): boolean {
+  const cmd = Array.isArray(baseline?.cmd) ? baseline.cmd.join(" ") : String(baseline?.cmd ?? "")
+  const argv = (run.argv ?? []).join(" ")
+  if (!cmd || !argv) return false
+  const c = norm(cmd)
+  const a = norm(argv)
+  return a === c || a.includes(c) || c.includes(a)
+}
+
+/** Why a frame is not *grounded*: needs a `lit` note and a captured run matching
+ *  `params.baseline.cmd`, both after `afterTs` and before the frame. */
+export function frameProblem(recs: any[], frame: any, afterTs = ""): string | null {
+  const ts = (r: any) => String(r.ts ?? "")
+  if (!isFrame(frame)) return `missing/empty frame fields (${FRAME_FIELDS.join(", ")})`
+  const t = ts(frame)
+  if (!recs.some((r) => r.kind === "lit" && ts(r) >= afterTs && ts(r) <= t))
+    return "no `lit` note before it — delegate to `scout` (or record one)"
+  if (
+    !recs.some(
+      (r) =>
+        (r.kind === "run" || r.kind === "run_tests") &&
+        ts(r) >= afterTs &&
+        ts(r) <= t &&
+        runMatchesBaseline(r, frame.params?.baseline),
+    )
+  )
+    return "no captured run matching params.baseline.cmd before it — run the baseline with `run`/`run_tests`"
+  return null
+}
+
+/** A *valid, grounded, unspent* frame at/after `afterTs`. */
 function frameAfter(recs: any[], afterTs: string): boolean {
   const ts = (r: any) => String(r.ts ?? "")
-  const before = (t: string, kind: string) => recs.some((r) => r.kind === kind && ts(r) <= t)
-  const refutedAfter = (t: string) =>
-    recs.some((r) => r.kind === "verdict" && r.claim === "refuted" && ts(r) >= t)
+  const refutedAfter = (t: string) => recs.some((r) => r.kind === "verdict" && r.claim === "refuted" && ts(r) >= t)
   return recs.some(
-    (r) =>
-      r.kind === "frame" &&
-      isFrame(r) &&
-      ts(r) >= afterTs &&
-      before(ts(r), "lit") &&
-      (before(ts(r), "run") || before(ts(r), "run_tests")) &&
-      !refutedAfter(ts(r)),
+    (r) => r.kind === "frame" && ts(r) >= afterTs && !refutedAfter(ts(r)) && frameProblem(recs, r, afterTs) === null,
   )
 }
 
@@ -208,7 +231,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       if (cfg.limits.requireFrame && FRAME_FIRST_AGENTS.has(agent) && !frameOk(agent, cfg.root, cfg.paths.stateDir)) {
         event.effect = "deny"
         event.message =
-          "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,hypothesis,falsification,baseline,milestones}}); the frame must carry those fields, with a `lit` note and a captured run predating it (require_frame=false to skip)"
+          "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline,milestones}}); the frame must carry those fields, with a `lit` note and a run matching `baseline.cmd` predating it (require_frame=false to skip)"
         return
       }
       // Spec before code: an implementer/oracle/drafter may not write until a

@@ -34,10 +34,11 @@ Do all of this, then `record({kind:"frame", params:{...}})`.
 - **Decompose.** Split the task into ordered milestones; take the smallest
   self-contained contribution first; one method per axis (a task may need several,
   not one). Sequence the rest.
-- Then `record({kind:"frame", params:{ gap, novelty, hypothesis, falsification, baseline:{cmd,result}, milestones }})`
-  (all six are required). The harness also requires a `lit` note and a captured
-  `run`/`run_tests` to predate the frame — so do the literature and run the baseline
-  *first*, not after. A frame that is later refuted is spent: record a new one.
+- Then `record({kind:"frame", params:{ gap, novelty, sources, hypothesis, falsification, baseline:{cmd,result}, milestones }})`
+  (all seven are required). The harness also requires a `lit` note and a captured
+  `run`/`run_tests` **matching `baseline.cmd`** to predate the frame — so do the
+  literature and run the baseline *first*, not after. A frame that is later refuted
+  is spent: record a new one.
 
 **Scope the reading to the project.** Everything needed is usually inside it (the
 task clones what it needs). Read outside only *deliberately* — a parent or sibling

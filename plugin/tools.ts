@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, tailLines, treeHash } from "./exec"
-import { FRAME_FIELDS, RESEARCH_AGENTS } from "./hooks"
+import { FRAME_FIELDS, frameProblem, RESEARCH_AGENTS } from "./hooks"
 
 interface CacheEntry {
   status: string
@@ -411,24 +411,23 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         researchOnly(context)
         readyGit(context)
         const kind = String(input.kind ?? "").toLowerCase()
+        const ts = new Date().toISOString()
         if (kind === "frame") {
-          const p: any = input.params ?? {}
-          const missing = FRAME_FIELDS.filter((k) => {
-            const v = p[k]
-            if (v == null) return true
-            if (typeof v === "string") return v.trim().length === 0
-            if (Array.isArray(v)) return v.length === 0
-            if (typeof v === "object") return Object.keys(v).length === 0
-            return false
-          })
-          if (missing.length) {
-            throw new Error(
-              `frame is missing ${missing.join(", ")} — a frame must carry ${FRAME_FIELDS.join(", ")} (run the baseline with \`run\` so it is captured before the frame)`,
-            )
-          }
+          let recs: any[] = []
+          try {
+            recs = readFileSync(provPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
+          } catch {}
+          const lastPass =
+            recs
+              .filter((r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier")
+              .map((r) => String(r.ts ?? ""))
+              .sort()
+              .at(-1) ?? ""
+          const prob = frameProblem(recs, { ts, params: input.params }, lastPass)
+          if (prob) throw new Error(`frame not grounded: ${prob} — the frame opens the gate only once its fields, a \`lit\` note, and a matching baseline run are recorded`)
         }
         const rec = {
-          ts: new Date().toISOString(),
+          ts,
           session: context.sessionID,
           agent: context.agent,
           tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),

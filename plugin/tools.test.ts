@@ -100,14 +100,14 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
   expect(v.out_of_scope).not.toContain("o.log")
 })
 
-test("record rejects an incomplete frame; accepts a full one", async () => {
+test("record rejects an ungrounded frame; accepts a grounded one", async () => {
   const root = mkd(join(tmpdir(), "rh-framerec-"))
   const { tools } = setup(root)
-  await expect(tools.record.execute({ kind: "frame" }, c())).rejects.toThrow(/frame is missing/)
-  const ok = await tools.record.execute(
-    { kind: "frame", params: { gap: "g", novelty: "n", hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r" }, milestones: ["m"] } },
-    c(),
-  )
+  const params = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "0" }, milestones: ["m"] }
+  await expect(tools.record.execute({ kind: "frame", params }, c())).rejects.toThrow(/not grounded/)
+  await tools.record.execute({ kind: "lit", note: "x" }, c())
+  await tools.run.execute({ command: "true" }, c()) // captured baseline run (argv ["true"])
+  const ok = await tools.record.execute({ kind: "frame", params }, c())
   expect(String(ok.content)).toContain("recorded")
 })
 
