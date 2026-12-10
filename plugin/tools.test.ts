@@ -1059,9 +1059,11 @@ test("the oracle must record the trusted reference executed per seed", async () 
 test("a convergence study must shrink (record validation)", async () => {
   const root = mkd(join(tmpdir(), "rh-conv-"))
   const { tools } = setup(root)
+  const r = await tools.run.execute({ command: "echo", args: ["1", "1.1", "1.12", "1.3"] }, c())
+  const lp = JSON.parse(String(r.content)).log_path
   await expect(tools.record.execute({ kind: "convergence", params: { knob: "h", points: [{ knob: 1, observable: 1 }, { knob: 0.5, observable: 1.1 }] } }, c())).rejects.toThrow(/points/)
-  await expect(tools.record.execute({ kind: "convergence", params: { knob: "h", points: [{ knob: 1, observable: 1 }, { knob: 0.5, observable: 1.1 }, { knob: 0.25, observable: 1.12 }] } }, c())).resolves.toBeDefined()
-  await expect(tools.record.execute({ kind: "convergence", params: { knob: "h", points: [{ knob: 1, observable: 1 }, { knob: 0.5, observable: 1.1 }, { knob: 0.25, observable: 1.3 }] } }, c())).rejects.toThrow(/converge/)
+  await expect(tools.record.execute({ kind: "convergence", params: { knob: "h", points: [{ knob: 1, observable: 1 }, { knob: 0.5, observable: 1.1 }, { knob: 0.25, observable: 1.12 }], log_path: lp } }, c())).resolves.toBeDefined()
+  await expect(tools.record.execute({ kind: "convergence", params: { knob: "h", points: [{ knob: 1, observable: 1 }, { knob: 0.5, observable: 1.1 }, { knob: 0.25, observable: 1.3 }], log_path: lp } }, c())).rejects.toThrow(/converge/)
 })
 
 test("the anchor must predate the oracle", async () => {

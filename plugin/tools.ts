@@ -642,6 +642,13 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
               try {
                 process.kill(-proc.pid, "SIGKILL")
               } catch {}
+              try {
+                const c = readCache(cachePath)
+                if (c.__detached?.[logPath]) {
+                  c.__detached[logPath].timedOut = true
+                  writeFileSync(cachePath, JSON.stringify(c))
+                }
+              } catch {}
             }, timeoutMs)
             void proc.exited.then(() => clearTimeout(t))
           }
@@ -1200,6 +1207,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           const first = Math.abs(obs[1] - obs[0])
           const last = Math.abs(obs[obs.length - 1] - obs[obs.length - 2])
           if (!(last < first)) throw new Error("the observable must converge — the finest-interval change must shrink below the coarsest")
+          const clp = String(p.log_path ?? "")
+          if (!clp || !existsSync(resolve(cfg.root, clp))) throw new Error("convergence needs params.log_path (a produced run reporting the observables)")
+          if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, clp)))
+            throw new Error("convergence params.log_path must be a produced run")
+          if (!obs.every((o: number) => logHasNumberWithin(cfg.root, clp, o, Math.max(1e-9, Math.abs(o) * 1e-9)))) throw new Error("each convergence observable must appear in its log")
         }
         if (kind === "prediction") {
           if (p.value == null || !Number.isFinite(Number(p.value))) throw new Error("prediction needs a numeric params.value (the predicted held-out outcome)")
