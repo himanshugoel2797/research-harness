@@ -96,28 +96,35 @@ independent implement → oracle → falsify → verify → write up**:
   frame at write time. A `refuted` verdict spends the frame (re-frame); `inconclusive`
   keeps it (replicate). The drafter is carved out.
 - **Replication gate**: a PASS verdict requires a *fresh* `oracle` record (after the
-  last spec/verdict) with >=2 distinct `params.seeds`, a **numeric** `params.results`,
-  and a **distinct produced run log per seed** in `params.logs` that actually
-  **contains that number** — so a numeric result cannot PASS on one seed, and the
-  numbers must be *measured*, not typed (`limits.require_replication`). The effect must
-  beat the **combined** candidate+baseline spread in the hypothesis's direction (or
-  reproduce within a stated tolerance). The checker reports mean ± spread; the verifier
+  last spec/verdict) with >=`limits.min_seeds` distinct `params.seeds`, a **numeric**
+  `params.results`, a **distinct produced run log per seed** in `params.logs` that
+  actually **contains that number**, and the **trusted reference executed per seed**
+  (`params.reference_results` + `params.reference_logs`, each a produced run of the
+  reference containing its number) — so parity is an executed artifact, not prose
+  (`limits.require_replication`). The checker reports mean ± spread; the verifier
   checks the per-seed results and logs.
+- **Anchor gate**: correctness is bound *outside the repo*. `spec.params.external_reference`
+  names a **pre-existing program** (+ a `parse` regex + `tol`); the `anchor` tool runs it
+  and machine-reads its value(s) from the program's own stdout, and it must **predate the
+  oracle** (run during framing). The candidate and the reference must match it
+  (`limits.require_anchor`; `anchor_exempt` to skip).
 - **Verdict gate** (both the `verdict` tool and `record({kind:"verdict"})`): a
-  concluding verdict needs a **grounded frame** (no frame ⇒ no baseline comparison),
-  a **spec record** whose contract binds the oracle (the oracle `cmd` must equal
-  `spec.oracle_cmd`, cite `spec.reference`, and its tolerance must not exceed
-  `spec.tolerances`), a fresh oracle on the *current tree* (a stale `tree_hash` is
-  rejected), whose cited `oracle_log` is one of the oracle's own seed logs, plus a
-  `negative_control_log` that *actually failed* on the current tree and a
-  `cross_check_log` — a produced run on a **different command** (the independent
-  cross-check) whose log must **report the oracle's result** within tolerance. The
-  oracle's `reference` must be *executed* (a run whose argv contains it). The spec's
-  `tolerances` (a number or `{rel|abs}`) bound the oracle's.
-  The effect test is
-  claim-aware: `supported` must beat the noise in the frame's direction (an opposite
-  effect is not rescued by tolerance), `refuted` must be opposite, `inconclusive` must
-  be within the noise.
+  concluding verdict needs a **grounded frame**, a **spec record** whose contract binds
+  the oracle (the oracle `cmd` must equal `spec.oracle_cmd`, cite `spec.reference`, and
+  its tolerance must not exceed `spec.tolerances`), a fresh oracle on the *current tree*,
+  whose cited `oracle_log` is one of the oracle's own seed logs, plus a
+  `negative_control_log` that *actually failed* on the `oracle_cmd` (a `--baseline`
+  flag keeps the tree constant), and a `cross_check_log` — a produced run on a
+  **different command**, disjoint from the reference logs, whose log must **report the
+  oracle's result** within `spec.cross_check_tolerance`. The verdict records **`parity`**
+  (`match`/`diverge`) and a **`claim`** (`supported`/`refuted`/`reproduced`/`undetermined`):
+  the gate **forces the claim from the evidence** — `supported` needs
+  |effect| > max(noise, `min_effect`) in the frame's direction, `refuted` the opposite,
+  `reproduced` within, `undetermined` when the noise floor exceeds `min_effect` (and then
+  `seeds_needed`); `pass` is computed from the matrix (`match` = cand≈ref≈anchor; a
+  `diverge` is an overturn where the candidate sides with the anchor, the reference does
+  not). A `convergence` study is required for a positive verdict when the spec sets one.
+  `limits.max_attempts` caps verdicts per frame.
 - **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec exists.
   A `spec` record must carry `params.task_class`, `params.files`, `params.reference`,
   `params.oracle_cmd`, `params.tolerances` — and the fresh oracle's `cmd` must match
@@ -132,7 +139,9 @@ independent implement → oracle → falsify → verify → write up**:
   hook — not a blanket deny — applies the policy. The orchestrating `research`
   agent is free.
 - **Timeouts**: `run`/`run_tests` default to `limits.run_gate_seconds`; a hung
-  command is killed and reported (`timed_out`), never blocks the task.
+  command is killed and reported (`timed_out`), never blocks the task. For a long/HPC
+  job, `run({detach:true})` submits and returns, and `poll` writes the run record once
+  (with the real exit code) — so the exit check is never skipped.
 - **Log preservation**: full logs on disk; the model sees a bounded tail; `log`
   inspects without re-running.
 - **Provenance**: every `run`/`run_tests` appends argv, cwd, exit code, timeout
