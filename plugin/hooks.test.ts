@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -149,6 +149,33 @@ test("compound shell is asked; destructive run is asked", () => {
   const rm = ev({ agent: "research", action: "run", resources: ["rm", "-rf", "x"] })
   hooks.evaluate(rm)
   expect(rm.effect).toBe("ask")
+})
+
+test("frame gate blocks spec/code until a frame is recorded; confirm gate blocks the implementer", () => {
+  const root = mkd(join(tmpdir(), "rh-frame-"))
+  const hooks = harness(root, { requireFrame: true, requireConfirm: true })
+  const arch = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
+  hooks.evaluate(arch)
+  expect(arch.effect).toBe("deny")
+  expect(String(arch.message)).toContain("frame")
+
+  const prov = join(root, ".research", "prov", "runs.jsonl")
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  appendFileSync(prov, JSON.stringify({ ts: "t1", kind: "frame" }) + "\n")
+  const arch2 = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
+  hooks.evaluate(arch2)
+  expect(arch2.effect).toBeUndefined()
+
+  appendFileSync(prov, JSON.stringify({ ts: "t2", kind: "spec", agent: "architect" }) + "\n")
+  const impl = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })
+  hooks.evaluate(impl)
+  expect(impl.effect).toBe("deny")
+  expect(String(impl.message)).toContain("confirm")
+
+  appendFileSync(prov, JSON.stringify({ ts: "t3", kind: "confirmed" }) + "\n")
+  const impl2 = ev({ agent: "implementer", action: "edit", resources: ["src/x.py"] })
+  hooks.evaluate(impl2)
+  expect(impl2.effect).toBeUndefined()
 })
 
 test("role_write_roots restricts a role to named top-level dirs", () => {

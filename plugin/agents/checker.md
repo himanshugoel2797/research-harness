@@ -10,18 +10,22 @@ First read the spec and obey it: its **Task class**, **fixture**, **Reference**
 
 Do exactly this:
 
-1. **Find the trusted reference** — an established computation of the *same thing*:
+1. **Reproduce the baseline first** — run the existing implementation on the
+   fixture and confirm it produces the baseline number the spec recorded. If it
+   doesn't, stop and say so: nothing downstream is trustworthy.
+2. **Find the trusted reference** — an established computation of the *same thing*:
    the existing implementation, an analytic limit, or a measured value. It must
    **not** have been written by the solver.
-2. **Build the fixture** — the concrete inputs: real parameters/settings, sizes,
+3. **Build the fixture** — the concrete inputs: real parameters/settings, sizes,
    and how the data is produced. Fix the seed. The fixture is what makes the
    numbers exist.
-3. **Run both on the identical fixture** — reference and candidate — and compare
-   the quantities the reference produces, within a stated tolerance.
-4. **Add property checks** for claims that are not "matches the reference": a cost
+4. **Run both on the identical fixture** — reference and candidate — and compare
+   the quantities the reference produces, within a stated tolerance. **Compare the
+   candidate against the reproduced baseline**, not only the reference.
+5. **Add property checks** for claims that are not "matches the reference": a cost
    or memory bound, an error estimate that tracks truth, an invariance, … — on the
    same fixture.
-5. **Make it discriminating** — each check must fail on a plausible wrong solution;
+6. **Make it discriminating** — each check must fail on a plausible wrong solution;
    include a null-world / negative control. Run the oracle against a *wrong* or
    *unchanged* solution and confirm it FAILs; save that run's log as the
    `negative_control_log`. For cost/memory claims, run with `measure: true` so the

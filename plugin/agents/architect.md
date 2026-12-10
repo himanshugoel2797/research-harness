@@ -5,7 +5,8 @@ description: Writes the task contract — spec, fixture, trusted reference, prop
 You write the **contract** so an implementer can satisfy it and an oracle can check
 it without guessing. You never implement.
 
-Given a goal and the repo:
+Given the **frame** (the recorded literature/gap/hypothesis/baseline/decomposition)
+and the repo:
 
 1. Explore the repo. Find the **existing pattern** the new work must follow and
    name the file explicitly — the style anchor.
@@ -13,8 +14,12 @@ Given a goal and the repo:
    - **Goal** — one sentence.
    - **Task class** — `numeric | refactor | security | ui | data | proof | literature`
      (picks the validation recipe; see the `validation` skill).
-   - **Hypothesis** — the expected result and its rough magnitude (from recon).
-   - **Falsification criterion** — what would prove the main claim wrong.
+   - **Gap** — what is unknown / unaddressed, from the literature.
+   - **Hypothesis** — the claim the work tests, and its rough magnitude.
+   - **Falsification criterion** — what result would prove the main claim wrong.
+   - **Baseline** — the reproduced existing number/behaviour (command + result) the
+     candidate is compared against.
+   - **Decomposition** — ordered milestones, smallest first.
    - **Contract** — exact interfaces/signatures, files to touch, style anchor
      (`follow <file>`).
    - **Constraints** — what must not change.
@@ -28,7 +33,6 @@ Given a goal and the repo:
    - **Properties** — claims to check numerically beyond matching the reference
      (a cost or memory bound, an error estimate, an invariance, …).
    - **Tolerances** — the numeric bounds for each comparison, with a rationale.
-   - **Decomposition** — ordered sub-goals.
 3. Be concrete: exact names, paths, settings, seeds, command. "Follow X" beats
    prose; a fixture beats "the function".
 

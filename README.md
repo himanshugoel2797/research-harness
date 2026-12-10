@@ -26,7 +26,9 @@ agents. OpenCode asks permission before some actions (`ask` = prompt, or
 
 Terms used below: **the harness** = the plugin at runtime (its tools, hooks, gates,
 state); **gate** = a hook that blocks or nudges an action (e.g. no code before a
-spec); **falsify** = attack a result to try to break it; **spec** = a written contract (goal, interfaces,
+spec); **falsify** = attack a result to try to break it; **frame** = the front half
+of research — literature, gap, hypothesis + falsification criterion, reproduced
+baseline, decomposition — recorded before any spec; **spec** = a written contract (goal, interfaces,
 definition of done); **fixture** = the concrete inputs a check runs on;
 **reference** = the trusted computation the check compares against; **oracle** = the machine-checkable check (testing sense: the reference comparison
 **plus property checks** — a bound, an invariance, an error that tracks truth);
@@ -76,9 +78,16 @@ The plugin is **global** — one install in your user config serves every projec
 tools/hooks. The harness tools are research-only and `build`/`plan` are otherwise
 untouched.
 
-The agent runs one loop: reconnoitre → spec + oracle → implement → falsify →
-verify → write up. There are **no slash-commands** to learn (OpenCode's `/`
-commands): you switch to the agent and describe the task; it delegates to subagents.
+The agent runs one loop: **frame** (literature → gap → hypothesis → reproduce the
+baseline → decompose) → spec + oracle → **check in** → implement → falsify → verify →
+write up. There are **no slash-commands** to learn (OpenCode's `/` commands): you
+switch to the agent and describe the task; it delegates to subagents.
+
+**The front half is gated.** No spec or code until the agent has read the literature
+(`scout`), found the gap, reproduced the baseline, stated a falsifiable hypothesis,
+and decomposed the task into milestones — recorded as a `frame`. And no
+implementation until you confirm the plan. That is what stops the agent from reading
+the code, guessing an interpretation, and building on it.
 
 **The one thing to get right: the oracle** — and the `implementer` must not have
 written it. It compares against an external reference (an existing implementation,
@@ -283,6 +292,8 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "compound_shell": "ask",               // allow|ask|deny for `a && b`
         "auto_approve": true,                  // answer permission asks for research
         "require_spec": true,                  // spec-before-code gate
+        "require_frame": true,                 // frame-before-spec gate (lit+baseline)
+        "require_confirm": true,               // confirm the plan before implementing
         "require_verdict": true,               // nudge if idle with no PASS
         "freeze_spec": true                    // only the architect may revise a spec
       } }

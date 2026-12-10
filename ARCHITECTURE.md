@@ -48,26 +48,41 @@ command are auto-detected. No marker, no commands.
 ## Method (why it works)
 
 Hygiene (logs, caching, permissions) is necessary but not sufficient. What makes
-autonomous work land is the *task interface*: a **contract** and a
-**machine-checkable oracle**. The `research-loop` skill encodes this — **reconnoitre
-→ spec → independent implement → oracle → falsify → verify → write up**:
+autonomous work land is the *task interface*: a **frame**, a **contract**, and a
+**machine-checkable oracle**. The `research-loop` skill encodes this — **frame
+(literature → gap → hypothesis → baseline → decompose) → spec → check in →
+independent implement → oracle → falsify → verify → write up**:
 
-- `architect` writes the spec: goal, exact interfaces, a **style anchor**
-  (`follow <file>`), constraints, definition of done, and the **oracle**.
+- The **frame** is the front half of research and is **gated before the spec**:
+  `scout` surveys the literature to find the **gap**; the agent reproduces the
+  **baseline** and states a falsifiable hypothesis; the task is decomposed into
+  milestones. A pure spec→oracle pipeline is a correctness machine that skips this.
+- `architect` writes the spec, grounded in the frame: goal, the gap, the
+  hypothesis + falsification criterion, the reproduced baseline, the milestone
+  decomposition, exact interfaces, a **style anchor** (`follow <file>`),
+  constraints, definition of done, and the **oracle**.
 - The oracle is ground truth and the solver must not be able to fake it — prefer
   something the solver did not write (the existing implementation, the real tool,
-  an analytic limit).
-- `implementer` works from the spec, not the solution.
-- `critic` demands the **independent cross-check** before the verifier
-  (a same-code reference inherits shared bugs).
-- `verifier` is read-only and runs the **oracle**, not the implementer's tests;
-  it ends `VERDICT: PASS/FAIL`. A failed attempt's diagnosis feeds the next attempt.
+  an analytic limit). The checker reproduces the baseline first, then compares.
+- The agent **checks in** (presents the plan) before implementing; `record`s a
+  `confirmed`.
+- `implementer` works from the spec, not the solution, one milestone at a time.
+- `critic` demands the **independent cross-check** *and* a comparison against the
+  baseline/alternatives before the verifier (a same-code reference inherits shared bugs).
+- `verifier` is read-only and runs the **oracle**, not the implementer's tests; it
+  checks the baseline was reproduced, and ends `VERDICT: PASS/FAIL`. A failed
+  attempt's diagnosis feeds the next attempt.
 - `skills/*/SKILL.md` — **core** (`research-loop`, `validation`, `paper-drafting`,
   `literature`, `research-config`) always; the **SRW pack** (`srw-*`, `run-diff`,
   `skill-maintenance`) only when the project looks SRW or `skill_packs:["srw"]`.
 
 ## Enforcement details
 
+- **Frame gate**: no spec or code (`edit`) by `architect`/`implementer`/`checker`/
+  `drafter` until a `frame` record exists (`limits.require_frame`).
+- **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec exists.
+- **Confirm gate**: the `implementer` cannot write until the plan is `confirmed`
+  (`limits.require_confirm`).
 - **No chaining**: `run` is argv-only. A compound `shell` command (scanner yields
   >1 resource) is `ask`/`deny` per `limits.compound_shell`, for research agents.
 - **Write scope**: a confined subagent may `edit` any path inside the project; the

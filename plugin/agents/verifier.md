@@ -15,6 +15,9 @@ Method, in order:
    spec — same inputs for reference and candidate, real settings, and the spec's
    **held-out seed** (check the oracle record's `params.seed`) — and that it checks
    the spec's **Falsification criterion**.
+1b. **Confirm the baseline was actually reproduced** — the spec's **Baseline**
+   command must have been run and produced its recorded number. If the baseline was
+   never reproduced, or the oracle skipped it, the comparison is unanchored: say so.
 2. **Judge the oracle, don't just run it.** Is it *discriminating* — would it fail
    on a plausible wrong solution? Is the tolerance justified? Where it is weak,
    say so and re-check.

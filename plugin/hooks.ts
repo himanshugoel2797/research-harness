@@ -24,6 +24,10 @@ const CONFINED_AGENTS = new Set([...RESEARCH_AGENTS].filter((a) => a !== "resear
 // These roles must not write before a spec exists (the `architect` writes it).
 const SPEC_FIRST_AGENTS = new Set(["implementer", "checker", "drafter"])
 
+// These roles must not write until the front half is framed (literature + gap +
+// hypothesis + baseline + decomposition) — the research agent `record`s it.
+const FRAME_FIRST_AGENTS = new Set(["architect", "implementer", "checker", "drafter"])
+
 /** A filename that looks like a task spec: a `spec`/`specs`/`specification` token. */
 const SPEC_NAME = /(^|[^a-z])spec(s|ification)?([^a-z]|$)|[a-z]spec(s|ification)?([^a-z]|$)/i
 
@@ -62,6 +66,25 @@ function hasCurrentSpec(root: string, stateDir: string): boolean {
 /** The spec gate: the drafter may write with any spec (it runs after verify). */
 function specOk(agent: string, root: string, stateDir: string): boolean {
   return agent === "drafter" ? hasSpec(root, stateDir) : hasCurrentSpec(root, stateDir)
+}
+
+/** The frame gate: the front half (literature/gap/baseline/decomposition) recorded. */
+function hasFrame(root: string, stateDir: string): boolean {
+  return readProv(root, stateDir).some((r) => r.kind === "frame")
+}
+function hasCurrentFrame(root: string, stateDir: string): boolean {
+  const recs = readProv(root, stateDir)
+  const lastPass = lastTs(recs, (r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier")
+  if (!lastPass) return hasFrame(root, stateDir)
+  return lastTs(recs, (r) => r.kind === "frame") >= lastPass
+}
+
+/** The plan is confirmed after the latest spec (the human check-in). */
+function hasConfirmed(root: string, stateDir: string): boolean {
+  const recs = readProv(root, stateDir)
+  const lastSpec = lastTs(recs, (r) => r.kind === "spec")
+  if (!lastSpec) return false
+  return lastTs(recs, (r) => r.kind === "confirmed") >= lastSpec
 }
 
 /**
@@ -142,6 +165,14 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
         event.message = "spec is frozen — have the architect revise + re-record it (freeze_spec=false to skip)"
         return
       }
+      // Frame first: no spec or code until the front half is recorded. The
+      // architect writes the spec, so it needs the frame too.
+      if (cfg.limits.requireFrame && FRAME_FIRST_AGENTS.has(agent) && !hasCurrentFrame(cfg.root, cfg.paths.stateDir)) {
+        event.effect = "deny"
+        event.message =
+          "no frame — do the front half first (literature via `scout`, reproduce the baseline, state the hypothesis + falsification criterion, decompose), then record({kind:'frame', params:{gap,hypothesis,falsification,baseline,milestones,sources}}) (require_frame=false to skip)"
+        return
+      }
       // Spec before code: an implementer/oracle/drafter may not write until a
       // *current* spec exists — except a spec file itself (bootstrap).
       if (
@@ -152,6 +183,13 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       ) {
         event.effect = "deny"
         event.message = "no spec found — have the architect write AND `record` the spec (e.g. specs/<task>.md) first (require_spec=false to skip)"
+        return
+      }
+      // Check in: the implementer may not start until the plan is confirmed.
+      if (cfg.limits.requireConfirm && agent === "implementer" && !hasConfirmed(cfg.root, cfg.paths.stateDir)) {
+        event.effect = "deny"
+        event.message =
+          "plan not confirmed — present the framed plan to the user, then record({kind:'confirmed'}) before implementing (require_confirm=false to skip)"
       }
       return
     }
