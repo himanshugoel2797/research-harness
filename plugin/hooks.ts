@@ -89,7 +89,7 @@ const norm = (s: string) => s.trim().replace(/\s+/g, " ")
 /** A verdict that concludes the task: a verifier PASS, unless the claim is
  *  `inconclusive` (sound evidence, no conclusion — the frame stays to replicate). */
 export const isDoneVerdict = (r: any) =>
-  r.kind === "verdict" && r.agent === "verifier" && r.pass === true && r.claim !== "inconclusive"
+  r.kind === "verdict" && r.agent === "verifier" && (r.pass ?? r.params?.pass) === true && (r.claim ?? r.params?.claim) !== "inconclusive"
 export const lastDone = (recs: any[]) => lastTs(recs, isDoneVerdict)
 
 /** Does the log *report* `value`? Targeted: prefer the number after a tag
@@ -215,7 +215,7 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
  *  spends the frame; `inconclusive` keeps it (replicate the same hypothesis). */
 function frameAfter(recs: any[], afterTs: string, root: string): boolean {
   const ts = (r: any) => String(r.ts ?? "")
-  const refutedAfter = (t: string) => recs.some((r) => r.kind === "verdict" && r.claim === "refuted" && ts(r) >= t)
+  const refutedAfter = (t: string) => recs.some((r) => r.kind === "verdict" && (r.claim ?? r.params?.claim) === "refuted" && ts(r) >= t)
   return recs.some(
     (r) => r.kind === "frame" && ts(r) >= afterTs && !refutedAfter(ts(r)) && frameProblem(recs, r, afterTs, root) === null,
   )
@@ -351,6 +351,18 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       return
     }
 
+    // Frame before *any* work too: a frame-first agent may not `run`/`shell`
+    // before the frame exists (the edit branch checks it; this closes the bypass).
+    if (
+      (event.action === "run" || event.action === "run_tests" || event.action === "shell") &&
+      cfg.limits.requireFrame &&
+      FRAME_FIRST_AGENTS.has(agent) &&
+      !frameOk(agent, cfg.root, cfg.paths.stateDir)
+    ) {
+      event.effect = "deny"
+      event.message = "no valid frame — the front half must be recorded before running (require_frame=false to skip)"
+      return
+    }
     // Spec before *any* work, not just edits: a spec-first agent may not `run`
     // or `shell` either until a spec exists (covers the run/shell bypass).
     if (

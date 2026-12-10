@@ -95,8 +95,11 @@ agent re-frames with a new hypothesis); an **inconclusive** one means replicate 
 seeds) on the same hypothesis, up to a budget; and a PASS needs a fresh oracle with
 **≥2 distinct seeds, a numeric result and a distinct produced run log per seed**, with
 the effect beating the **combined** candidate+baseline spread in the stated direction
-(or reproducing within tolerance). That is what stops the agent from reading the code,
-guessing an interpretation, and building on it.
+(or reproducing within tolerance). The verdict is **claim-aware and evidence-bound**: a
+PASS needs a fresh oracle on the *current tree*, its own log, and a negative control
+that actually failed; `supported`/`refuted`/`inconclusive` are judged against the
+noise. That is what stops the agent from reading the code, guessing an interpretation,
+and building on it.
 
 **The one thing to get right: the oracle** — and the `implementer` must not have
 written it. It compares against an external reference (an existing implementation,

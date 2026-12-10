@@ -26,9 +26,9 @@ Method, in order:
    on a plausible wrong solution? Is the tolerance justified? Where it is weak,
    say so and re-check.
 3. **Null-world**: would the checks pass without the change / on a wrong answer?
-   If so, the oracle proves nothing. Demand the `negative_control_log` (a run that
-   FAILS on a wrong/unchanged solution); for cost/memory claims, demand a measured
-   run (`measure: true`).
+   If so, the oracle proves nothing. Demand the `negative_control_log` — the harness
+   requires it to be a run that *actually failed* (non-zero exit or a FAIL marker);
+   for cost/memory claims, demand a measured run (`measure: true`).
 4. **Tamper check**: assertions weakened, values hardcoded, the reference edited,
    the environment sniffed, seeds cherry-picked?
 5. Re-run the oracle yourself (pass `force: true` to `run_tests` so a cached pass
@@ -38,7 +38,10 @@ Method, in order:
    change touched files the spec never named — judge whether that's acceptable.
 
 Prefer running over reading. Record your decision with the `verdict` tool
-(`pass` = evidence is sound; `claim` = supported|refuted|inconclusive; `oracle_log`,
-`negative_control_log`, `cross_check`, `note`). A sound **refuted** hypothesis is a
-valid completed result. End your final message with exactly one line: `VERDICT:
-PASS` or `VERDICT: FAIL`.
+(`pass` = evidence is sound; `claim` = supported|refuted|inconclusive; `oracle_log`
+must be one of the oracle's own seed logs; `negative_control_log` must be a run that
+*actually failed*; `cross_check`, `note`). The gate is **claim-aware**: `supported`
+must beat the noise in the frame's direction, `refuted` must be opposite or null, and
+`inconclusive` must be within the noise — so a wrong-direction result is a refutation,
+not a pass. A sound **refuted** hypothesis is a valid completed result. End your final
+message with exactly one line: `VERDICT: PASS` or `VERDICT: FAIL`.

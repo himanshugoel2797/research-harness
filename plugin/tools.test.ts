@@ -43,6 +43,14 @@ function addBaseline(p: string, root: string, cmd: string, results: number[]) {
   appendFileSync(p, JSON.stringify({ ts: "0base", kind: "baseline", params: { cmd, seeds: results.map((_, i) => i), results, logs } }) + "\n")
 }
 
+/** A failing control run (a log a run produced, with a FAIL marker + non-zero exit). */
+function addControl(p: string, root: string) {
+  const lp = join(root, "control.log")
+  writeFileSync(lp, "ORACLE: FAIL")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: lp, exit_code: 1 }) + "\n")
+  return lp
+}
+
 test("record and verdict append provenance with a tree_hash", async () => {
   const root = mkd(join(tmpdir(), "rh-tools-"))
   const { tools, cfg } = setup(root)
@@ -52,9 +60,10 @@ test("record and verdict append provenance with a tree_hash", async () => {
   // produced run logs that the verdict will cite
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log") }) + "\n")
+  addControl(statePaths(cfg).provPath, root)
   await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")] } }, c("checker"))
   await tools.verdict.execute(
-    { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log"), note: "ok" },
+    { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "control.log"), note: "ok" },
     c(),
   )
   const lines = readFileSync(statePaths(cfg).provPath, "utf8").trim().split("\n").map((l) => JSON.parse(l))
@@ -74,10 +83,10 @@ test("verdict rejects nc===ol and a non-produced log", async () => {
       c(),
     ),
   ).rejects.toThrow(/differ/)
-  writeFileSync(join(root, "n.log"), "y")
+  writeFileSync(join(root, "control.log"), "FAIL")
   await expect(
     tools.verdict.execute(
-      { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") },
+      { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "control.log") },
       c(),
     ),
   ).rejects.toThrow(/produced/)
@@ -102,9 +111,10 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
   writeFileSync(join(root, "n.log"), "result 0.2")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log") }) + "\n")
+  addControl(statePaths(cfg).provPath, root)
   await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")] } }, c("checker"))
   await tools.verdict.execute(
-    { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") },
+    { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "control.log") },
     c(),
   )
   const v = readFileSync(statePaths(cfg).provPath, "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((l) => l.kind === "verdict")
@@ -135,7 +145,8 @@ test("verdict pass requires an oracle record with >=2 seeds", async () => {
   writeFileSync(join(root, "n.log"), "0.2")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log") }) + "\n")
-  const v = { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") }
+  addControl(statePaths(cfg).provPath, root)
+  const v = { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "control.log") }
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/oracle/)
   // a seed list with no per-seed results is rejected at record time
   await expect(tools.record.execute({ kind: "oracle", params: { seeds: [1] } }, c("checker"))).rejects.toThrow(/results/)
@@ -188,10 +199,11 @@ test("verdict pass requires the effect to beat the spread (or reproduce within t
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
   w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
   for (const f of ["a", "b", "o", "n"]) w({ kind: "run", log_path: join(root, `${f}.log`) })
-  const v = { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") }
+  addControl(p, root)
+  const v = { pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log") }
   // mean 1.0, spread 0.1, baseline 1.0 -> effect 0 is within the spread
   await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [1.05, 0.95], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker"))
-  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/spread|tolerance|effect/)
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/support|noise/)
 })
 
 test("the effect is directional when the frame states params.direction", async () => {
@@ -210,7 +222,8 @@ test("the effect is directional when the frame states params.direction", async (
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
   w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
   for (const f of ["a", "b", "o", "n"]) w({ kind: "run", log_path: join(root, `${f}.log`) })
-  const v = { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") }
+  addControl(p, root)
+  const v = { pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log") }
   // mean 0.55 vs baseline 1.0, spread 0.1: |diff| 0.45 > spread but it is LOWER, want higher
   await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.5, 0.6], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker"))
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/higher|spread/)
@@ -231,7 +244,8 @@ test("attempt budget bounds the inconclusive→replicate loop", async () => {
   w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
   w({ kind: "run", log_path: join(root, "o.log") })
   w({ kind: "run", log_path: join(root, "n.log") })
-  const inc = { pass: true, claim: "inconclusive", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") }
+  addControl(p, root)
+  const inc = (i: number) => ({ pass: true, claim: "inconclusive", oracle_log: join(root, `s${i}a.log`), negative_control_log: join(root, "control.log") })
   const oracle = async (i: number) => {
     writeFileSync(join(root, `s${i}a.log`), "1.0")
     writeFileSync(join(root, `s${i}b.log`), "1.0")
@@ -241,11 +255,11 @@ test("attempt budget bounds the inconclusive→replicate loop", async () => {
   }
   // two inconclusive verdicts are allowed; the third exceeds max_attempts=2
   await oracle(0)
-  await tools.verdict.execute(inc, c())
+  await tools.verdict.execute(inc(0), c())
   await oracle(1)
-  await tools.verdict.execute(inc, c())
+  await tools.verdict.execute(inc(1), c())
   await oracle(2)
-  await expect(tools.verdict.execute(inc, c())).rejects.toThrow(/budget/)
+  await expect(tools.verdict.execute(inc(2), c())).rejects.toThrow(/budget/)
 })
 
 test("after an inconclusive verdict, a new frame may reuse the lit/run (record uses lastDone)", async () => {
@@ -277,10 +291,99 @@ test("the effect is two-sided: a noisy baseline widens the noise", async () => {
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
   w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.2", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
   for (const f of ["a", "b", "o", "n"]) w({ kind: "run", log_path: join(root, `${f}.log`) })
-  const v = { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") }
+  addControl(p, root)
+  const v = { pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log") }
   // candidate mean 1.2 spread 0.1; baseline mean 1.2 spread 0.4 -> diff 0 < 0.5 noise
   await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [1.15, 1.25], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker"))
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/spread|noise|effect/)
+})
+
+test("a refuted claim is reachable when the candidate goes the wrong way", async () => {
+  const root = mkd(join(tmpdir(), "rh-refutec-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "0.5")
+  writeFileSync(join(root, "b.log"), "0.6")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`) })
+  addControl(p, root)
+  // mean 0.55 vs 1.0, noise 0.1 -> opposite beyond noise -> refuted is honest
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.5, 0.6], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker"))
+  await expect(
+    tools.verdict.execute({ pass: true, claim: "refuted", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log") }, c()),
+  ).resolves.toBeDefined()
+})
+
+test("oracle_log must be one of the fresh oracle's own seed logs", async () => {
+  const root = mkd(join(tmpdir(), "rh-ownlog-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  writeFileSync(join(root, "extra.log"), "9.9")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  for (const f of ["a", "b", "extra"]) w({ kind: "run", log_path: join(root, `${f}.log`) })
+  addControl(p, root)
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await expect(
+    tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "extra.log"), negative_control_log: join(root, "control.log") }, c()),
+  ).rejects.toThrow(/own params\.logs/)
+})
+
+test("the negative control must be a run that actually failed", async () => {
+  const root = mkd(join(tmpdir(), "rh-ncfail-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  writeFileSync(join(root, "control.log"), "OK") // no FAIL marker
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`) })
+  w({ kind: "run", log_path: join(root, "control.log"), exit_code: 0 })
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await expect(
+    tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log") }, c()),
+  ).rejects.toThrow(/FAILED/)
+})
+
+test("a stale oracle (code changed after it ran) is rejected", async () => {
+  const root = mkd(join(tmpdir(), "rh-stale-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`) })
+  addControl(p, root)
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  writeFileSync(join(root, "src.py"), "changed") // tree changes after the oracle ran
+  await expect(
+    tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log") }, c()),
+  ).rejects.toThrow(/stale/)
 })
 
 test("log reads a captured file", async () => {  const root = mkd(join(tmpdir(), "rh-log-"))
