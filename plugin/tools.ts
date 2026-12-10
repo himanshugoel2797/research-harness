@@ -517,9 +517,10 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const noise = spread + baseSpread
     const theta = Math.max(noise, minEffect)
     const dirOk = dir === "higher" ? diff > 0 : dir === "lower" ? diff < 0 : true
+    const candRefNow = Number.isFinite(stol) ? Math.abs(mean - refMean) <= stol : true
     let eff: string
     if (minEffect > 0 && noise >= minEffect && E <= noise) eff = "undetermined"
-    else if (E > theta) eff = dirOk || dir === "any" ? "supported" : "refuted"
+    else if (E > theta) eff = dir === "any" ? (candRefNow ? "supported" : "refuted") : dirOk ? "supported" : "refuted"
     else eff = "reproduced"
     if (claim !== eff)
       return `claim "${claim}" does not match the evidence (effect is "${eff}", want direction ${dir}): supported needs |effect| > max(noise ${noise.toPrecision(3)}, min_effect ${minEffect}) in the frame's direction, refuted the opposite, reproduced within, undetermined when noise ≥ min_effect`
