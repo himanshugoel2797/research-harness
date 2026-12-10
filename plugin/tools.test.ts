@@ -67,6 +67,18 @@ function addSeeds(p: string, root: string, cmd: string, results: number[], names
   })
 }
 
+let refC = 0
+/** Append a reference run per seed (argv contains the reference) and return the logs. */
+function refRuns(p: string, root: string, results: number[], ref = join(root, "ref.py")) {
+  const tag = refC++
+  return results.map((r, i) => {
+    const lp = join(root, `ref${tag}_${i}.log`)
+    writeFileSync(lp, `ref ${r}`)
+    appendFileSync(p, JSON.stringify({ kind: "run", log_path: lp, argv: ["python", ref, "--seed", String(i)], exit_code: 0 }) + "\n")
+    return lp
+  })
+}
+
 /** Append a grounded frame + replicated baseline (lit, baseline, frame). */
 function addFrame(p: string, root: string, cmd: string, result: number, direction = "higher") {
   const lp = join(root, "frame.log")
@@ -83,8 +95,8 @@ function addSpec(p: string, root: string, oracle_cmd = "true", tolerances: any =
   writeFileSync(ref, "reference")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
   // An external anchor (harness-run, machine-read) + the spec's external_reference.
-  appendFileSync(p, JSON.stringify({ kind: "anchor", agent: "verifier", values: [0], source: "test", cmd: ["true"] }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd, tolerances, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "test", tol: 1e9 } } }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "anchor", agent: "verifier", values: [1], source: "test", cmd: ["true"] }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd, tolerances, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "test", tol: 1e6 } } }) + "\n")
   return ref
 }
 
@@ -111,7 +123,7 @@ test("record and verdict append provenance with a tree_hash", async () => {
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log"), argv: ["true", "n"], exit_code: 0 }) + "\n")
   addFrame(statePaths(cfg).provPath, root, "true", 0)
   addControl(statePaths(cfg).provPath, root)
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")] } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")], reference_results: [0.1, 0.2], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.1, 0.2]) } }, c("checker"))
   await tools.verdict.execute(
     { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), note: "ok" },
     c(),
@@ -166,7 +178,7 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log"), argv: ["true", "n"], exit_code: 0 }) + "\n")
   addFrame(statePaths(cfg).provPath, root, "true", 0)
   addControl(statePaths(cfg).provPath, root)
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")] } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")], reference_results: [0.1, 0.2], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.1, 0.2]) } }, c("checker"))
   await tools.verdict.execute(
     { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") },
     c(),
@@ -209,10 +221,10 @@ test("verdict pass requires an oracle record with >=2 seeds", async () => {
   // results with no logs are rejected (the seed runs must be produced)
   await expect(tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1], results: [0.1] } }, c("checker"))).rejects.toThrow(/logs/)
   // one seed with a result+log: recorded, but a PASS needs >=2
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1], results: [0.1], logs: [join(root, "o.log")] } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1], results: [0.1], logs: [join(root, "o.log")], reference_results: [0.1], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.1]) } }, c("checker"))
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/oracle/)
   // a fresh oracle with >=2 distinct seeds, results, and produced logs unblocks the pass
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")] } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")], reference_results: [0.1, 0.2], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.1, 0.2]) } }, c("checker"))
   await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
 })
 
@@ -226,17 +238,17 @@ test("oracle replication is executed evidence: distinct produced logs, numeric r
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "b.log"), argv: ["true", "b"], exit_code: 0 }) + "\n")
   const rec = (params: any) => tools.record.execute({ kind: "oracle", params }, c("checker"))
   // one log cited twice is not two executed seeds
-  await expect(rec({ cmd: "true", seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "a.log"), join(root, "a.log")] })).rejects.toThrow(/distinct/)
+  await expect(rec({ cmd: "true", seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "a.log"), join(root, "a.log")], reference_results: [0.1, 0.2], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.1, 0.2]) })).rejects.toThrow(/distinct/)
   // non-numeric results
-  await expect(rec({ cmd: "true", seeds: [1, 2], results: ["x", "y"], logs: [join(root, "a.log"), join(root, "b.log")] })).rejects.toThrow(/numeric/)
+  await expect(rec({ cmd: "true", seeds: [1, 2], results: ["x", "y"], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: ["x", "y"], reference_logs: refRuns(statePaths(cfg).provPath, root, ["x", "y"]) })).rejects.toThrow(/numeric/)
   // a result absent from its log
-  await expect(rec({ cmd: "true", seeds: [1, 2], results: [0.1, 0.9], logs: [join(root, "a.log"), join(root, "b.log")] })).rejects.toThrow(/appear/)
+  await expect(rec({ cmd: "true", seeds: [1, 2], results: [0.1, 0.9], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [0.1, 0.9], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.1, 0.9]) })).rejects.toThrow(/appear/)
   // identical results with no stated tolerance
-  await expect(rec({ cmd: "true", seeds: [1, 2], results: [0.1, 0.1], logs: [join(root, "a.log"), join(root, "b.log")] })).rejects.toThrow(/tolerance/)
+  await expect(rec({ cmd: "true", seeds: [1, 2], results: [0.1, 0.1], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [0.1, 0.1], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.1, 0.1]) })).rejects.toThrow(/tolerance/)
   // identical results + a stated tolerance is fine
-  await expect(rec({ cmd: "true", seeds: [1, 2], results: [0.1, 0.1], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 })).resolves.toBeDefined()
+  await expect(rec({ cmd: "true", seeds: [1, 2], results: [0.1, 0.1], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [0.1, 0.1], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.1, 0.1]), tolerance: 0.01 })).resolves.toBeDefined()
   // a tolerance far larger than the data is rejected
-  await expect(rec({ cmd: "true", seeds: [1, 2], results: [0.1, 0.1], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 1e9 })).rejects.toThrow(/vacuous|larger/)
+  await expect(rec({ cmd: "true", seeds: [1, 2], results: [0.1, 0.1], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [0.1, 0.1], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.1, 0.1]), tolerance: 1e9 })).rejects.toThrow(/vacuous|larger/)
 })
 
 test("verdict pass requires the effect to beat the spread (or reproduce within tolerance)", async () => {
@@ -259,7 +271,7 @@ test("verdict pass requires the effect to beat the spread (or reproduce within t
   addControl(p, root)
   const v = { pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }
   // mean 1.0, spread 0.1, baseline 1.0 -> effect 0 is within the spread
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [1.05, 0.95], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [1.05, 0.95], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [1.05, 0.95], reference_logs: refRuns(statePaths(cfg).provPath, root, [1.05, 0.95]) } }, c("checker"))
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/support|noise/)
 })
 
@@ -283,7 +295,7 @@ test("the effect is directional when the frame states params.direction", async (
   addControl(p, root)
   const v = { pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }
   // mean 0.55 vs baseline 1.0, spread 0.1: |diff| 0.45 > spread but it is LOWER, want higher
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.5, 0.6], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.5, 0.6], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [0.5, 0.6], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.5, 0.6]) } }, c("checker"))
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/higher|spread/)
 })
 
@@ -310,7 +322,7 @@ test("attempt budget bounds the inconclusive→replicate loop", async () => {
     writeFileSync(join(root, `s${i}b.log`), "1.0")
     w({ kind: "run", log_path: join(root, `s${i}a.log`), argv: ["true", `s${i}a`], exit_code: 0 })
     w({ kind: "run", log_path: join(root, `s${i}b.log`), argv: ["true", `s${i}b`], exit_code: 0 })
-    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [i, i + 10], results: [1.0, 1.0], logs: [join(root, `s${i}a.log`), join(root, `s${i}b.log`)], tolerance: 0.001 } }, c("checker"))
+    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [i, i + 10], results: [1.0, 1.0], logs: [join(root, `s${i}a.log`), join(root, `s${i}b.log`)], reference_results: [1.0, 1.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [1.0, 1.0]), tolerance: 0.001 } }, c("checker"))
   }
   // two inconclusive verdicts are allowed; the third exceeds max_attempts=2
   await oracle(0)
@@ -354,7 +366,7 @@ test("the effect is two-sided: a noisy baseline widens the noise", async () => {
   addControl(p, root)
   const v = { pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }
   // candidate mean 1.2 spread 0.1; baseline mean 1.2 spread 0.4 -> diff 0 < 0.5 noise
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [1.15, 1.25], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [1.15, 1.25], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [1.15, 1.25], reference_logs: refRuns(statePaths(cfg).provPath, root, [1.15, 1.25]) } }, c("checker"))
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/spread|noise|effect/)
 })
 
@@ -375,7 +387,7 @@ test("a refuted claim is reachable when the candidate goes the wrong way", async
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
   // mean 0.55 vs 1.0, noise 0.1 -> opposite beyond noise -> refuted is honest
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.5, 0.6], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.5, 0.6], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [0.5, 0.6], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.5, 0.6]) } }, c("checker"))
   await expect(
     tools.verdict.execute({ pass: true, claim: "refuted", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).resolves.toBeDefined()
@@ -398,7 +410,7 @@ test("oracle_log must be one of the fresh oracle's own seed logs", async () => {
   w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
   for (const f of ["a", "b", "extra"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "extra.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).rejects.toThrow(/own params\.logs/)
@@ -421,7 +433,7 @@ test("the negative control must be a run that actually failed", async () => {
   w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   w({ kind: "run", log_path: join(root, "control.log"), argv: ["true"], exit_code: 0 })
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).rejects.toThrow(/FAILED/)
@@ -443,7 +455,7 @@ test("a stale oracle (code changed after it ran) is rejected", async () => {
   w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   writeFileSync(join(root, "src.py"), "changed") // tree changes after the oracle ran
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
@@ -467,7 +479,7 @@ test("record({kind:'verdict'}) clears the same gate (no bypass)", async () => {
   w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await expect(
     tools.record.execute({ kind: "verdict", params: { pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") } }, c()),
   ).resolves.toBeDefined()
@@ -490,7 +502,7 @@ test("tolerance cannot make a wrong-direction result 'supported'", async () => {
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
   // mean 0.55 vs 1.0, noise 0.1, tolerance 0.6: reproduce, but it is opposite -> not supported
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.5, 0.6], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.6 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.5, 0.6], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [0.5, 0.6], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.5, 0.6]), tolerance: 0.6 } }, c("checker"))
   const v = (claim: string) => ({ pass: true, claim, oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") })
   await expect(tools.verdict.execute(v("supported"), c())).rejects.toThrow(/support/)
   await expect(tools.verdict.execute(v("refuted"), c())).resolves.toBeDefined()
@@ -513,7 +525,7 @@ test("a control with no exit code and no FAIL marker is not a failing control", 
   w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   w({ kind: "run", log_path: join(root, "control.log") }) // no exit_code, no FAIL marker
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).rejects.toThrow(/FAILED/)
@@ -529,7 +541,7 @@ test("oracle seed logs must be produced by the oracle's cmd", async () => {
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "a.log"), argv: ["true", "a"], exit_code: 0 }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "b.log"), argv: ["true", "b"], exit_code: 0 }) + "\n")
   await expect(
-    tools.record.execute({ kind: "oracle", params: { cmd: "python x.py", seeds: [1, 2], results: [1.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker")),
+    tools.record.execute({ kind: "oracle", params: { cmd: "python x.py", seeds: [1, 2], results: [1.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [1.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [1.0, 2.0]) } }, c("checker")),
   ).rejects.toThrow(/produced by/)
 })
 
@@ -543,7 +555,7 @@ test("identical results need distinct seed invocations", async () => {
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "a.log"), argv: ["true"], exit_code: 0 }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "b.log"), argv: ["true"], exit_code: 0 }) + "\n")
   await expect(
-    tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [1.0, 1.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker")),
+    tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [1.0, 1.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [1.0, 1.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [1.0, 1.0]), tolerance: 0.01 } }, c("checker")),
   ).rejects.toThrow(/distinct invocations/)
 })
 
@@ -559,7 +571,7 @@ test("a concluding verdict needs a grounded frame", async () => {
   w({ kind: "run", log_path: join(root, "a.log"), argv: ["true", "a"], exit_code: 0 })
   w({ kind: "run", log_path: join(root, "b.log"), argv: ["true", "b"], exit_code: 0 })
   addControl(p, root)
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).rejects.toThrow(/frame/)
@@ -582,7 +594,7 @@ test("a null result is inconclusive, not refuted", async () => {
   w({ kind: "run", log_path: join(root, "a.log"), argv: ["true", "a"], exit_code: 0 })
   w({ kind: "run", log_path: join(root, "b.log"), argv: ["true", "b"], exit_code: 0 })
   addControl(p, root)
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.98, 1.02], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.98, 1.02], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [0.98, 1.02], reference_logs: refRuns(statePaths(cfg).provPath, root, [0.98, 1.02]) } }, c("checker"))
   const v = (claim: string) => ({ pass: true, claim, oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") })
   await expect(tools.verdict.execute(v("refuted"), c())).rejects.toThrow(/support/)
   await expect(tools.verdict.execute(v("inconclusive"), c())).resolves.toBeDefined()
@@ -609,10 +621,10 @@ test("cmd must be the program (prefix), not a bare argument token", async () => 
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "a.log"), argv: ["echo", "2.0"], exit_code: 0 }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "b.log"), argv: ["echo", "3.0"], exit_code: 0 }) + "\n")
   await expect(
-    tools.record.execute({ kind: "oracle", params: { cmd: "2.0", seeds: [1, 2], results: [2.0, 3.0], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker")),
+    tools.record.execute({ kind: "oracle", params: { cmd: "2.0", seeds: [1, 2], results: [2.0, 3.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 3.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 3.0]) } }, c("checker")),
   ).rejects.toThrow(/produced by/)
   await expect(
-    tools.record.execute({ kind: "oracle", params: { cmd: "echo", seeds: [1, 2], results: [2.0, 3.0], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker")),
+    tools.record.execute({ kind: "oracle", params: { cmd: "echo", seeds: [1, 2], results: [2.0, 3.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 3.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 3.0]) } }, c("checker")),
   ).resolves.toBeDefined()
 })
 
@@ -634,7 +646,7 @@ test("the oracle cmd must match the spec's oracle_cmd", async () => {
   w({ kind: "run", log_path: join(root, "b.log"), argv: ["true", "b"], exit_code: 0 })
   addControl(p, root)
   w({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "python run.py", tolerances: "1e-3", anchor_exempt: { reason: "t" } } })
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).rejects.toThrow(/oracle_cmd/)
@@ -668,8 +680,8 @@ test("a concluding verdict needs a spec record, and the oracle must cite its ref
   void v
   // no spec record
   {
-    const { root, tools } = mk("rh-nospec-")
-    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+    const { root, tools, p } = mk("rh-nospec-")
+    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
     await expect(tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c())).rejects.toThrow(/spec record/)
   }
   // reference must be the spec's
@@ -677,14 +689,14 @@ test("a concluding verdict needs a spec record, and the oracle must cite its ref
     const { root, tools, p } = mk("rh-refmis-")
     addSpec(p, root)
     writeFileSync(join(root, "other.py"), "other")
-    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "other.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "other.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0], join(root, "other.py")), tolerance: 0.01 } }, c("checker"))
     await expect(tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c())).rejects.toThrow(/reference/)
   }
   // tolerance must not exceed the spec's
   {
     const { root, tools, p } = mk("rh-tolover-")
     addSpec(p, root, "true", 0.01)
-    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.5 } }, c("checker"))
+    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.5 } }, c("checker"))
     await expect(tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c())).rejects.toThrow(/tolerances/)
   }
 })
@@ -715,28 +727,28 @@ test("a verdict needs an independent cross-check on a different command", async 
     w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
     for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
     addControl(p, root)
-    return { root, tools, w }
+    return { root, tools, p, w }
   }
   const base = (root: string) => ({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") })
-  const oracle = (root: string) => ({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } })
+  const oracle = (root: string, p: string) => ({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } })
   // missing cross log
   {
-    const { root, tools } = mk("rh-nocross-")
-    await tools.record.execute(oracle(root), c("checker"))
+    const { root, tools, p } = mk("rh-nocross-")
+    await tools.record.execute(oracle(root, p), c("checker"))
     await expect(tools.verdict.execute({ ...base(root), cross_check_log: join(root, "nope.log") }, c())).rejects.toThrow(/cross_check_log/)
   }
   // a cross-check that runs the same command as the oracle
   {
-    const { root, tools, w } = mk("rh-samecross-")
+    const { root, tools, p, w } = mk("rh-samecross-")
     writeFileSync(join(root, "cross2.log"), "x")
     w({ kind: "run", log_path: join(root, "cross2.log"), argv: ["true", "x"], exit_code: 0 })
-    await tools.record.execute(oracle(root), c("checker"))
+    await tools.record.execute(oracle(root, p), c("checker"))
     await expect(tools.verdict.execute({ ...base(root), cross_check_log: join(root, "cross2.log") }, c())).rejects.toThrow(/different.*command/)
   }
   // a distinct cross-check command passes
   {
-    const { root, tools } = mk("rh-goodcross-")
-    await tools.record.execute(oracle(root), c("checker"))
+    const { root, tools, p } = mk("rh-goodcross-")
+    await tools.record.execute(oracle(root, p), c("checker"))
     await expect(tools.verdict.execute(base(root), c())).resolves.toBeDefined()
   }
 })
@@ -758,7 +770,7 @@ test("the cross-check must confirm the oracle's result", async () => {
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
   writeFileSync(join(root, "cross.log"), "cross 9.9") // off by 7.9, far beyond tolerance 1
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).rejects.toThrow(/confirm/)
@@ -781,11 +793,10 @@ test("the reference must be executed, not merely cited", async () => {
   w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
-  // no run whose argv contains ref.py
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  // the reference run's argv names other.py, so no run executes the cited reference
   await expect(
-    tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
-  ).rejects.toThrow(/executed/)
+    tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0], join(root, "other.py")), tolerance: 0.01 } }, c("checker")),
+  ).rejects.toThrow(/reference/)
 })
 
 test("the cross-check must be produced by a run record", async () => {
@@ -807,7 +818,7 @@ test("the cross-check must be produced by a run record", async () => {
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   w({ kind: "run", log_path: join(root, "control.log"), argv: ["true"], exit_code: 1 })
   w({ kind: "note", log_path: join(root, "cross.log") }) // NOT a run record
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).rejects.toThrow(/run\/run_tests/)
@@ -859,7 +870,7 @@ test("the negative control must run the oracle command", async () => {
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   w({ kind: "run", log_path: join(root, "control.log"), argv: ["false"], exit_code: 1 }) // wrong command
   w({ kind: "run", log_path: join(root, "cross.log"), argv: ["cross.py"], exit_code: 0 })
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).rejects.toThrow(/negative control/)
@@ -910,10 +921,34 @@ test("parity match requires the candidate to match the external anchor", async (
   w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log") }, c()),
   ).rejects.toThrow(/match|disagree/)
+})
+
+test("a repo-shim anchor cmd is rejected (use a pre-existing program)", async () => {
+  const root = mkd(join(tmpdir(), "rh-shim-"))
+  const { tools, cfg } = setup(root)
+  writeFileSync(join(root, "anchor.py"), "x")
+  addSignoff(statePaths(cfg).provPath)
+  const spec = (cmd: string[]) => tools.record.execute({ kind: "spec", params: { task_class: "numeric", files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, external_reference: { cmd, parse: "(\\d+)", source: "t", tol: 1 } } }, c("architect"))
+  await expect(spec(["python", "anchor.py"])).rejects.toThrow(/shim/)
+  await expect(spec(["python", "-m", "mymod"])).resolves.toBeDefined()
+})
+
+test("the oracle must record the trusted reference executed per seed", async () => {
+  const root = mkd(join(tmpdir(), "rh-refreq-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "a.log"), "1.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "a.log"), argv: ["true", "a"], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "b.log"), argv: ["true", "b"], exit_code: 0 }) + "\n")
+  await expect(
+    tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [1.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")] } }, c("checker")),
+  ).rejects.toThrow(/reference_results/)
 })
 
 test("a convergence study must shrink (record validation)", async () => {
@@ -933,7 +968,7 @@ test("the anchor must predate the oracle", async () => {
   const ref = join(root, "ref.py")
   writeFileSync(ref, "r")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, external_reference: { cmd: ["echo", "5"], parse: "(\\d+)", source: "t", tol: 1e9 } } }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, external_reference: { cmd: ["echo", "5"], parse: "(\\d+)", source: "t", tol: 1e6 } } }) + "\n")
   writeFileSync(join(root, "f.log"), "1.0")
   writeFileSync(join(root, "a.log"), "2.0")
   writeFileSync(join(root, "b.log"), "2.0")
@@ -944,7 +979,7 @@ test("the anchor must predate the oracle", async () => {
   w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
   for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
   addControl(p, root)
-  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], tolerance: 0.01 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
   await new Promise((r) => setTimeout(r, 5))
   // the anchor is recorded AFTER the oracle (a real ts) -> it does not predate it
   await tools.anchor.execute({}, c("verifier"))

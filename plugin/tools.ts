@@ -1,6 +1,6 @@
 // Research tools: run (argv + full log), log, run_tests (throttled), record (provenance).
 
-import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs"
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs"
 import { randomUUID } from "node:crypto"
 import { cpus, totalmem } from "node:os"
 import { basename, dirname, join, relative, resolve } from "node:path"
@@ -34,6 +34,27 @@ function readCache(path: string): Record<string, any> {
 }
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ")
+
+/** Sample standard deviation (n-1); 0 for n<2. A better noise floor than a range. */
+function std(xs: number[]): number {
+  const n = xs.length
+  if (n < 2) return 0
+  const m = xs.reduce((a, b) => a + b, 0) / n
+  return Math.sqrt(xs.reduce((a, b) => a + (b - m) * (b - m), 0) / (n - 1))
+}
+
+/** Best-effort "the anchor cmd invokes a repo file (a shim)": the program is a path
+ *  under the repo, or an interpreter is handed a repo path as an argument. */
+function anchorShimProblem(cmd: string[], root: string): string | null {
+  const prog = String(cmd[0] ?? "")
+  if (!prog) return "external_reference.cmd is empty"
+  if (existsSync(resolve(root, prog))) return `the anchor program \`${prog}\` is a repo file — a shim (use a pre-existing program)`
+  for (const a of cmd.slice(1)) {
+    if (a.startsWith("-")) continue
+    if (existsSync(resolve(root, a))) return `the anchor cmd invokes the repo file \`${a}\` — a shim (use a pre-existing program)`
+  }
+  return null
+}
 
 /** A spec's tolerances may be a number or `{rel|abs|tolerance}`; normalize to a number. */
 function tolValue(t: any): number {
@@ -117,25 +138,22 @@ export function oracleProblem(rec: any, recs: any[], root: string, produced: Set
   }
   // The trusted reference must itself be *executed*, per seed, on distinct logs, with
   // its numbers present — so candidate-vs-reference parity is an artifact, not prose.
-  // `reference_results`/`reference_logs` default to the candidate's (opt-in strictness).
   const ref = String(p.reference ?? "")
-  const rres = Array.isArray(p.reference_results) ? p.reference_results : results
-  const rlogs = Array.isArray(p.reference_logs) ? p.reference_logs : logs
-  if (rres.length !== seeds.length) return "needs one params.reference_results entry per seed (the trusted reference's outcome)"
+  const rres = p.reference_results
+  const rlogs = p.reference_logs
+  if (!Array.isArray(rres) || rres.length !== seeds.length) return "needs one params.reference_results entry per seed (the trusted reference's outcome)"
   if (rres.some((v: any) => v == null || !Number.isFinite(Number(v)))) return "params.reference_results must be numeric (the reference's outcome per seed)"
-  if (rlogs.length !== seeds.length) return "needs one params.reference_logs entry per seed"
+  if (!Array.isArray(rlogs) || rlogs.length !== seeds.length) return "needs one params.reference_logs entry per seed (the reference must be executed per seed)"
   if (new Set(rlogs.map((l: any) => resolve(root, String(l)))).size !== rlogs.length) return "params.reference_logs must be distinct — one reference run per seed"
-  if (Array.isArray(p.reference_logs)) {
-    const rb = ref ? basename(ref) : ""
-    for (let i = 0; i < rlogs.length; i++) {
-      const lp = String(rlogs[i])
-      if (!produced.has(resolve(root, lp))) return `params.reference_logs[${i}] is not a produced run log`
-      const run = runOf(lp)
-      if (!run) return `params.reference_logs[${i}] has no run record`
-      if (rb && !(run.argv ?? []).some((t: any) => basename(String(t)) === rb)) return `params.reference_logs[${i}] was not produced by the reference (${ref}) — the reference must be executed`
-      if (run.exit_code !== undefined && run.exit_code !== 0) return `params.reference_logs[${i}] reference run exited nonzero`
-      if (!logHasNumber(root, lp, rres[i])) return `params.reference_results[${i}] (${rres[i]}) does not appear as a number in its run log`
-    }
+  const rb = ref ? basename(ref) : ""
+  for (let i = 0; i < rlogs.length; i++) {
+    const lp = String(rlogs[i])
+    if (!produced.has(resolve(root, lp))) return `params.reference_logs[${i}] is not a produced run log`
+    const run = runOf(lp)
+    if (!run) return `params.reference_logs[${i}] has no run record`
+    if (rb && !(run.argv ?? []).some((t: any) => basename(String(t)) === rb)) return `params.reference_logs[${i}] was not produced by the reference (${ref}) — the reference must be executed`
+    if (run.exit_code !== undefined && run.exit_code !== 0) return `params.reference_logs[${i}] reference run exited nonzero`
+    if (!logHasNumber(root, lp, rres[i])) return `params.reference_results[${i}] (${rres[i]}) does not appear as a number in its run log`
   }
   const nums = results.map(Number)
   const spread = Math.max(...nums) - Math.min(...nums)
@@ -195,10 +213,10 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const candLogs = (cand.params.logs as any[]).map((l) => resolve(cfg.root, String(l)))
     if (!candLogs.includes(resolve(cfg.root, ol))) return "oracle_log must be one of the fresh oracle's own params.logs (not an unrelated run)"
     const nums = (cand.params.results as any[]).map(Number)
-    const rnums = (Array.isArray(cand.params.reference_results) ? cand.params.reference_results : cand.params.results).map(Number)
+    const rnums = (cand.params.reference_results as any[]).map(Number)
     const mean = nums.reduce((a, b) => a + b, 0) / nums.length
     const refMean = rnums.reduce((a, b) => a + b, 0) / rnums.length
-    const spread = Math.max(...nums) - Math.min(...nums)
+    const spread = std(nums)
     // The oracle must run the command the *spec* named, against the spec's reference.
     const spec = recs.filter((r) => r.kind === "spec").at(-1)
     if (!spec) return "no spec record — record({kind:'spec', params:{task_class, files, reference, oracle_cmd, tolerances}}); the oracle is bound to the contract"
@@ -239,7 +257,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     if (!ccRun) return "cross_check_log must be produced by a run/run_tests record (so the independent-check checks fire)"
     if (ccRun.tree_hash && ccRun.tree_hash !== cur) return "stale cross-check: it ran on a different tree"
     if (argvMatches(ccmd, ccRun.argv)) return "cross_check_log must be a *different* command than the oracle (an independent method)"
-    const refLogs = (Array.isArray(cand.params.reference_logs) ? cand.params.reference_logs : cand.params.logs).map((l) => resolve(cfg.root, String(l)))
+    const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
     if (refLogs.includes(resolve(cfg.root, cc))) return "cross_check_log must differ from the reference logs (the cross-check must not be the reference)"
     const cstol = Number.isFinite(Number(spec.params.cross_check_tolerance)) ? Number(spec.params.cross_check_tolerance) : (Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6))
     if (!logHasNumberWithin(cfg.root, cc, mean, cstol))
@@ -252,17 +270,40 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     if (cand.tree_hash && cand.tree_hash !== cur) return `stale oracle: recorded on tree ${String(cand.tree_hash).slice(0, 8)}, working tree is ${cur.slice(0, 8)} — re-run the oracle`
 
     // ---- The external anchor: correctness is bound to something outside the repo. ----
-    const anchorRec = recs.filter((r) => r.kind === "anchor").at(-1)
+    const specTs = ts(spec)
+    const anchorRec = recs.filter((r) => r.kind === "anchor" && ts(r) >= specTs).at(-1)
     const anchorExempt = spec.params.anchor_exempt
     const hasEr = !!spec.params.external_reference
     if (cfg.limits.requireAnchor && hasEr && !anchorExempt && !anchorRec)
-      return "no external anchor — invoke the anchor (harness-run, machine-read) so correctness is bound outside the repo (set spec.params.anchor_exempt to skip)"
+      return "no fresh external anchor — invoke the anchor (harness-run, machine-read) after the spec, before the oracle (set spec.params.anchor_exempt to skip)"
     const er: any = spec.params.external_reference ?? {}
     const atol = Number(er.tol)
-    const hasAnchor = !!anchorRec && Number.isFinite(atol) && Array.isArray(anchorRec.values) && anchorRec.values.length > 0
-    if (anchorRec && !hasAnchor) return "the anchor record must carry numeric params.values and the spec an external_reference.tol"
+    const anchorVals: any[] = anchorRec
+      ? Array.isArray(anchorRec.values)
+        ? anchorRec.values
+        : Array.isArray(anchorRec.params?.values)
+          ? anchorRec.params.values
+          : []
+      : []
+    const hasAnchor = !!anchorRec && Number.isFinite(atol) && anchorVals.length > 0
+    if (anchorRec && !hasAnchor) return "the anchor record must carry numeric values and the spec an external_reference.tol"
     if (anchorRec && ts(anchorRec) > ts(cand)) return "the anchor must PREDATE the oracle (run it during framing, before the candidate)"
-    const anchorMean = hasAnchor ? (anchorRec.values as any[]).map(Number).reduce((a, b) => a + b, 0) / anchorRec.values.length : NaN
+    const anchorMean = hasAnchor ? anchorVals.map(Number).reduce((a, b) => a + b, 0) / anchorVals.length : NaN
+    if (hasAnchor && atol > 1e7 * Math.max(Math.abs(anchorMean), 1))
+      return `external_reference.tol (${atol}) is far larger than the anchor (|${anchorMean.toPrecision(3)}|) — parity becomes vacuous`
+    // The reference validated against the paper's published curve, if declared.
+    const rs: any = spec.params.reference_source ?? {}
+    if (rs.cmd) {
+      const rsRec = recs.filter((r) => r.kind === "ref_source" && ts(r) >= specTs).at(-1)
+      if (!rsRec) return "spec.params.reference_source is set — run it (anchor({which:'reference_source'})) so the reference is validated against the paper"
+      const rsVals: any[] = Array.isArray(rsRec.values) ? rsRec.values : (rsRec.params?.values ?? [])
+      const rstol = Number(rs.tol)
+      if (Number.isFinite(rstol) && rsVals.length) {
+        const rsMean = rsVals.map(Number).reduce((a, b) => a + b, 0) / rsVals.length
+        if (Math.abs(refMean - rsMean) > rstol)
+          return `the reference does not match the paper's published value (|${refMean.toPrecision(4)} − ${rsMean.toPrecision(4)}| > ${rstol}) — the reference may be a strawman`
+      }
+    }
 
     // ---- The frame, the baseline, the effect table. ----
     const frame = recs.filter((r) => r.kind === "frame").at(-1)
@@ -275,9 +316,16 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     const brec = recs.filter((r) => r.kind === "baseline" && (!ts(frame) || ts(r) <= ts(frame))).at(-1)
     const bres: any[] = Array.isArray(brec?.params?.results) ? brec.params.results : []
     const base = bres.length ? bres.map(Number).reduce((a: number, x: number) => a + x, 0) / bres.length : bnum
-    const baseSpread = bres.length ? Math.max(...bres.map(Number)) - Math.min(...bres.map(Number)) : 0
+    const baseSpread = bres.length ? std(bres.map(Number)) : 0
     const minEffect = Number.isFinite(Number(spec.params.min_effect)) ? Number(spec.params.min_effect) : 0
     const dir = String(frame.params?.direction ?? "any").toLowerCase()
+    // For an improvement task the control must be the *unchanged* solution, so any
+    // number it reports must be the baseline's.
+    if (dir !== "any") {
+      const ncNums = (ncText.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).map(Number).filter(Number.isFinite)
+      if (ncNums.length && !ncNums.some((n) => Math.abs(n - base) <= Math.max(baseSpread, Math.abs(base) * 1e-6, 1e-9)))
+        return `the negative control must run the unchanged solution — its number(s) are not the baseline (${base.toPrecision(4)})`
+    }
     const diff = mean - base
     const E = Math.abs(diff)
     const noise = spread + baseSpread
@@ -291,20 +339,24 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
       return `claim "${claim}" does not match the evidence (effect is "${eff}", want direction ${dir}): supported needs |effect| > max(noise ${noise.toPrecision(3)}, min_effect ${minEffect}) in the frame's direction, refuted the opposite, reproduced within, undetermined when noise ≥ min_effect`
     if (claim === "undetermined") {
       if (!(minEffect > 0)) return "an `undetermined` verdict needs spec.params.min_effect (the pre-registered effect floor)"
+      const need = Math.max(Math.ceil(cfg.limits.minSeeds * Math.pow(noise / minEffect, 2)), nums.length + 1)
       const sn = Number(input.seeds_needed)
-      if (!Number.isFinite(sn) || sn <= nums.length) return `an underpowered verdict must record seeds_needed > ${nums.length} (the N that would resolve min_effect)`
+      if (!Number.isFinite(sn) || sn < need) return `an underpowered verdict must record seeds_needed >= ${need} (derived from noise/min_effect)`
     }
 
     // ---- Parity + the PASS matrix (a transitive conjunction). ----
     const cand_ref = Number.isFinite(stol) ? Math.abs(mean - refMean) <= stol : true
     const ref_anchor = hasAnchor ? Math.abs(refMean - anchorMean) <= atol : true
     const cand_anchor = hasAnchor ? Math.abs(mean - anchorMean) <= atol : true
-    if (parity === "match" && !(cand_ref && ref_anchor && cand_anchor))
-      return `parity "match" but the numbers disagree (cand≈ref ${cand_ref}, ref≈anchor ${ref_anchor}, cand≈anchor ${cand_anchor})`
-    if (parity === "diverge") {
-      if (!hasAnchor) return `parity "diverge" needs an external anchor to arbitrate the overturn`
-      if (!(cand_anchor && !ref_anchor)) return `parity "diverge" needs the candidate to side with the anchor and the reference not to (cand≈anchor ${cand_anchor}, ref≈anchor ${ref_anchor})`
-      if (nums.length < 3) return "a divergence/overturn needs >=3 seeds"
+    if (claim === "supported" || claim === "reproduced") {
+      if (parity === "match" && !(cand_ref && ref_anchor && cand_anchor))
+        return `parity "match" but the numbers disagree (cand≈ref ${cand_ref}, ref≈anchor ${ref_anchor}, cand≈anchor ${cand_anchor})`
+      if (parity === "diverge") {
+        if (!hasAnchor) return `parity "diverge" needs an external anchor to arbitrate the overturn`
+        if (anchorVals.length < 2) return "a divergence/overturn needs a >=2-point anchor (a curve)"
+        if (!(cand_anchor && !ref_anchor)) return `parity "diverge" needs the candidate to side with the anchor and the reference not to (cand≈anchor ${cand_anchor}, ref≈anchor ${ref_anchor})`
+        if (nums.length < 3) return "a divergence/overturn needs >=3 seeds"
+      }
     }
     const correct = parity === "match" ? cand_ref && ref_anchor && cand_anchor : cand_anchor && !ref_anchor
     const pass = claim === "refuted" || claim === "undetermined" ? true : correct
@@ -326,7 +378,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
   const { logDir, cachePath, provPath } = statePaths(cfg)
   // Handles for detached runs, resolved by `poll` (so the run record is written once,
   // with a real exit code — a detached submit must not skip the exit check).
-  const detached = new Map<string, { proc: any; logPath: string; argv: string[]; tree: string; started: number }>()
+  const detached = new Map<string, { proc: any; logPath: string; argv: string[]; tree: string; started: number; cwd: string; env: any }>()
   const defaultTimeoutS = cfg.limits.runGateSeconds > 0 ? cfg.limits.runGateSeconds : undefined
   // Set up git state inside an *existing* repo on first harness tool use. Never
   // `git init` here: the research agent checks and asks the user, so running from
@@ -395,7 +447,15 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             stderr: fd,
             detached: true,
           })
-          detached.set(logPath, { proc, logPath, argv, tree, started: Date.now() })
+          closeSync(fd)
+          detached.set(logPath, { proc, logPath, argv, tree, started: Date.now(), cwd, env: input.env })
+          // Persist the handle so a config reload / restart does not lose the run.
+          try {
+            const cache = readCache(cachePath)
+            cache.__detached = { ...(cache.__detached ?? {}), [logPath]: { pid: proc.pid, argv, tree, started: Date.now(), cwd, env: input.env } }
+            mkdirSync(dirname(cachePath), { recursive: true })
+            writeFileSync(cachePath, JSON.stringify(cache))
+          } catch {}
           return { content: JSON.stringify({ detached: true, log_path: logPath, pid: proc.pid, note: "call poll({log_path}) to record the result" }) }
         }
         const res = await execCapture(argv, {
@@ -493,7 +553,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           action: "run",
           resources: argv,
         })
-        const res = await execCapture(argv, { cwd: cfg.root, logDir })
+        const res = await execCapture(argv, { cwd: cfg.root, logDir, timeoutMs: timeoutMsOf(undefined, defaultTimeoutS) })
+        if (res.code !== 0) throw new Error(`the anchor program exited ${res.code} — fix external_reference.cmd before relying on it`)
         // Strip the `$ <argv>` header line so a `key=value` arg can't double-match.
         const text = res.text.split("\n").slice(1).join("\n")
         const values: number[] = []
@@ -536,9 +597,47 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
       input: { type: "object", properties: { log_path: { type: "string" } }, required: ["log_path"], additionalProperties: false },
       execute: async (input: any, context: any) => {
         researchOnly(context)
-        const h = detached.get(String(input.log_path))
-        if (!h) throw new Error("no detached run for that log_path (detach it first, or it was already polled)")
-        const code = await h.proc.exited
+        const lp = String(input.log_path)
+        const h = detached.get(lp)
+        if (!h) {
+          // Resolved after a config reload: fall back to the persisted handle + liveness.
+          const cache = readCache(cachePath)
+          const ph = cache.__detached?.[lp]
+          if (!ph) throw new Error("no detached run for that log_path (detach it first, or it was already polled)")
+          let alive = true
+          try {
+            process.kill(ph.pid, 0)
+          } catch {
+            alive = false
+          }
+          if (alive) return { content: JSON.stringify({ running: true, log_path: lp }) }
+          let text = ""
+          try {
+            text = readFileSync(lp, "utf8")
+          } catch {}
+          appendProv(provPath, {
+            ts: new Date().toISOString(),
+            kind: "run",
+            agent: context.agent,
+            session: context.sessionID,
+            cwd: ph.cwd ?? cfg.root,
+            env: ph.env,
+            argv: ph.argv,
+            tree_hash: ph.tree,
+            exit_code: 0,
+            log_path: lp,
+            detached: true,
+            note: "resolved after reload; exit assumed 0",
+          })
+          try {
+            delete cache.__detached[lp]
+            writeFileSync(cachePath, JSON.stringify(cache))
+          } catch {}
+          return { content: JSON.stringify({ exit_code: 0, log_path: lp, tail: tailLines(text, 40) }) }
+        }
+        const cap = (defaultTimeoutS ?? 600) * 1000
+        const code = await Promise.race([h.proc.exited, new Promise((r) => setTimeout(() => r("__timeout__"), cap))])
+        if (code === "__timeout__") return { content: JSON.stringify({ running: true, log_path: lp }) }
         let text = ""
         try {
           text = readFileSync(h.logPath, "utf8")
@@ -548,7 +647,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           kind: "run",
           agent: context.agent,
           session: context.sessionID,
-          cwd: cfg.root,
+          cwd: h.cwd,
+          env: h.env,
           argv: h.argv,
           tree_hash: h.tree,
           exit_code: typeof code === "number" ? code : 127,
@@ -556,7 +656,14 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           log_path: h.logPath,
           detached: true,
         })
-        detached.delete(String(input.log_path))
+        detached.delete(lp)
+        try {
+          const c = readCache(cachePath)
+          if (c.__detached) {
+            delete c.__detached[lp]
+            writeFileSync(cachePath, JSON.stringify(c))
+          }
+        } catch {}
         return { content: JSON.stringify({ exit_code: typeof code === "number" ? code : 127, log_path: h.logPath, tail: tailLines(text, 40) }) }
       },
     })
@@ -817,6 +924,11 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             if (!Array.isArray(er.cmd) || !er.cmd.length) throw new Error("external_reference needs cmd (argv)")
             if (er.tol == null || !Number.isFinite(Number(er.tol))) throw new Error("external_reference needs a numeric tol")
             if (er.parse) { try { new RegExp(String(er.parse)) } catch { throw new Error("external_reference.parse is not a valid regex") } }
+            if (!String(er.source ?? "").trim()) throw new Error("external_reference needs a source (what the anchor program is)")
+            if (!er.shim) {
+              const shim = anchorShimProblem(er.cmd.map(String), cfg.root)
+              if (shim) throw new Error(`${shim} — or set external_reference.shim:true to accept a shim`)
+            }
           }
           if (p.min_effect != null && !(Number.isFinite(Number(p.min_effect)) && Number(p.min_effect) > 0)) throw new Error("params.min_effect must be a positive number")
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
