@@ -84,7 +84,7 @@ async function world(root: string, cand: { a: number; b: number; dir?: string })
     c("research"),
   )
   await tools.record.execute(
-    { kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "sh", tolerances: 3, min_effect: 0.05, external_reference: { cmd: ["expr", "2", "+", "3"], parse: "(\\d+)", source: "expr", tol: 1e6 }, reference_source_exempt: { reason: "eval" } } },
+    { kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "sh", tolerances: 3, min_effect: 0.05, allow_relay: true, external_reference: { cmd: ["expr", "2", "+", "3"], parse: "(\\d+)", source: "expr", tol: 1e6 }, reference_source_exempt: { reason: "eval" } } },
     c("architect"),
   )
   // the anchor via the real tool, by a role other than the checker's oracle

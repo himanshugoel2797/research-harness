@@ -134,6 +134,18 @@ function cmdRelaysValue(cmd: string, values: number[]): boolean {
   return values.some((v) => nums.some((n) => Math.abs(n - v) <= Math.max(1e-9, Math.abs(v) * 1e-9)))
 }
 
+/** Like `cmdRelaysValue`, but a value that follows a `--seed`/`-s` flag is a seed, not the
+ *  relayed result — so a reference invoked per seed isn't falsely flagged. */
+function argvRelaysResult(argv: any[], value: number): boolean {
+  const toks = (argv ?? []).map(String)
+  const eps = Math.max(1e-9, Math.abs(value) * 1e-9)
+  for (let i = 0; i < toks.length; i++) {
+    const n = Number(toks[i])
+    if (Number.isFinite(n) && Math.abs(n - value) <= eps && !/^-{1,2}s(eed)?$/i.test(toks[i - 1] ?? "")) return true
+  }
+  return false
+}
+
 /** Best-effort "the anchor cmd is agent code (a shim)": the *program* is a repo file or
  *  a non-system path (e.g. /tmp, ~/bin); or the interpreter runs inline code (`-c`) or a
  *  repo module (`-m`); or an argument is a repo file or a source script. A pre-existing
@@ -433,8 +445,16 @@ function oracleGate(
     return { problem: "the oracle's reference is under the spec's files — it may be the solver's own code, not a trusted reference", ctx: null }
   if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && (r.argv ?? []).some((t: any) => basename(String(t)) === basename(String(ref)))))
     return { problem: "the reference must be *executed* — a produced run whose argv contains it, not just cited", ctx: null }
-  // Reference independence: the verifier's attestation *overrides* the text heuristic
-  // (the escape a regex needs); the architect's `reference_independent` also clears it.
+  if (!spec.params.allow_relay) {
+    const refRuns = recs.filter((r) => (r.kind === "run" || r.kind === "run_tests") && (r.argv ?? []).some((t: any) => basename(String(t)) === basename(String(ref))))
+    const refRun = refRuns.at(-1)
+    if (refRun && argvRelaysResult(refRun.argv, refMean))
+      return { problem: "the reference relays its argument (e.g. it just prints the value passed in) — it must *compute* the number", ctx: null }
+  }
+  // Reference independence: the verifier's attestation *overrides* the text heuristic;
+  // `false` is a veto; absent → the heuristic governs. The architect can also clear it.
+  if (input.attest?.reference_independent === false)
+    return { problem: "the verifier judged the reference not independent — fix the reference, or re-attest", ctx: null }
   if (!spec.params.reference_independent && input.attest?.reference_independent !== true) {
     const rip = referenceImportsCandidate(String(ref), files, cfg.root)
     if (rip) return { problem: `${rip} — have the verifier attest reference_independent, or set spec.params.reference_independent:true`, ctx: null }
@@ -468,13 +488,14 @@ function oracleGate(
   }
   // The verifier must *re-execute* the oracle itself (not just read the checker's record),
   // after the oracle ran — a fresh execution.
-  const vruns = recs.filter((r) => (r.kind === "run" || r.kind === "run_tests") && r.agent === "verifier" && ts(r) >= ts(cand) && argvMatches(scmd, r.argv))
-  // a successful one (a `cached_pass` has no exit_code) — the *last*, so a later success wins
-  const vrun = vruns.filter((r) => r.exit_code == null || r.exit_code === 0).at(-1)
-  if (!vrun) return { problem: "the verifier must successfully re-run the oracle itself (a `run` of the spec's oracle_cmd, exit 0) — the verdict rests on an independent execution", ctx: null }
+  // The verifier must *re-execute* the oracle itself (a real `run`, not a `run_tests` cache
+  // hit), after the oracle, and its own log must reproduce the mean.
   const vtol = Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6)
-  if (!logConfirms(cfg.root, String(vrun.log_path), mean, vtol))
-    return { problem: "the verifier's re-run must reproduce the oracle's result — its log does not report the mean", ctx: null }
+  const vruns = recs.filter((r) => (r.kind === "run" || (r.kind === "run_tests" && r.action === "run")) && r.agent === "verifier" && ts(r) >= ts(cand) && argvMatches(scmd, r.argv))
+  const vrun = vruns
+    .filter((r) => (r.exit_code == null || r.exit_code === 0) && r.log_path && logConfirms(cfg.root, String(r.log_path), mean, vtol))
+    .at(-1)
+  if (!vrun) return { problem: "the verifier must successfully re-run the oracle itself (a `run` of the spec's oracle_cmd) whose own log reproduces the mean — not a cached re-use", ctx: null }
   if (vrun.tree_hash && vrun.tree_hash !== cur) return { problem: "stale verifier re-run: it ran on a different tree — re-run the oracle", ctx: null }
   const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
   if (refLogs.includes(resolve(cfg.root, cc))) return { problem: "cross_check_log must differ from the reference logs (the cross-check must not be the reference)", ctx: null }
@@ -524,11 +545,12 @@ function effectProblem(
     const val = Number(cand.params?.properties?.[pr.name])
     if (!Number.isFinite(val)) return `spec declares property \`${pr.name}\` — record its measured value in oracle.params.properties.${pr.name}`
     const base = Number(pr.baseline)
-    if (vacuous(Number(pr.max), Number.isFinite(base) ? base : val, 0, cfg.limits.vacuousFactor))
-      return `property \`${pr.name}\` bound (${pr.max}) is far larger than the value — the bound is vacuous`
+    const bound = Math.min(Number.isFinite(Number(pr.max)) ? Number(pr.max) : Infinity, Number.isFinite(base) ? base : Infinity)
+    if (vacuous(bound, val, 0, cfg.limits.vacuousFactor))
+      return `property \`${pr.name}\` bound (${bound}) is far larger than the value (${val}) — the bound is vacuous`
     if (!(cand.params.logs as any[]).some((l) => logHasNumberWithin(cfg.root, String(l), val, Math.max(1e-9, Math.abs(val) * 1e-9))))
       return `property \`${pr.name}\` (${val}) must appear in a produced seed log — it must be measured`
-    if (val > Number(pr.max)) return `property \`${pr.name}\` (${val}) exceeds its bound (${pr.max}) — the change does not meet the spec`
+    if (val > bound) return `property \`${pr.name}\` (${val}) exceeds its bound (${bound}) — the change does not meet the spec`
     if (Number.isFinite(base) && !(val < base)) return `property \`${pr.name}\` (${val}) is not below its baseline (${base}) — the resource was not cut`
   }
   // For an improvement task the control must be the *unchanged* solution, so any
@@ -1267,7 +1289,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
               control_valid: { type: "boolean", description: "the negative control is a *plausible wrong* solution, not a trivial crash" },
               log_confirms: { type: "boolean", description: "the oracle log actually reports the measured result" },
             },
-            required: ["reference_independent", "anchor_external", "control_valid", "log_confirms"],
+            required: ["control_valid", "log_confirms"],
           },
           note: { type: "string" },
         },
@@ -1453,8 +1475,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
           if (p.max_seconds != null && !(Number.isFinite(Number(p.max_seconds)) && Number(p.max_seconds) > 0)) throw new Error("params.max_seconds must be a positive number")
           if (p.max_rss_kb != null && !(Number.isFinite(Number(p.max_rss_kb)) && Number(p.max_rss_kb) > 0)) throw new Error("params.max_rss_kb must be a positive number")
-          if (p.properties != null && (!Array.isArray(p.properties) || p.properties.some((x: any) => !String(x?.name ?? "").trim() || !Number.isFinite(Number(x?.max)))))
-            throw new Error("params.properties must be [{name, max}] — a declared resource bound the change must meet")
+          if (p.properties != null && (!Array.isArray(p.properties) || p.properties.some((x: any) => !String(x?.name ?? "").trim() || !(Number.isFinite(Number(x?.max)) || Number.isFinite(Number(x?.baseline))))))
+            throw new Error("params.properties must be [{name, max|baseline}] — a declared resource bound the change must meet")
           if (p.convergence && !String(p.convergence.knob ?? "").trim()) throw new Error("params.convergence needs a knob (the refinement parameter)")
           if (cfg.limits.requireTargetConfirm) {
             const tp = targetProblem(recs, lastTs(recs, (r) => r.kind === "frame"))

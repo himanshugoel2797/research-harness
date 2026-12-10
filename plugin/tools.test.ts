@@ -1096,7 +1096,7 @@ test("a reference that imports the candidate is flagged, unless declared indepen
   const v = (root: string) => ({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT })
   // the verifier reads the reference and vetoes it (attest false) -> reject
   const flagged = await mk()
-  await expect(flagged.tools.verdict.execute({ ...v(flagged.root), attest: { ...ATT, reference_independent: false } }, c())).rejects.toThrow(/import|mention/)
+  await expect(flagged.tools.verdict.execute({ ...v(flagged.root), attest: { control_valid: true, anchor_external: true, log_confirms: true } }, c())).rejects.toThrow(/import|mention/)
   // the verifier reads it and clears the heuristic (attest true) -> the override
   const attested = await mk()
   await expect(attested.tools.verdict.execute(v(attested.root), c())).resolves.toBeDefined()
@@ -1723,7 +1723,7 @@ test("a cross-check that imports the candidate is flagged as not independent", a
   verifierRerun(p, root)
   const v = { pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }
   // the verifier vetoes independence -> the cross-check-import heuristic rejects
-  await expect(tools.verdict.execute({ ...v, attest: { ...ATT, reference_independent: false } }, c())).rejects.toThrow(/cross-check/)
+  await expect(tools.verdict.execute({ ...v, attest: { control_valid: true, anchor_external: true, log_confirms: true } }, c())).rejects.toThrow(/cross-check/)
   // the verifier attests the reference independent -> it overrides the heuristic
   await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
 })
@@ -1970,4 +1970,37 @@ test("a failed verifier re-run before a successful one does not reject", async (
   w({ ts: new Date().toISOString(), kind: "run", agent: "verifier", log_path: bad, argv: ["true"], exit_code: 1 })
   verifierRerun(p, root) // the later, successful one
   await expect(tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }, c())).resolves.toBeDefined()
+})
+
+test("a reference that just relays its argument is flagged (unless allow_relay)", async () => {
+  const mk = async (allow?: boolean) => {
+    const root = mkd(join(tmpdir(), "rh-refrelay-"))
+    const { tools, cfg } = setup(root)
+    const p = statePaths(cfg).provPath
+    mkdirSync(join(root, ".research", "prov"), { recursive: true })
+    const ref = join(root, "ref.py")
+    writeFileSync(ref, "import sys; print(sys.argv[1])")
+    // the reference is invoked *with the value* -> a relay
+    const refLogs = [0, 1].map((i) => { const lp = join(root, `refrun${i}.log`); writeFileSync(lp, "2.0"); appendFileSync(p, JSON.stringify({ ts: `0ref${i}`, kind: "run", log_path: lp, argv: ["python3", ref, "2.0"], exit_code: 0 }) + "\n"); return lp })
+    appendFileSync(p, JSON.stringify({ kind: "anchor", agent: "verifier", values: [1], source: "t", cmd: ["true"] }) + "\n")
+    appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 0.1, external_reference: { cmd: ["true"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" }, ...(allow ? { allow_relay: true } : {}) } }) + "\n")
+    writeFileSync(join(root, "f.log"), "1.0")
+    writeFileSync(join(root, "a.log"), "2.0")
+    writeFileSync(join(root, "b.log"), "2.0")
+    const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+    w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+    addBaseline(p, root, "true", [1.0, 1.0])
+    w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+    w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+    for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+    addControl(p, root)
+    await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refLogs, tolerance: 0.01 } }, c("checker"))
+    verifierRerun(p, root)
+    return { tools, root }
+  }
+  const v = (root: string) => ({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT })
+  const flagged = await mk()
+  await expect(flagged.tools.verdict.execute(v(flagged.root), c())).rejects.toThrow(/relays/)
+  const allowed = await mk(true)
+  await expect(allowed.tools.verdict.execute(v(allowed.root), c())).resolves.toBeDefined()
 })
