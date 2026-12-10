@@ -125,6 +125,6 @@ produce a short artifact whose claims link to the runs that produced them.
   (the harness state dir is harness-owned); `implementer`/`checker`/`drafter` cannot
   write before a spec exists; `research` may spawn only the harness subagents.
 - The verifier records a `verdict`; a recorded PASS (or a refuted result) is done.
-- A PASS needs a fresh `oracle` with `params.seeds` **and** `params.results` (>=2
-  each) — replicate, don't pass on one seed.
+- A PASS needs a fresh `oracle` with `params.seeds`, `params.results`, and
+  `params.logs` (>=2 each; each log a produced run) — replicate, don't pass on one seed.
 - State (frame + spec + status) lives in files, not in one context window.

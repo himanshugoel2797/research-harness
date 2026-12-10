@@ -113,8 +113,9 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
           .filter((r) => r.kind === "run" || r.kind === "run_tests" || r.kind === "shell")
           .map((r) => String(r.ts ?? ""))
           .sort()
-        // A verdict is terminal when it PASSes or refutes (a negative result is done).
-        const isDone = (r: any) => r.kind === "verdict" && r.agent === "verifier" && (r.pass === true || r.claim === "refuted")
+        // A verdict is terminal when it PASSes (or refutes) — but an `inconclusive`
+        // one is not done (the frame is kept to replicate).
+        const isDone = (r: any) => r.kind === "verdict" && r.agent === "verifier" && r.pass === true && r.claim !== "inconclusive"
         const passTs = recs
           .filter(isDone)
           .map((r) => String(r.ts ?? ""))

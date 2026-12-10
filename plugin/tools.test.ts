@@ -41,7 +41,7 @@ test("record and verdict append provenance with a tree_hash", async () => {
   // produced run logs that the verdict will cite
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log") }) + "\n")
-  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.1, 0.2] } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")] } }, c("checker"))
   await tools.verdict.execute(
     { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log"), note: "ok" },
     c(),
@@ -91,7 +91,7 @@ test("verdict records out_of_scope vs the spec base (works after a commit)", asy
   writeFileSync(join(root, "n.log"), "FAIL")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "o.log") }) + "\n")
   appendFileSync(statePaths(cfg).provPath, JSON.stringify({ kind: "run", log_path: join(root, "n.log") }) + "\n")
-  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.1, 0.2] } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")] } }, c("checker"))
   await tools.verdict.execute(
     { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "n.log") },
     c(),
@@ -107,7 +107,7 @@ test("record rejects an ungrounded frame; accepts a grounded one", async () => {
   const { tools } = setup(root)
   const base = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "0" }, milestones: ["m"] }
   await expect(tools.record.execute({ kind: "frame", params: base }, c())).rejects.toThrow(/not grounded/)
-  await tools.record.execute({ kind: "lit", note: "x" }, c())
+  await tools.record.execute({ kind: "lit", params: { sources: ["s"] }, note: "x" }, c())
   const r = await tools.run.execute({ command: "true" }, c())
   const log = JSON.parse(String(r.content)).log_path
   const params = { ...base, baseline: { cmd: "true", result: "0", log } }
@@ -127,12 +127,26 @@ test("verdict pass requires an oracle record with >=2 seeds", async () => {
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/oracle/)
   // a seed list with no per-seed results is rejected at record time
   await expect(tools.record.execute({ kind: "oracle", params: { seeds: [1] } }, c("checker"))).rejects.toThrow(/results/)
-  // one seed with a result: recorded, but a PASS needs >=2
-  await tools.record.execute({ kind: "oracle", params: { seeds: [1], results: [0.1] } }, c("checker"))
+  // results with no logs are rejected (the seed runs must be produced)
+  await expect(tools.record.execute({ kind: "oracle", params: { seeds: [1], results: [0.1] } }, c("checker"))).rejects.toThrow(/logs/)
+  // one seed with a result+log: recorded, but a PASS needs >=2
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1], results: [0.1], logs: [join(root, "o.log")] } }, c("checker"))
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/oracle/)
-  // a fresh oracle with >=2 seeds+results unblocks the pass
-  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.1, 0.2] } }, c("checker"))
+  // a fresh oracle with >=2 distinct seeds, results, and produced logs unblocks the pass
+  await tools.record.execute({ kind: "oracle", params: { seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")] } }, c("checker"))
   await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
+})
+
+test("after an inconclusive verdict, a new frame may reuse the lit/run (record uses lastDone)", async () => {
+  const root = mkd(join(tmpdir(), "rh-inconframe-"))
+  const { tools, cfg } = setup(root)
+  await tools.record.execute({ kind: "lit", params: { sources: ["s"] } }, c("scout"))
+  const r = await tools.run.execute({ command: "true" }, c())
+  const log = JSON.parse(String(r.content)).log_path
+  const frame = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "0", log }, milestones: ["m"] }
+  await tools.record.execute({ kind: "frame", params: frame }, c())
+  appendFileSync(statePaths(cfg).provPath, JSON.stringify({ ts: "z", kind: "verdict", pass: true, claim: "inconclusive", agent: "verifier" }) + "\n")
+  await expect(tools.record.execute({ kind: "frame", params: frame }, c())).resolves.toBeDefined()
 })
 
 test("log reads a captured file", async () => {  const root = mkd(join(tmpdir(), "rh-log-"))

@@ -58,6 +58,15 @@ test("no nudge when nothing has run yet", async () => {
   expect((await drive([])).length).toBe(0)
 })
 
+test("an inconclusive verdict is not done — the gate still nudges", async () => {
+  expect(
+    (await drive([
+      { kind: "run" },
+      { kind: "verdict", pass: true, claim: "inconclusive", agent: "verifier" },
+    ])).length,
+  ).toBe(1)
+})
+
 test("gate requires a verifier-authored verdict", async () => {
   expect((await drive([{ kind: "run" }, { kind: "verdict", pass: true, agent: "verifier" }])).length).toBe(0)
   expect((await drive([{ kind: "run" }, { kind: "verdict", pass: true, agent: "implementer" }])).length).toBe(1)

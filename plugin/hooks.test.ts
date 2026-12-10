@@ -172,7 +172,7 @@ test("frame gate needs a *valid* frame (fields + a captured baseline run); confi
   hooks.evaluate(noRun)
   expect(noRun.effect).toBe("deny")
   // a lit note but still no captured run -> still denied
-  appendFileSync(prov, JSON.stringify({ ts: "t2", kind: "lit", note: "x" }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t2", kind: "lit", params: { sources: ["s"] }, note: "x" }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t2b", kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r", log: "x" }, milestones: ["m"] } }) + "\n")
   const noRun2 = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
   hooks.evaluate(noRun2)
@@ -206,7 +206,7 @@ test("a refuted verdict spends the frame — a new frame is required", () => {
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
   const frame = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r", log: "x" }, milestones: ["m"] }
   for (const r of [
-    { ts: "t0", kind: "lit" },
+    { ts: "t0", kind: "lit", params: { sources: ["s"] } },
     { ts: "t1", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 },
     { ts: "t2", kind: "frame", params: frame },
     { ts: "t3", kind: "spec", agent: "architect" },
@@ -234,7 +234,7 @@ test("an inconclusive verdict (pass:true) keeps the frame; a refuted one spends 
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
   const frame = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r", log: "x" }, milestones: ["m"] }
   for (const r of [
-    { ts: "t0", kind: "lit" },
+    { ts: "t0", kind: "lit", params: { sources: ["s"] } },
     { ts: "t1", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 },
     { ts: "t2", kind: "frame", params: frame },
     { ts: "t3", kind: "spec", agent: "architect" },
@@ -251,7 +251,7 @@ test("a failed baseline run does not ground the frame", () => {
   const hooks = harness(root, { requireFrame: true })
   const prov = join(root, ".research", "prov", "runs.jsonl")
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
-  appendFileSync(prov, JSON.stringify({ ts: "t0", kind: "lit" }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t0", kind: "lit", params: { sources: ["s"] } }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t1", kind: "run", log_path: "x", argv: ["c"], exit_code: 1 }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t2", kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r", log: "x" }, milestones: ["m"] } }) + "\n")
   const a = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
@@ -265,7 +265,7 @@ test("drafter may write after a PASS (frame gate carve-out, no deadlock)", () =>
   const prov = join(root, ".research", "prov", "runs.jsonl")
   mkdirSync(join(root, ".research", "prov"), { recursive: true })
   const frame = { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "r", log: "x" }, milestones: ["m"] }
-  appendFileSync(prov, JSON.stringify({ ts: "t-1", kind: "lit" }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t-1", kind: "lit", params: { sources: ["s"] } }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t0", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t1", kind: "frame", params: frame }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t2", kind: "spec", agent: "architect" }) + "\n")

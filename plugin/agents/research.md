@@ -23,7 +23,8 @@ Do all of this, then `record({kind:"frame", params:{...}})`.
   **closest prior art** — i.e. why this is not already done. Cite sources. Do it
   *before* forming a hypothesis; it is the map of the method space. Re-read when
   stuck — it is continuous, not one-and-done. Do not skip it because the task looks
-  small. (`scout` records a `lit` note; the frame carries its `novelty` finding.)
+  small. (`scout` records a `lit` note with `sources`; the frame carries its
+  `novelty` finding and `sources`.)
 - **Reproduce the baseline.** Run the existing thing and reproduce its known
   number/behaviour, on the real fixture — you cannot "improve" what you have not
   reproduced, and the baseline is the comparison anchor the oracle will need. Use

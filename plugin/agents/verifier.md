@@ -13,9 +13,10 @@ Method, in order:
    recipe from the `validation` skill). Run its exact **Definition-of-done** command.
    Confirm the oracle used the **trusted reference** and the **fixture** from the
    spec — same inputs for reference and candidate, real settings, and the spec's
-   **held-out seed(s)** (check the oracle record's `params.seeds` and `params.results`
-   — >=2, one outcome per seed — and that the result is reported as mean ± spread,
-   not one run) — and that it checks the spec's **Falsification criterion**.
+   **held-out seed(s)** (check the oracle record's `params.seeds`, `params.results`,
+   and `params.logs` — >=2, one outcome and one produced run log per seed — and that
+   the result is reported as mean ± spread, not one run) — and that it checks the
+   spec's **Falsification criterion**.
 1b. **Confirm the baseline was actually reproduced** — the spec's **Baseline**
    command must have been run and produced its recorded number. If the baseline was
    never reproduced, or the oracle skipped it, the comparison is unanchored: say so.

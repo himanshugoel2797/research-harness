@@ -88,18 +88,17 @@ const norm = (s: string) => s.trim().replace(/\s+/g, " ")
 
 /** A verdict that concludes the task: a PASS, unless the claim is `inconclusive`
  *  (sound evidence, no conclusion — the frame stays so it can be replicated). */
-const lastDone = (recs: any[]) =>
+export const lastDone = (recs: any[]) =>
   lastTs(recs, (r) => r.kind === "verdict" && r.pass === true && r.claim !== "inconclusive")
 
 /** Does a recorded run correspond to the frame's stated baseline, and succeed?
- *  Matched by the run's `log_path` (preferred) or its argv, and requires exit 0. */
+ *  Matched on the run's `log_path` AND its argv vs `baseline.cmd`, requires exit 0. */
 function baselineRunOk(run: any, baseline: any): boolean {
   if (run.exit_code !== undefined && run.exit_code !== 0) return false
   const log = baseline?.log != null ? String(baseline.log) : ""
-  if (log) {
-    const rl = String(run.log_path ?? "")
-    return !!rl && (rl === log || rl.endsWith(log) || log.endsWith(rl))
-  }
+  const rl = String(run.log_path ?? "")
+  if (!log || !rl) return false
+  if (!(rl === log || rl.endsWith(log) || log.endsWith(rl))) return false
   const cmd = Array.isArray(baseline?.cmd) ? baseline.cmd.join(" ") : String(baseline?.cmd ?? "")
   const argv = (run.argv ?? []).join(" ")
   if (!cmd || !argv) return false
@@ -108,16 +107,16 @@ function baselineRunOk(run: any, baseline: any): boolean {
   return a === c || a.includes(c) || c.includes(a)
 }
 
-/** Why a frame is not *grounded*: needs a `lit` note and a successful captured run
- *  matching `params.baseline` (by log_path), both after `afterTs` and before it. */
+/** Why a frame is not *grounded*: needs a `lit` note (with sources) and a successful
+ *  captured run matching `params.baseline` (cmd + log), both after `afterTs`. */
 export function frameProblem(recs: any[], frame: any, afterTs = ""): string | null {
   const ts = (r: any) => String(r.ts ?? "")
   if (!isFrame(frame)) return `missing/empty frame fields (${FRAME_FIELDS.join(", ")})`
   const b = frame.params?.baseline ?? {}
-  if (!b.log) return "baseline must cite the run's log_path: baseline:{cmd,result,log}"
+  if (!b.cmd || !b.log) return "baseline must cite the command and the run's log_path: baseline:{cmd,result,log}"
   const t = ts(frame)
-  if (!recs.some((r) => r.kind === "lit" && ts(r) >= afterTs && ts(r) <= t))
-    return "no `lit` note before it — delegate to `scout` (or record one)"
+  if (!recs.some((r) => r.kind === "lit" && Array.isArray(r.params?.sources) && r.params.sources.length && ts(r) >= afterTs && ts(r) <= t))
+    return "no `lit` note (with sources) before it — delegate to `scout`"
   if (
     !recs.some(
       (r) =>
@@ -127,7 +126,7 @@ export function frameProblem(recs: any[], frame: any, afterTs = ""): string | nu
         baselineRunOk(r, b),
     )
   )
-    return "no successful captured run matching params.baseline before it — run the baseline with `run`/`run_tests` and cite its log_path"
+    return "no successful captured run matching params.baseline (cmd+log) before it — run the baseline with `run` and cite its log_path"
   return null
 }
 

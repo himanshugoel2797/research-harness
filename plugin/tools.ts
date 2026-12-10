@@ -6,7 +6,7 @@ import { basename, dirname, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, tailLines, treeHash } from "./exec"
-import { FRAME_FIELDS, frameProblem, lastTs, RESEARCH_AGENTS } from "./hooks"
+import { FRAME_FIELDS, frameProblem, lastDone, lastTs, RESEARCH_AGENTS } from "./hooks"
 
 interface CacheEntry {
   status: string
@@ -345,20 +345,24 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             const ok = recs.some((r) => {
               const s = r.params?.seeds
               const res = r.params?.results
+              const lg = r.params?.logs
               return (
                 r.kind === "oracle" &&
                 ts(r) >= minTs &&
                 Array.isArray(res) &&
                 res.length >= 2 &&
+                res.every((v: any) => v != null) &&
                 Array.isArray(s) &&
                 s.length === res.length &&
                 new Set(s.map(String)).size === s.length &&
-                !res.every((v: any) => v == null)
+                Array.isArray(lg) &&
+                lg.length === res.length &&
+                lg.every((l: any) => producedLogs.has(resolve(cfg.root, String(l))))
               )
             })
             if (!ok) {
               throw new Error(
-                "verdict pass requires a fresh `oracle` record (after the last spec/verdict) with params.seeds and params.results (>=2 each) — replicate, don't PASS on one seed (require_replication=false to skip)",
+                "verdict pass requires a fresh `oracle` record (after the last spec/verdict) with >=2 distinct seeds, one non-empty result and one *produced* run log per seed — replicate, don't PASS on one seed (require_replication=false to skip)",
               )
             }
           }
@@ -443,35 +447,31 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         readyGit(context)
         const kind = String(input.kind ?? "").toLowerCase()
         const ts = new Date().toISOString()
+        let recs: any[] = []
+        try {
+          recs = readFileSync(provPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
+        } catch {}
         if (kind === "frame") {
-          let recs: any[] = []
-          try {
-            recs = readFileSync(provPath, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))
-          } catch {}
-          const lastPass =
-            recs
-              .filter((r) => r.kind === "verdict" && r.pass === true && r.agent === "verifier")
-              .map((r) => String(r.ts ?? ""))
-              .sort()
-              .at(-1) ?? ""
-          const prob = frameProblem(recs, { ts, params: input.params }, lastPass)
-          if (prob) throw new Error(`frame not grounded: ${prob} — the frame opens the gate only once its fields, a \`lit\` note, and a matching baseline run are recorded`)
+          const prob = frameProblem(recs, { ts, params: input.params }, lastDone(recs))
+          if (prob) throw new Error(`frame not grounded: ${prob} — the frame opens the gate only once its fields, a \`lit\` note (with sources), and a matching baseline run are recorded`)
         }
         if (kind === "oracle" && cfg.limits.requireReplication) {
           const p: any = input.params ?? {}
           const seeds = p.seeds
           const results = p.results
+          const logs = p.logs
           if (!Array.isArray(seeds) || seeds.length < 1) {
             throw new Error("oracle needs params.seeds: the list of seeds it ran (require_replication=false to skip)")
           }
           if (new Set(seeds.map(String)).size !== seeds.length) {
             throw new Error("oracle params.seeds must be distinct — [7,7] is not two seeds")
           }
-          if (!Array.isArray(results) || results.length !== seeds.length) {
-            throw new Error("oracle needs params.results: one outcome per seed (same length as params.seeds), so the spread is data, not prose")
+          if (!Array.isArray(results) || results.length !== seeds.length || results.some((v: any) => v == null)) {
+            throw new Error("oracle needs params.results: one non-empty outcome per seed (same length as params.seeds)")
           }
-          if (results.every((v: any) => v == null)) {
-            throw new Error("oracle params.results are all empty — record a real outcome per seed")
+          const produced = new Set(recs.filter((r) => r.log_path).map((r) => resolve(cfg.root, String(r.log_path))))
+          if (!Array.isArray(logs) || logs.length !== seeds.length || logs.some((l: any) => !produced.has(resolve(cfg.root, String(l))))) {
+            throw new Error("oracle needs params.logs: one *produced* run log_path per seed (same length as params.seeds) — the seed runs must have actually executed")
           }
         }
         const rec = {
