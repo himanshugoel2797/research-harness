@@ -309,6 +309,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "role_write_roots": { "checker": ["tests"] }, // pin a role's writes
         "skill_packs": ["srw"],                // else auto-detected
         "state_dir": ".research",              // harness state (git-ignored)
+        "tree_skip": ["**/__logs__"],          // glob patterns excluded from the tree hash — output a run writes into the tree
         "max_test_runs_per_task": 12,          // run_tests cap per session
         "run_gate_seconds": 600,               // run/run_tests timeout
         "compound_shell": "ask",               // allow|ask|deny for `a && b`
@@ -336,10 +337,11 @@ Every `run`/`run_tests` appends a record to `.research/prov/runs.jsonl`
 git tree hash, and with `measure: true` a peak-memory + CPU fingerprint), and `shell`
 commands are recorded too. Full logs go under `.research/logs/`. The test cache
 lives in `.research/cache.json`. In a repo, the default `.research/` is added to
-`.git/info/exclude` (a custom `state_dir` is your responsibility). Gitignore any
-output a run writes into the tree: the tree hash covers untracked files, so a
-simulation that drops results into the repo changes the hash every run and makes
-the oracle look stale.
+`.git/info/exclude` (a custom `state_dir` is your responsibility). The tree hash covers
+untracked files, so a simulation that drops results into the repo would change the hash
+every run and make the oracle look stale; list those paths in `tree_skip` (globs, e.g.
+`**/__srwl_logs__`, `out/**`) to keep the tree hash hermetic. Common transient names
+(`node_modules`, `__pycache__`, `mambaenv`, …) are always skipped.
 
 A confined subagent may edit **any path inside the project** (no directory layout
 is assumed); writes outside the project are denied unless they fall under the system
