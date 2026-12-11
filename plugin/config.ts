@@ -47,13 +47,13 @@ export interface ResearchConfig {
 const DEFAULT_WRITE_ROOTS: string[] = []
 
 const DEFAULT_STEPS: Record<string, number> = {
-  architect: 20,
-  checker: 40,
+  architect: 30,
+  checker: 50,
   scout: 20,
-  implementer: 40,
-  verifier: 40,
-  critic: 20,
-  drafter: 30,
+  implementer: 50,
+  verifier: 60,
+  critic: 30,
+  drafter: 40,
 }
 
 /** Prefer a project-local interpreter so `run`/`run_tests` just work. */

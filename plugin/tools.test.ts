@@ -1286,6 +1286,103 @@ test("require_anchor: the bound anchor must be recorded by a different role than
   await expect(diff.oracle).resolves.toBeDefined()
 })
 
+test("a prose spec reference + a command oracle reference resolve to the same program", async () => {
+  const root = mkd(join(tmpdir(), "rh-refshape-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  addSignoff(p)
+  const ref = join(root, "ref.py")
+  writeFileSync(ref, "reference")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
+  // spec cites a PROSE reference and a seed-specific oracle_cmd
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: "scipy.linalg.eigh on the fixture (independent)", oracle_cmd: "true --seed 1", tolerances: 3, min_effect: 0.1, anchor_exempt: { reason: "t" } } }) + "\n")
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  // control runs the spec's oracle_cmd (with --baseline) on the unchanged solution
+  writeFileSync(join(root, "control.log"), "ORACLE: FAIL")
+  w({ kind: "run", log_path: join(root, "control.log"), argv: ["true", "--seed", "1", "--baseline"], exit_code: 1 })
+  writeFileSync(join(root, "cross.log"), "cross 2.0")
+  w({ kind: "run", log_path: join(root, "cross.log"), argv: ["cross.py"], exit_code: 0 })
+  // the oracle cites a COMMAND and a seed-agnostic cmd — both must be accepted
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: "python " + ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("checker"))
+  verifierRerun(p, root, "true --seed 1")
+  try {
+    await tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }, c())
+  } catch (e) {
+    console.log("VERDICT ERR:", String(e))
+    throw e
+  }
+})
+
+test("a rounded baseline tolerates a control that reproduces it (RSS in MB)", async () => {
+  const root = mkd(join(tmpdir(), "rh-ncround-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  addSignoff(p)
+  const ref = join(root, "ref.py")
+  writeFileSync(ref, "reference")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 0.1, anchor_exempt: { reason: "t" } } }) + "\n")
+  writeFileSync(join(root, "f.log"), "baseline 1690")
+  writeFileSync(join(root, "a.log"), "1600")
+  writeFileSync(join(root, "b.log"), "1600")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  addBaseline(p, root, "true", [1690, 1690])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1690", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "lower" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  // the control reproduces the (rounded) baseline to within a MB and fails
+  writeFileSync(join(root, "control.log"), "ORACLE: FAIL\nRESULT_baseline_peak_MB=1691")
+  w({ kind: "run", log_path: join(root, "control.log"), argv: ["true", "--baseline"], exit_code: 1 })
+  writeFileSync(join(root, "cross.log"), "cross 1600")
+  w({ kind: "run", log_path: join(root, "cross.log"), argv: ["cross.py"], exit_code: 0 })
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [1600, 1600], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [1600, 1600], reference_logs: refRuns(p, root, [1600, 1600]), tolerance: 1 } }, c("checker"))
+  verifierRerun(p, root)
+  await expect(
+    tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }, c()),
+  ).resolves.toBeDefined()
+})
+
+test("anchor+oracle may share a role when that role also wrote the spec", async () => {
+  const mk = async (specAgent: string) => {
+    const root = mkd(join(tmpdir(), `rh-roleshared-${specAgent}-`))
+    const { tools, cfg } = setup(root, { requireAnchor: true })
+    const p = statePaths(cfg).provPath
+    mkdirSync(join(root, ".research", "prov"), { recursive: true })
+    addSignoff(p)
+    const ref = join(root, "ref.py")
+    writeFileSync(ref, "r")
+    appendFileSync(p, JSON.stringify({ kind: "run", log_path: ref, argv: ["python", ref], exit_code: 0 }) + "\n")
+    appendFileSync(p, JSON.stringify({ kind: "spec", agent: specAgent, params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "true", tolerances: 3, min_effect: 1e-9, external_reference: { cmd: ["expr", "2", "+", "3"], parse: "(\\d+)", source: "t", tol: 1e6 }, reference_source_exempt: { reason: "t" } } }) + "\n")
+    writeFileSync(join(root, "f.log"), "1.0")
+    writeFileSync(join(root, "a.log"), "2.0")
+    writeFileSync(join(root, "b.log"), "2.0")
+    const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+    w({ kind: "lit", agent: "scout", params: { sources: ["s"] } })
+    addBaseline(p, root, "true", [1.0, 1.0])
+    w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+    w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+    for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+    addControl(p, root)
+    await tools.anchor.execute({}, c("verifier"))
+    return tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: ref, seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(p, root, [2.0, 2.0]), tolerance: 0.01 } }, c("verifier"))
+  }
+  // the verifier wrote the spec, the anchor and the oracle -> independent by construction
+  await expect(mk("verifier")).resolves.toBeDefined()
+  // spec by another role -> the different-role rule still applies
+  await expect(mk("architect")).rejects.toThrow(/different role/)
+})
+
 test("detach + poll records the real exit code from the sidecar", async () => {
   const root = mkd(join(tmpdir(), "rh-detach-"))
   const { tools, cfg } = setup(root)

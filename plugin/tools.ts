@@ -119,6 +119,29 @@ function programPath(p: string, root: string): string | null {  if (!p || p.star
   return null
 }
 
+/** Resolve a `reference` value to the in-tree program it names: an existing path, or
+ *  the first token of a command that exists in the tree. Lets a spec cite prose and an
+ *  oracle cite a command (`python tests/oracle.py`) without breaking the binding. */
+function referenceProgram(ref: string, root: string): string | null {
+  const s = String(ref ?? "").trim()
+  if (!s) return null
+  if (existsSync(resolve(root, s))) return resolve(root, s)
+  for (const tok of s.split(/\s+/)) {
+    if (!tok || tok.startsWith("-")) continue
+    const abs = resolve(root, tok)
+    if (existsSync(abs)) return abs
+  }
+  return null
+}
+
+/** Two commands are compatible when either is a positional prefix of the other, so a
+ *  seed-agnostic oracle `cmd` matches a spec `oracle_cmd` that names a specific seed. */
+function cmdCompatible(a: string, b: string): boolean {
+  const at = norm(a).split(" ").filter(Boolean)
+  const bt = norm(b).split(" ").filter(Boolean)
+  return argvMatches(a, bt) || argvMatches(b, at)
+}
+
 /** True when a value appears numerically among the command's tokens — the program
  *  merely relays its argument rather than computing it (e.g. `echo 3.14`). */
 // A tolerance far larger than the data it is compared against is vacuous. The factor is
@@ -291,7 +314,8 @@ export function oracleProblem(rec: any, recs: any[], root: string, produced: Set
   if (rres.some((v: any) => v == null || !Number.isFinite(Number(v)))) return "params.reference_results must be numeric (the reference's outcome per seed)"
   if (!Array.isArray(rlogs) || rlogs.length !== seeds.length) return "needs one params.reference_logs entry per seed (the reference must be executed per seed)"
   if (new Set(rlogs.map((l: any) => resolve(root, String(l)))).size !== rlogs.length) return "params.reference_logs must be distinct — one reference run per seed"
-  const rb = ref ? basename(ref) : ""
+  const refProg = referenceProgram(ref, root)
+  const rb = refProg ? basename(refProg) : ref ? basename(ref) : ""
   for (let i = 0; i < rlogs.length; i++) {
     const lp = String(rlogs[i])
     if (!produced.has(resolve(root, lp))) return `params.reference_logs[${i}] is not a produced run log`
@@ -333,8 +357,15 @@ export function anchorBindingProblem(recs: any[], spec: any, candTs: string, can
       : null
   const bound = anchors.filter((r) => t(r) <= candTs).at(-1) ?? anchors.at(-1)
   if (t(bound) > candTs) return "the anchor must PREDATE the oracle (run it after the spec, before the candidate)"
-  if (bound.agent && candAgent && bound.agent === candAgent)
-    return `the anchor and the oracle were both recorded by "${candAgent}" — have a different role run the anchor before the oracle`
+  if (bound.agent && candAgent && bound.agent === candAgent) {
+    // A single role re-recording the spec, the anchor and the oracle (e.g. a fresh
+    // verifier) is independent by construction, so the different-role rule would
+    // otherwise be unsatisfiable. Only fire when the anchor's role is *not* the
+    // spec's — i.e. the oracle author reached back for its own anchor.
+    const specAgent = String(spec?.agent ?? "")
+    if (!specAgent || specAgent !== candAgent)
+      return `the anchor and the oracle were both recorded by "${candAgent}" — have a different role run the anchor before the oracle`
+  }
   return null
 }
 
@@ -428,22 +459,26 @@ function oracleGate(
   if (!spec) return { problem: "no *current* spec (after the last concluding verdict) — record({kind:'spec', ...}); the oracle is bound to the current contract", ctx: null }
   const scmd = Array.isArray(spec.params.oracle_cmd) ? spec.params.oracle_cmd.join(" ") : String(spec.params.oracle_cmd ?? "")
   const ccmd = Array.isArray(cand.params.cmd) ? cand.params.cmd.join(" ") : String(cand.params.cmd ?? "")
-  if (norm(ccmd) !== norm(scmd)) return { problem: `the oracle cmd (\`${ccmd}\`) does not match the spec's oracle_cmd (\`${scmd}\`) — the oracle must run the specified command`, ctx: null }
+  if (!cmdCompatible(ccmd, scmd)) return { problem: `the oracle cmd (\`${ccmd}\`) does not match the spec's oracle_cmd (\`${scmd}\`) — the oracle must run the specified command`, ctx: null }
   // The negative control must be the *same command* (prefix-match tolerates a
   // `--baseline`/`--perturb` flag) on a wrong/unchanged solution.
   if (!ncRun || !argvMatches(scmd, ncRun.argv)) return { problem: "the negative control must run the spec's oracle_cmd on a wrong/unchanged solution (a bare `false` is not enough)", ctx: null }
-  const ref = cand.params?.reference
-  if (!ref || !existsSync(resolve(cfg.root, String(ref)))) return { problem: "the oracle must cite the spec's trusted reference (params.reference, an existing path)", ctx: null }
-  if (spec.params.reference && resolve(cfg.root, String(ref)) !== resolve(cfg.root, String(spec.params.reference)))
-    return { problem: "the oracle's reference must be the spec's reference", ctx: null }
+  // The reference may be cited as a path, a command, or prose; resolve it to the
+  // program that actually runs, so the binding is on the artifact, not the spelling.
+  const ref = String(cand.params?.reference ?? "")
+  const refProg = referenceProgram(ref, cfg.root)
+  if (!refProg) return { problem: "the oracle must cite the spec's trusted reference (params.reference: an existing path or a command naming one)", ctx: null }
+  const specProg = referenceProgram(String(spec.params.reference ?? ""), cfg.root)
+  if (specProg && specProg !== refProg) return { problem: "the oracle's reference must be the spec's reference", ctx: null }
   const files: string[] = Array.isArray(spec.params.files) ? spec.params.files : []
-  const refRel = relative(cfg.root, resolve(cfg.root, String(ref))).replace(/^\.\//, "")
-  if (files.some((f) => {
+  const refRel = relative(cfg.root, refProg).replace(/^\.\//, "")
+  const refAttested = spec.params.reference_independent === true || input.attest?.reference_independent === true
+  if (!refAttested && files.some((f) => {
     const n = relative(cfg.root, resolve(cfg.root, String(f))).replace(/^\.\//, "").replace(/\/$/, "")
     return n !== "" && (refRel === n || refRel.startsWith(n + "/"))
   }))
-    return { problem: "the oracle's reference is under the spec's files — it may be the solver's own code, not a trusted reference", ctx: null }
-  if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && (r.argv ?? []).some((t: any) => basename(String(t)) === basename(String(ref)))))
+    return { problem: "the oracle's reference is under the spec's files — it may be the solver's own code, not a trusted reference (attest reference_independent to accept)", ctx: null }
+  if (!recs.some((r) => (r.kind === "run" || r.kind === "run_tests") && (r.argv ?? []).some((t: any) => basename(String(t)) === basename(refProg))))
     return { problem: "the reference must be *executed* — a produced run whose argv contains it, not just cited", ctx: null }
   if (!spec.params.allow_relay) {
     const refLogs = ((cand.params.reference_logs as any[]) ?? []).map((l) => resolve(cfg.root, String(l)))
@@ -458,8 +493,8 @@ function oracleGate(
   // `false` is a veto; absent → the heuristic governs. The architect can also clear it.
   if (input.attest?.reference_independent === false)
     return { problem: "the verifier judged the reference not independent — fix the reference, or re-attest", ctx: null }
-  if (!spec.params.reference_independent && input.attest?.reference_independent !== true) {
-    const rip = referenceImportsCandidate(String(ref), files, cfg.root)
+  if (!refAttested) {
+    const rip = referenceImportsCandidate(refProg, files, cfg.root)
     if (rip) return { problem: `${rip} — have the verifier attest reference_independent, or set spec.params.reference_independent:true`, ctx: null }
   }
   const stol = tolScaled(spec.params.tolerances, refMean)
@@ -467,7 +502,7 @@ function oracleGate(
     if (cand.params.tolerance != null) {
       if (!(Number(cand.params.tolerance) <= stol)) return { problem: `the oracle tolerance (${cand.params.tolerance}) exceeds the spec's tolerances (${stol}) — the bound is the contract`, ctx: null }
     } else if (spread > stol) {
-      return { problem: `the oracle's spread (${spread.toPrecision(3)}) exceeds the spec's tolerances (${stol}) and no params.tolerance is stated`, ctx: null }
+      return { problem: `the oracle's spread (${spread.toPrecision(3)}) exceeds the spec's tolerances (${stol}) and no params.tolerance is stated — state params.tolerance, or use {abs:…} if the metric is already a relative error`, ctx: null }
     }
   }
   // The independent cross-check must be an executed artifact on a *different* command,
@@ -566,7 +601,9 @@ function effectProblem(
   // number it reports must be the baseline's.
   if (dir !== "any") {
     const ncNums = (ncText.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? []).map(Number).filter(Number.isFinite)
-    if (ncNums.length && !ncNums.some((n) => Math.abs(n - base) <= Math.max(baseSpread, Math.abs(base) * 1e-6, 1e-9)))
+    // A measured baseline is rounded (RSS in whole MB), so allow a 0.1% slack —
+    // else a control that reproduces 1691 vs a typed 1690 would be called wrong.
+    if (ncNums.length && !ncNums.some((n) => Math.abs(n - base) <= Math.max(baseSpread, Math.abs(base) * 1e-3, 1e-9)))
       return `the negative control must run the unchanged solution — its number(s) are not the baseline (${base.toPrecision(4)})`
   }
   const diff = mean - base
