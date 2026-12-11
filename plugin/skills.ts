@@ -15,8 +15,16 @@ import { DOMAIN_SKILLS, looksLikeSrw } from "./roles"
 const HERE = import.meta.dir
 const SKILLS_DIR = join(HERE, "skills")
 
-/** Skills whose body is injected into the `research` agent (not merely listed). */
+/** Skills whose body is injected into an agent's system prompt (not merely listed). */
 export const AUTOINVOKE_SKILLS = new Set(["research-loop", "validation"])
+
+/** Per-agent injection: which skill bodies are appended to that agent's system prompt. */
+export const INJECT_BY_AGENT: Record<string, string[]> = {
+  research: ["research-loop", "validation"],
+  checker: ["validation"],
+  verifier: ["validation"],
+  drafter: ["validation"],
+}
 
 export function parseFrontmatter(text: string): { data: Record<string, string>; body: string } {
   if (!text.startsWith("---")) return { data: {}, body: text }
@@ -30,10 +38,10 @@ export function parseFrontmatter(text: string): { data: Record<string, string>; 
   return { data, body: text.slice(end + 4).trim() }
 }
 
-/** The bodies of the AUTOINVOKE skills, for appending to the `research` system prompt. */
-export function injectedSkillBodies(): string {
+/** The skill bodies to append to `agentID`'s system prompt (empty if none). */
+export function injectedSkillBodies(agentID = "research"): string {
   const out: string[] = []
-  for (const dir of [...AUTOINVOKE_SKILLS].sort()) {
+  for (const dir of INJECT_BY_AGENT[agentID] ?? []) {
     const skillFile = join(SKILLS_DIR, dir, "SKILL.md")
     if (!existsSync(skillFile)) continue
     const { data, body } = parseFrontmatter(readFileSync(skillFile, "utf8"))

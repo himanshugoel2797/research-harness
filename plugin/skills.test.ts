@@ -39,11 +39,16 @@ test("the two discipline copies stay in sync (same rules + record syntax)", () =
 // AUTOINVOKE skills must be injected into the research prompt, and every skill must be
 // listed (not hidden by `autoinvoke: false`).
 test("the research-loop and validation bodies are injected (not just listed)", () => {
-  const inj = injectedSkillBodies()
+  const inj = injectedSkillBodies("research")
   expect(inj).toContain("## Skill: Research Loop")
   expect(inj).toContain("## Skill: Validation")
   expect(inj).toContain("Predict before you run")
   expect(inj).toContain("Analytic ground truth")
+  // the verifier/checker/drafter get validation (not the research loop)
+  expect(injectedSkillBodies("verifier")).toContain("Analytic ground truth")
+  expect(injectedSkillBodies("verifier")).not.toContain("## Skill: Research Loop")
+  // an unrelated agent gets nothing
+  expect(injectedSkillBodies("scout")).toBe("")
 })
 
 test("every skill is listed to the model (autoinvoke: true, not the hiding form)", () => {

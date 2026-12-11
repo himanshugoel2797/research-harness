@@ -21,20 +21,20 @@ const HERE = import.meta.dir
 async function registerAgents(ctx: any, cfg: any) {
   const agentsDir = join(HERE, "agents")
   if (!existsSync(agentsDir)) return
-  // The AUTOINVOKE skill bodies are injected into the research prompt (OpenCode only
-  // *lists* skills — it never loads the body).
-  const injected = injectedSkillBodies()
+  // The per-agent AUTOINVOKE skill bodies are injected (OpenCode only *lists* skills —
+  // it never loads the body).
   await ctx.agent.transform((editor: any) => {
     for (const file of readdirSync(agentsDir)) {
       if (!file.endsWith(".md")) continue
       const id = file.replace(/\.md$/, "")
       const { data, body } = parseFrontmatter(readFileSync(join(agentsDir, file), "utf8"))
+      const injected = injectedSkillBodies(id)
       editor.update(id, (agent: any) => {
         agent.description = data.description ?? id
         agent.name = data.name ?? id
         const primary = data.mode === "primary"
         agent.mode = primary ? "primary" : "subagent"
-        agent.system = id === "research" && injected ? `${body}\n\n---\n\n# Auto-loaded skills\n\n${injected}` : body
+        agent.system = injected ? `${body}\n\n---\n\n# Auto-loaded skills\n\n${injected}` : body
         agent.hidden = false
         // subagentSteps already carries every DEFAULT_STEPS entry; 20 is the floor
         // for an unlisted agent.
