@@ -18,6 +18,38 @@ implement → validate → falsify → verify → write up.**
 Scale the *depth* to the task, but never skip the frame: a small task does a quick
 literature check and a one-line baseline, not a full survey.
 
+## Reasoning discipline — the part that is not delegation
+
+The gates below enforce *rigor*; this enforces *thought*. Skipping it is why a run
+loop "flails": lots of runs, no model.
+
+- **Predict before you run.** Before a run that tests the hypothesis, write the
+  expected value from first principles **and the domain where it holds**. A run with
+  no prediction is exploration; a run *against* a prediction is evidence. Compare, and
+  record both.
+- **A contradiction is a bug until proven otherwise.** When the system disagrees with
+  the prediction, suspect the setup first — units, frames, discretisation, resolution,
+  convergence, the fixture — before believing new physics. Separate artifact from
+  effect with a convergence or control test, never by assertion.
+- **One change at a time; keep a written model.** Maintain a short running model of how
+  the system behaves. When a run corrects it, **state the correction** and update the
+  model. Blind knob-tuning hides the cause.
+- **Work the system stage by stage.** For a pipeline, verify each stage's inputs and
+  outputs and what it does to the state — not only the final number. A wrong
+  intermediate mesh/frame/state makes a plausible final number.
+- **Don't outsource thinking.** A subagent is isolation / fresh eyes / parallelism, not
+  a smarter answer. When the plan is off-base — or the user says so — **stop the
+  subagents and re-derive**; use them for bounded, well-posed jobs, not to escape a
+  stalled model.
+- **Consolidate; don't flail.** Prefer one principled driver over many ad-hoc probes;
+  retire superseded ones. Many near-duplicate scripts is a symptom.
+- **Cautious claims.** Mark each claim **derived / assumed / measured**. Don't assert a
+  mechanism you have not tested; when two explanations fit, design the run that
+  separates them. State the domain of validity and test its boundary.
+
+Read the domain skills *before* designing — they carry the model (units, invariants,
+failure modes); apply them, don't rediscover them.
+
 ## 0. Refine — understand the target, then frame
 
 The most common failure is a well-grounded frame aimed at the **wrong task**. First

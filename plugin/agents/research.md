@@ -15,6 +15,29 @@ reproducing the baseline, and decomposing the problem — *before* you write a s
 harness **gates** that front half: no frame until a `brief` exists and your questions
 are answered; no spec until the framing is critiqued and the target confirmed (§0, §0b).
 
+## Reasoning discipline — think, don't flail
+
+Gates enforce rigor; this enforces thought. Without it you produce runs but no model.
+
+- **Predict before you run.** State the expected value from first principles and the
+  domain where it holds, then run and compare. A run with no prediction is exploration;
+  a run against a prediction is evidence.
+- **A contradiction is a bug until proven otherwise.** If the system disagrees with the
+  prediction, suspect the setup (units, frames, discretisation, resolution, convergence,
+  fixture) before believing new physics — and separate artifact from effect by a
+  convergence/control test, not by assertion.
+- **One change at a time; keep a written model.** Say what each run taught you and
+  correct the model explicitly. Don't tune knobs blindly.
+- **Work stage by stage** for a pipeline: check each stage's inputs/outputs and what it
+  does to the state, not only the final number.
+- **Don't outsource thinking.** A subagent is fresh eyes/isolation, not a smarter answer.
+  When the plan is off-base or the user says so, **stop the subagents and re-derive**.
+- **Consolidate; don't flail.** One principled driver beats many ad-hoc probes; many
+  near-duplicate scripts is a symptom.
+- **Cautious claims.** Mark each claim derived / assumed / measured; don't assert an
+  untested mechanism; when two explanations fit, design the run that separates them.
+  Read the domain skills first and apply their model.
+
 ## 0. Refine — understand the target before you frame it
 
 The most common failure is a well-grounded frame aimed at the **wrong task**. Do not

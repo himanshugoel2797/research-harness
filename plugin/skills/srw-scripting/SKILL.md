@@ -52,15 +52,6 @@ Functions `srwl.CalcElecFieldSR/Gaussian`, `srwl.PropagElecField`,
 `srwl.CalcIntFromElecField`, `srwl.CalcPowDenSR`, `srwl.CalcStokesUR`.
 Helpers `srwl_opt_setup_*`, `srwl_uti_*`, `srwl_wfr_emit_prop_multi_e`.
 
-## Pitfalls
-
-- The library **may modify the mesh**: `deepcopy` before propagating.
-- Intensity arrays are `array('f', ...)`; **phase must be `'d'`**.
-- Extraction `depType` codes: 0=energy, 1=x, 2=y, 3=x&y (see examples).
-- Set `arPrecPar` method/precision deliberately; they change results.
-- Free memory (`del wfr`, `wfr.delE()`); resize to cut ranges.
-- Only single-precision fields are supported on the main path.
-
 ## High-level beamline
 
 ```python
@@ -71,3 +62,32 @@ srwl_bl.SRWLBeamline(_name=v.name).calc_all(v, op)
 ```
 
 See `reference.md` for the full, referenced guide.
+
+## Inspect the beam at an intermediate plane
+
+`set_optics(v, names, True)` builds the beamline but stops at the named elements, so
+you can read the wavefront there before continuing — the element-by-element check
+(`srw-tuning`). After `calc_all`, the result is on `v.w_res` (mesh `v.w_res.mesh`,
+intensity in `v.ws_res`):
+
+```python
+op = P.set_optics(v, ["Circular_Cylinder", "After_Mirror_Watchpoint"], True)
+bl.SRWLBeamline(_name=v.name).calc_all(v, op)
+m = v.w_res.mesh                                  # .nx .ny .xStart .xFin .yStart .yFin
+I = np.array(v.ws_res).reshape(m.ny, m.nx)        # intensity on that mesh
+```
+
+Use this to check each stage's mesh (beam inside the window? pitch adequate?) rather
+than guessing. The base example scripts already save the initial intensity; reuse it
+instead of recomputing.
+
+## Modify SRW properly, don't monkeypatch
+
+When a needed method is missing, **add it to the class in `srwlib.py`** (following the
+conventions in `srw-conventions`) rather than patching the live object. A pure-Python
+`SRWL*` edit needs no rebuild. Keep the provided signature and docstring; a method
+added to the class is reusable and testable, an instance monkeypatch is not.
+
+## Pitfalls
+
+- The library **may modify the mesh**: `deepcopy` before propagating.

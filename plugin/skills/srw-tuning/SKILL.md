@@ -1,57 +1,94 @@
 ---
 name: SRW Tuning
-description: How to choose and validate SRW propagation parameters — mode selection, range/resolution heuristics, diagnostics, idealization, convergence, and analytic cross-checks.
+description: How to choose and validate SRW propagation parameters — predict-first, mode before mesh, element-by-element mesh choice, wrap/aliasing diagnosis, convergence, and analytic cross-checks.
 ---
 
-Practical guidance for making SRW wavefront propagation **accurate and
-efficient**: pick sane parameters, recognize bad ones, and prove convergence.
-Pairs with `srw-propagation` (the parameter list and drift modes).
+Practical guidance for making SRW wavefront propagation **accurate and efficient**:
+reason from physics, pick a mode, choose the mesh per element, recognize bad
+parameters, and prove convergence. Pairs with `srw-propagation` (the parameter list,
+resize semantics, and what each mode does to the mesh).
+
+## Predict first, then run
+
+Before running a scan, write down the expected observable from first principles and
+the domain where it holds — e.g. a small tilt δ deflects the reflected chief ray by
+**2δ**, so the centroid at distance L moves **2δL** (flat mirror); a focusing mirror
+images the source, so the tilt moves the **image** (≈ `2δ·q`, q = image distance) and
+also changes `f` (grazing-incidence lens equation `1/p + 1/q = 2/(R sin θ)`) and the
+aberration. A run with no prediction is exploration; a run *against* a prediction is
+evidence. If the simulation disagrees with the prediction, treat it as a **numerical
+bug until proven otherwise** (mesh? mode? frame? resolution? convergence?) before
+believing new physics — and separate the two by a convergence/control test.
+
+State the **domain of validity** and test the boundary (small angle vs where it
+breaks). Do not report a fit as a law beyond where it holds.
 
 ## The loop
 
-1. Reason about the optical system first (sources, apertures, focus, distances).
-2. Set initial parameters from the heuristics below.
-3. Run; inspect the final wavefront **and** per-element meshes.
-4. Diagnose; change **one parameter at a time** and re-run.
-5. Validate: analytical cross-check + idealization test + convergence test.
-6. Keep the parameter set that is both physical and cheap.
+1. Reason about the optical system first (source, distances, aperture, focus, what
+   the beam does at each stage).
+2. **Choose the mode per element before the mesh** — the mode decides what the mesh
+   must resolve.
+3. Set the mesh **element by element** (see below); start from the source mesh.
+4. Run; inspect the final wavefront **and** every intermediate mesh.
+5. Diagnose; change **one** parameter at a time and re-run the narrowest check.
+6. Validate: analytic cross-check + idealization test + convergence test.
+7. Keep the set that is both physical and cheap.
 
-Analytical estimates are for **validation, not parameter selection**.
+Analytical estimates are for **validation**, and also for setting the initial guess —
+not for tuning by trial.
 
 ## Parameter mental model
 
-For each element you control a **mode** (propagation-parameter entry `3`) and four
-mesh factors: horizontal/vertical **range** (entries `5`,`7`) and
-horizontal/vertical **resolution** (entries `6`,`8`).
+For each element you control a **mode** (entry `3`) and four mesh factors:
+horizontal/vertical **range** (5/7) and **resolution** (6/8). **The resize acts on
+that element's input mesh before the element acts** — the resized field then feeds the
+next element (see `srw-propagation`). Therefore:
 
-- **range** widens the window (more points, same pitch).
-- **resolution** densifies sampling (smaller pitch, same window).
-- Both are factors; `1.0` is nominal. Shrinking is riskier than growing.
+- To give the beam room for a downstream lateral walk, resize **upstream**. A resize
+  at the last element acts on the field that already wrapped.
+- **range** widens the window (more points, same pitch); **resolution** densifies
+  sampling (smaller pitch, same window). Both change the point count. Shrinking is
+  riskier than growing.
 
-## Choosing initial parameters
+## Choosing parameters (mode first)
 
-- **Default drift mode: the quadratic-phase mode** (`1`) — it factors out the
-  dominant quadratic phase before the FFT and is far more robust to
-  undersampling than the standard Fourier mode (`0`).
-- Use mode `0` only for a genuinely flat wavefront near a confirmed-converging
-  waist. Use from-waist (`3`) / to-waist (`4`) only when the plane really is the
-  waist; otherwise use `0`.
-- Set window ≥ **3× the expected beam FWHM**; keep the outer ~10% of the mesh
-  near zero intensity.
-- Start resolution at `1.0`; `> 2–3` is rarely needed.
+- **Default drift mode: a quadratic-phase mode (`1`, or `2` where stored radii are
+  reliable).** They subtract the quadratic phase before the FFT, so the mesh resolves
+  only the **envelope** — a coarse pitch is fine and the grid stays cheap. This is the
+  main cost lever.
+- Use mode `0` only for a genuinely flat wavefront near a confirmed-converging waist.
+  Use from-waist (`3`) / to-waist (`4`) only when the plane really is the waist (e.g.
+  propagating a converging beam exactly to its focus); otherwise use `0`.
 - **A large grid needed at a drift is a wrong-mode smell** — fix the mode before
   enlarging the grid.
-- After a focusing element, increase range `2–4×`; a long far drift may allow
-  lower resolution.
+- Set the **range ≥ the beam's lateral excursion** at that element (for a tilt scan,
+  the excursion is `2δL`; add the beam width) so the periodic FFT does not wrap.
+- Set the **pitch** to resolve what the mode leaves: the envelope (a few points across
+  the FWHM) for modes 1/2; the residual phase for modes 0/4/5.
+- Keep the outer ~10% of the mesh near zero intensity; after a focusing element,
+  increase range `2–4×`; a long far drift may allow lower resolution.
 - **Minimize resizes**: prefer one generous upstream range/resolution; avoid
   shrink-then-expand and cascading growth.
-- Do **not** change the source `nx,ny` for propagation — add points via
-  resolution at the first optic (source *range* changes are fine).
+- **If you change the source size** (e.g. to enlarge the beam footprint on a mirror),
+  you have changed the source mesh: **re-derive the source range and pitch, then every
+  downstream mesh, and recompute the cost.** A bigger source means a bigger mesh means
+  a slower run — budget it. Do not silently keep the old source `nx,ny`.
 
-## Diagnostics (check in this order: edge, aliasing, flux, convergence)
+## Inspect the mesh element by element
+
+The mesh is carried through the chain, so a per-element check is the only honest way
+to know it is adequate. Use the beamline's `names` argument to stop at an intermediate
+element and read the mesh + field there, e.g. `set_optics(v, ["Source","Drift","Mirror",
+...], True)` then `v.w_res.mesh` / `v.ws_res`. Check, at **each** element: is the beam
+inside the window with margin? is the pitch adequate for the mode? is the point count
+affordable? Then move to the next element. Report the meshes you chose and why.
+
+## Diagnostics (check in this order: wrap, edge, aliasing, flux, convergence)
 
 | Symptom | Response |
 |---|---|
+| centroid ≈ `true − k·mesh_width` | **wrap** — range too small for the walk; enlarge **upstream** (a final-element range cannot fix it) |
 | mesh edge intensity ratio > 0.01 | beam on the edge — increase range; **never** acceptable for a Gaussian |
 | > 0.05 | critical: flux loss + wavefront corruption |
 | 0.001–0.01 | OK only for hard-edged aperture (sinc/Airy) diffraction |
@@ -75,6 +112,7 @@ one element at a time to separate numerical from physical effects. Restore after
 
 Scale resolution (modes 0–2) or range (modes 3/4) by `0.5, 1.0, 1.5, 2.0`.
 Converged when FWHM changes **< 10%** under a 0.5× change and edge ratio < 0.01.
+A quantity that moves with resolution is **not** a physical result.
 
 ## Analytical cross-check
 
@@ -90,5 +128,8 @@ legitimately lose flux.
 
 - Changing several parameters at once hides the cause.
 - `range`/`resolution` confusion: resolution multiplies **density**, not spacing.
+- Resizing at the wrong element: the factors act on that element's **input**, so a
+  wrap must be fixed upstream.
 - Trusting a single run — always convergence-test before declaring success.
 - Auto-resize is an estimate; it does not guarantee every feature is resolved.
+- Reporting a resolution-dependent number as physical (it is a mesh artifact).

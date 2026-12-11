@@ -51,6 +51,14 @@ written from memory. When SRW changes, re-derive them. Provenance lives in
 `srw_pp_agent` repo's tuning resources. Re-derive if those move. The simplified
 beamline **JSON** in `srw_pp_agent` is its own convention (not covered here).
 
+Two things the first derivation missed and every re-derivation **must** keep:
+
+- **`srw-propagation`:** the "Input and output mesh" section of the drift docs —
+  resize is pre-element (the mesh rides the wavefront), what each drift mode does to
+  the output mesh, and the FFT-wrap failure. A summary that drops this regresses.
+- **`srw-tuning`:** mode-before-mesh, element-by-element mesh choice, the wrap
+  diagnostic, and "if you change the source size re-derive every downstream mesh".
+
 ## Rules
 
 - Derived content must cite the source; never invent APIs or signatures.
