@@ -131,6 +131,12 @@ precedence-enforced `expectation`, `model`); the consistency reviewer caught the
 script-local `set_optics` nuance and the post-hoc-gate loophole. Later batches closed the
 OPEN items and gave `basis` a carrier (a `claim` record). A fresh-agent validation using
 only the skills reproduced the model, the `2δL`/`2δq` prediction with its domain, and the
-element-by-element mesh plan, and judged every failure mode R1–R7 avoided. `validate` OK,
-187 tests, coverage ~93%, eval 4/4. The only residue is the accepted `expectation`-content
-note and the in-flight migration note.
+element-by-element mesh plan, and judged every failure mode R1–R7 avoided.
+
+**Later (found after the loop): R8** — OpenCode's `autoinvoke` flag only *lists* a skill,
+never loads the body; the plugin set it `false` for all but two, hiding the SRW skills from
+the model. Fixed (list every skill; inject the relevant bodies per agent), reviewer-hardened,
+and recorded in `docs/srw-study-postmortem.md`.
+
+`validate` OK, 190 tests, coverage ~94%, eval 4/4. The only residue is the accepted
+`expectation`-content note and the in-flight migration note.
