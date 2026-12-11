@@ -56,8 +56,8 @@ agent carries a condensed copy.
   when two explanations fit, design the run that separates them. State the domain of
   validity and test its boundary.
 
-The `model`/`expectation` records and the `basis` tag are the durable artifacts that
-keep this discipline checkable rather than in-context.
+The `model`/`expectation` records and the `claim` record's `basis` field are the durable
+artifacts that keep this discipline checkable rather than in-context.
 
 Read the domain skills *before* designing — they carry the model (units, invariants,
 failure modes); apply them, don't rediscover them.
