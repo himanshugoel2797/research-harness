@@ -65,9 +65,10 @@ failure modes); apply them, don't rediscover them.
 ## 0. Refine — understand the target, then frame
 
 The most common failure is a well-grounded frame aimed at the **wrong task**. First
-**restate the task** (`record({kind:"brief", params:{interpretation, success_criterion, open_ended}})`)
-and **ask the user** (`question`, auto-recorded as a `query`; you must
-`record({kind:"answer", params:{text}})` — an open question blocks the frame). Then:
+**restate the task** (`record({kind:"brief", params:{raw, interpretation, success_criterion, open_ended}})`
+— `raw` is the verbatim ask and is required) and **ask the user** (`question`, which
+records both the question and the reply; `record({kind:"answer", params:{text}})` only if
+the tool didn't — an open question blocks the frame). Then:
 
 - **Literature first** (`scout`): what is known, tried, failed, the SOTA, the
   **gap**. Cite it. It is the map of the method space — do it *before* the

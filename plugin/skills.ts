@@ -3,9 +3,8 @@
 //
 // IMPORTANT: OpenCode's `Skill.Info.autoinvoke` flag only controls whether a skill is
 // *listed* in the `<available_skills>` block — it does NOT load the body. So we (a) list
-// every registered skill (`autoinvoke: true`) and (b) *inject* the AUTOINVOKE skills'
-// bodies into the `research` agent's system prompt, so the method is in context without a
-// `skill` call.
+// every registered skill (`autoinvoke: true`) and (b) *inject* the per-agent skill bodies
+// (`INJECT_BY_AGENT`) into the system prompt, so they are in context without a `skill` call.
 
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
@@ -15,14 +14,14 @@ import { DOMAIN_SKILLS, looksLikeSrw } from "./roles"
 const HERE = import.meta.dir
 const SKILLS_DIR = join(HERE, "skills")
 
-/** Skills whose body is injected into an agent's system prompt (not merely listed). */
-export const AUTOINVOKE_SKILLS = new Set(["research-loop", "validation"])
-
-/** Per-agent injection: which skill bodies are appended to that agent's system prompt. */
+/** Per-agent injection: which skill bodies are appended to that agent's system prompt.
+ *  Every name here must be a real skill dir (asserted in `skills.test.ts`). */
 export const INJECT_BY_AGENT: Record<string, string[]> = {
   research: ["research-loop", "validation"],
+  architect: ["validation"],
   checker: ["validation"],
   verifier: ["validation"],
+  critic: ["validation"],
   drafter: ["validation"],
 }
 

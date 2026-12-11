@@ -72,7 +72,7 @@ skill loaded until I asked it to!"*
 **Fix:** (a) list every registered skill (`autoinvoke: true`); (b) **inject** the
 `research-loop` + `validation` bodies into the `research` agent's system prompt, so the
 method is present without a skill call. Verified: the agent's system now contains
-`# Auto-loaded skills` and the validation body, and all 16 skills are listed. Guarded by
+`# Auto-loaded skills` and the validation body, and all 14 skills are listed. Guarded by
 `plugin/skills.test.ts`.
 
 ## Non-fixes (author's call, not harness bugs)

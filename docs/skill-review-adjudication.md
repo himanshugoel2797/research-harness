@@ -95,6 +95,14 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 | --- | --- |
 | `basis` gets a concrete carrier: `record({kind:"claim", params:{text, basis}})`; drafter/verifier read it; sync test anchors it. | `research-loop`, `research`, `drafter.md`, `verifier.md`, `skills.test.ts` |
 
+### Batch 10 (skills were invisible / never loaded)
+
+| Item | Where |
+| --- | --- |
+| **Fix:** OpenCode's `autoinvoke` only *lists* a skill (never loads the body); the plugin set it `false` for all but two, hiding the SRW skills. List every skill + inject the relevant bodies per agent. | `skills.ts` (new), `index.ts`, tests |
+| Reconciled the injected `research-loop` §0 with the gate: `brief` example now carries `raw`; the `question`/`answer` line matches. Sync test extended to `raw`. | `research-loop`, `skills.test.ts` |
+| Removed the dead `AUTOINVOKE_SKILLS`; assert `INJECT_BY_AGENT` dirs resolve; behavior-test `registerSkills`. | `skills.ts`, `skills.test.ts` |
+
 ## Settled (inherent)
 
 | Item | Reason |
