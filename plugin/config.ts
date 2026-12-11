@@ -4,7 +4,7 @@
 // select like `build`/`plan`. Defaults live here and are domain-agnostic; the
 // interpreter/test command are auto-detected so no per-project file is needed.
 
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { isAbsolute, join, resolve } from "node:path"
 
 export interface ResearchConfig {
@@ -133,9 +133,38 @@ function roleRoots(v: unknown): Record<string, string[]> {
   return out
 }
 
+/** Deep-merge `b` over `a` (b wins; plain objects recurse; arrays/scalars replace). */
+function mergeOptions(a: any, b: any): any {
+  if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
+    const out: Record<string, any> = { ...a }
+    for (const k of Object.keys(b)) out[k] = mergeOptions(a[k], b[k])
+    return out
+  }
+  return b === undefined ? a : b
+}
+
+/** A project-local options file (`.opencode/research.json`), merged *over* the global
+ *  plugin options. OpenCode's own project `opencode.json` replaces the plugin's whole
+ *  `options` object, so this file lets a project add settings (e.g. `tree_skip`) without
+ *  losing the global ones. Best-effort: a missing/invalid file is ignored. */
+function readProjectOptions(root: string): Record<string, any> {
+  for (const rel of [".opencode/research.json", ".opencode/research.jsonc"]) {
+    const p = join(root, rel)
+    try {
+      if (!existsSync(p)) continue
+      const text = readFileSync(p, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "") // block comments
+        .replace(/(^|[^:])\/\/.*$/gm, "$1") // line comments (not `http://`)
+      const json = JSON.parse(text)
+      if (json && typeof json === "object" && !Array.isArray(json)) return json
+    } catch {}
+  }
+  return {}
+}
+
 export function loadConfig(ctx: any): ResearchConfig {
   const root: string = ctx?.location?.directory ?? process.cwd()
-  const o: Record<string, any> = ctx?.options ?? {}
+  const o: Record<string, any> = mergeOptions(ctx?.options ?? {}, readProjectOptions(root))
   const compound = String(o.compound_shell ?? "ask").toLowerCase()
   const python = detectPython(root, o.python)
   const steps: Record<string, number> = { ...DEFAULT_STEPS }

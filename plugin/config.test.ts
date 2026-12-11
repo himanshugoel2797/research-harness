@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -82,6 +82,19 @@ test("tree_skip accepts a string or list and stays out of the tree hash", () => 
   expect(loadConfig(ctx({ tree_skip: "**/__logs__" })).paths.treeSkip).toEqual(["**/__logs__"])
   expect(loadConfig(ctx({ tree_skip: ["a/**", "b"] })).paths.treeSkip).toEqual(["a/**", "b"])
   expect(loadConfig(ctx()).paths.treeSkip).toEqual([])
+})
+
+test("a project .opencode/research.json merges over (not replaces) the global options", () => {
+  const root = mkd(join(tmpdir(), "rh-projopts-"))
+  mkdirSync(join(root, ".opencode"), { recursive: true })
+  writeFileSync(
+    join(root, ".opencode", "research.json"),
+    '{\n  // project-specific: skip a log dir the run writes\n  "tree_skip": ["**/__logs__"],\n  "min_seeds": 4\n}\n',
+  )
+  const cfg = loadConfig(ctx({ min_seeds: 2, models: { verifier: "p/v" } }, root))
+  expect(cfg.paths.treeSkip).toEqual(["**/__logs__"]) // project adds it
+  expect(cfg.limits.minSeeds).toBe(4) // project overrides
+  expect(cfg.models.verifier).toBe("p/v") // the global option is not lost
 })
 
 test("models can target a specific role (e.g. the verifier) and vacuous_factor is configurable", () => {

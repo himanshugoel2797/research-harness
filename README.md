@@ -330,6 +330,26 @@ Every setting has a built-in default. Override any of them via plugin `options` 
 }
 ```
 
+## Project-specific config
+
+OpenCode also reads `opencode.json(c)` from the project root and `.opencode/`. Because
+OpenCode **replaces** a plugin's whole `options` object across config files (it does not
+merge them), a project entry would drop the global options. To add project settings
+without losing the global ones, put them in `.opencode/research.json`; the harness
+deep-merges that file over the global options:
+
+```jsonc title="<project>/.opencode/research.json"
+{
+  // a run writes this into the tree; keep it out of the tree hash
+  "tree_skip": ["**/__srwl_logs__"],
+  "models": { "verifier": "provider/a-different-model" }
+}
+```
+
+Precedence (lowest → highest): global plugin `options`, then
+`.opencode/research.json`. (`opencode.json(c)` plugin `options`, when present, replace the
+global ones and are merged *under* the project file.)
+
 ## Provenance & logs
 
 Every `run`/`run_tests` appends a record to `.research/prov/runs.jsonl`
