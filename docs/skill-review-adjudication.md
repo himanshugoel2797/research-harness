@@ -81,6 +81,7 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 | `set_optics(v, names, True)` "invented" (reviewer called it a BLOCKER) | It is real — defined in the task's own `PlanarMirror_GaussianSrc.py:17` — but *script-local*, so the skill now says so. Not a fabricated SRW API. |
 | The discipline is partly prompt-only (reviewer 1's core objection) | `lit.summary` **and** the `expectation` record are now gated; `model`/`basis` are documented records (only their gates remain deferred). |
 | Duplication between the agent prompt and the auto-invoked skill | Both are always in context; one canonical + one condensed copy, now kept in sync by `plugin/skills.test.ts`. |
+| The `expectation` gate enforces *ordering*, not prediction *content* (reviewer 1 D1; widened slightly by the last-run match, N1) | `expected` is checked finite + present in the cited run's log; whether it relates to the hypothesis (or differs from the observed) is the agent's job. A deliberate post-hoc prediction laundered by a cheap re-run passes — acceptable. |
 
 ## Open
 
@@ -89,3 +90,16 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 | Gate `record({kind:"model"})` before framing / after a contradiction | documented now; gate later (touches many `frameProblem` tests) |
 | `basis` as a schema field the verifier/drafter require | documented now; schema later |
 | In-flight frames whose `lit`/`expectation` predates the gates | re-record the `lit`/`expectation` (or frame); no auto-migration |
+
+## Conclusion
+
+Three adversarial `general` reviewers (domain, scientific-process, consistency), run
+over six batches with a complete-list protocol, independently converged on **satisfied —
+stop** at `538ed52`. The domain reviewer reproduced the decisive SRW behaviours by
+experiment (pre-element resize; only the final post-entry can't fix a wrap; the modes-1/2
+flat-input trap; the 45° frame control) and disproved the first draft's "last element"
+rule; the process reviewer forced the two discipline gates (`lit.summary`,
+precedence-enforced `expectation`); the consistency reviewer caught the script-local
+`set_optics` nuance and the post-hoc-gate loophole. `validate` OK, 186 tests, coverage
+92.8%, eval 4/4. The only residue is the accepted `expectation`-content note (Settled)
+and the two OPEN gate items (`model`, `basis`).
