@@ -318,7 +318,7 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
     return "no `lit` note (with sources) by `scout` before it — delegate the literature"
   if (!lits.some((r) => hasSources(r) && hasSummary(r)))
     return "the `lit` note needs a `summary` (findings + gap) on the same record as its `sources` — have `scout` record({kind:'lit', params:{summary, sources}})"
-  if (!recs.some((r) => r.kind === "model" && (!r.agent || r.agent === "research") && (r.note || (r.params && Object.keys(r.params).length)) && ts(r) <= t))
+  if (!recs.some((r) => r.kind === "model" && (!r.agent || r.agent === "research") && (r.note || (r.params && Object.keys(r.params).length)) && ts(r) >= afterTs && ts(r) <= t))
     return "no `model` note by `research` before it — write your current understanding of the system (the mechanism, the quantities, the failure modes) and record({kind:'model', note})"
   if (
     !recs.some(

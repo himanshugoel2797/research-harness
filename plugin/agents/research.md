@@ -79,10 +79,12 @@ and the baseline. An unanswered question *blocks* the frame.
 - Then `record({kind:"frame", params:{ gap, novelty, sources, hypothesis, falsification, baseline:{cmd,result,log}, milestones, alternatives, direction }})`
   (all nine are required; `alternatives` lists the 2–3 candidate approaches you will
   weigh, so the loop *searches*; `direction` is `higher`/`lower`/`any`). The harness also
-  requires a `lit` note, a **successful** captured `run` whose argv matches
+  requires a `lit` note, a `model` note by `research` (your current understanding of the
+  system), a **successful** captured `run` whose argv matches
   `baseline.cmd` and whose log reports that number (numeric `baseline.result`), and a
   replicated **`baseline` record** (≥2 seeds) whose mean equals `baseline.result`, all
-  predating the frame — so do the literature and run the baseline *first*, not after.
+  predating the frame — so do the literature, record your model, and run the baseline
+  *first*, not after.
   A frame that is later refuted is spent: record a new one.
 
 **Scope the reading to the project.** Everything needed is usually inside it (the

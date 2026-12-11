@@ -260,6 +260,7 @@ test("a refuted verdict spends the frame — a new frame is required", () => {
   appendFileSync(prov, JSON.stringify({ ts: "t4d", kind: "question", agent: "research", text: "q" }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t4e", kind: "answer", via: "tool", agent: "research", text: "a" }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t5a", kind: "lit", agent: "scout", params: { sources: ["s"], summary: "s" } }) + "\n")
+  appendFileSync(prov, JSON.stringify({ ts: "t5m", kind: "model", agent: "research", note: "revised mechanism" }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t5b", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t6", kind: "frame", params: frame }) + "\n")
   const reframed = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })

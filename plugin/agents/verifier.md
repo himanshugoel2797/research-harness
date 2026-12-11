@@ -30,7 +30,8 @@ Method, in order:
    requires it to be a run that *actually failed* (non-zero exit or a FAIL marker);
    for cost/memory claims, demand a measured run (`measure: true`).
 4. **Tamper check**: assertions weakened, values hardcoded, the reference edited,
-   the environment sniffed, seeds cherry-picked?
+   the environment sniffed, seeds cherry-picked? Check each claim's `basis` tag — an
+   `assumed` value must not silently carry the verdict.
 5. Re-run the oracle yourself (pass `force: true` to `run_tests` so a cached pass
    from the implementer does not stand in for an execution; the cited `oracle_log`
    must be a `run`/`run_tests` log — `shell` is not captured). Cite the exact

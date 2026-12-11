@@ -183,8 +183,8 @@ produce a short artifact whose claims link to the runs that produced them.
   no spec until the framing has a `critique` and a user `target_confirmed` after the
   frame; **no implementation until the plan is `confirmed`**. The frame itself must be
   grounded (literature + gap + hypothesis + direction + baseline + decomposition, a
-  `lit` note, a run whose argv matches `baseline.cmd` and whose log reports that number,
-  and a replicated `baseline` record).
+  `lit` note, a `model` note by `research`, a run whose argv matches `baseline.cmd` and
+  whose log reports that number, and a replicated `baseline` record).
 - `run` is argv-only; `run_tests` is cached; full logs are kept; provenance is
   appended.
 - The verifier cannot edit; a confined subagent may only edit inside the project

@@ -81,12 +81,20 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 | **Gate the `model` record**: `frameProblem` requires a `model` note by `research` before the frame; skills instruct recording it. Test added; helpers/eval updated. | `hooks.ts`, `research-loop`, `research`, tests, `scripts/eval/e2e.ts` |
 | `basis` settled as a documented labeling convention (no gate) — it is a tag, not a checkable ordering/grounding fact. | `research-loop`, `research` |
 
+### Batch 8 (batch-7 residue)
+
+| Item | Where |
+| --- | --- |
+| Model gate gains the freshness bound `ts(model) ≥ afterTs` (a re-frame after a refutation needs a *fresh* model); re-frame test updated. | `hooks.ts`, tests |
+| `basis` is now actually consumed: `drafter`/`verifier` read the tag. | `drafter.md`, `verifier.md` |
+| Frame-requirement summaries list the `model` note; stale ledger row fixed. | `research-loop`, `research`, this ledger |
+
 ## Settled (inherent)
 
 | Item | Reason |
 | --- | --- |
 | `set_optics(v, names, True)` "invented" (reviewer called it a BLOCKER) | It is real — defined in the task's own `PlanarMirror_GaussianSrc.py:17` — but *script-local*, so the skill now says so. Not a fabricated SRW API. |
-| The discipline is partly prompt-only (reviewer 1's core objection) | `lit.summary` **and** the `expectation` record are now gated; `model`/`basis` are documented records (only their gates remain deferred). |
+| The discipline is partly prompt-only (reviewer 1's core objection) | `lit.summary`, the `expectation` record (with precedence), and the `model` note are all gated; `basis` is a documented label. |
 | Duplication between the agent prompt and the auto-invoked skill | Both are always in context; one canonical + one condensed copy, now kept in sync by `plugin/skills.test.ts`. |
 | The `expectation` gate enforces *ordering*, not prediction *content* (reviewer 1 D1; widened slightly by the last-run match, N1) | `expected` is checked finite + present in the cited run's log; whether it relates to the hypothesis (or differs from the observed) is the agent's job. A deliberate post-hoc prediction laundered by a cheap re-run passes — acceptable. |
 | `basis` is a label, not gated | `derived`/`assumed`/`measured` is a self-declaration with no independent check; documenting it (and having the drafter/verifier read it) captures the value without a gate. |
