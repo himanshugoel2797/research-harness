@@ -114,12 +114,15 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 ## Conclusion
 
 Three adversarial `general` reviewers (domain, scientific-process, consistency), run
-over six batches with a complete-list protocol, independently converged on **satisfied —
-stop** at `538ed52`. The domain reviewer reproduced the decisive SRW behaviours by
+over nine batches with a complete-list protocol, independently converged on **satisfied —
+stop** (final `2567ec4`). The domain reviewer reproduced the decisive SRW behaviours by
 experiment (pre-element resize; only the final post-entry can't fix a wrap; the modes-1/2
 flat-input trap; the 45° frame control) and disproved the first draft's "last element"
-rule; the process reviewer forced the two discipline gates (`lit.summary`,
-precedence-enforced `expectation`); the consistency reviewer caught the script-local
-`set_optics` nuance and the post-hoc-gate loophole. Batch 7 closed the two OPEN items
-(gated the `model` note; settled `basis` as a label). `validate` OK, 187 tests, eval 4/4.
-The only residue is the accepted `expectation`-content note and the in-flight migration note.
+rule; the process reviewer forced the three discipline gates (`lit.summary`,
+precedence-enforced `expectation`, `model`); the consistency reviewer caught the
+script-local `set_optics` nuance and the post-hoc-gate loophole. Later batches closed the
+OPEN items and gave `basis` a carrier (a `claim` record). A fresh-agent validation using
+only the skills reproduced the model, the `2δL`/`2δq` prediction with its domain, and the
+element-by-element mesh plan, and judged every failure mode R1–R7 avoided. `validate` OK,
+187 tests, coverage ~93%, eval 4/4. The only residue is the accepted `expectation`-content
+note and the in-flight migration note.

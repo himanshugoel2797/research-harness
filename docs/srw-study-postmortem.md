@@ -71,3 +71,8 @@ A fresh agent on the same task should: read `srw-propagation`/`srw-tuning`, stat
 `2δL`/`2δq` prediction and its small-angle domain, pick a quadratic-phase mode, size each
 element's mesh once (source → mirror → drift) with the wrap margin, converge-check, and
 report — without the ~40-call mesh rediscovery.
+
+**Validated** (fresh agent, skills only): it produced exactly that — the model, the
+`2δL`/`2δq` prediction with its validity domain and pitch bound `Δx ≲ λ/(4δ)`, a
+mode-0→1 element-by-element mesh plan with the wrap margin, and judged all of R1–R7
+**avoided** (citing the skill lines). Verdict: a fresh agent would have avoided the flail.
