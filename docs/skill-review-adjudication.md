@@ -49,12 +49,22 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 
 | Item | Where |
 | --- | --- |
-| **Gate the `expectation` record** (reviewer 1's load-bearing item): a positive/any verdict now requires a fresh `expectation` whose `expected` number appears in a produced run log. | `tools.ts` (`expectationProblem`), tests, `scripts/eval/e2e.ts` |
+| **Gate the `expectation` record** (reviewer 1's load-bearing item): a verdict now requires a fresh `expectation` whose `expected` number appears in a produced run log, and that **precedes** its run (predict-before-run). | `tools.ts` (`expectationProblem`), tests, `scripts/eval/e2e.ts` |
 | `expectation` param named `log_path` (matches `prediction`/`anchor`/`fit`), distinguished from the held-out `prediction`. | `research-loop`, `research` |
 | Domain: the wrap pitfall says "at the drifting element (or upstream)", not "upstream"; mode 1 (moments) vs mode 2 (stored radius); the flat-input mesh is `1e10`–`1e19`. | `srw-tuning`, `srw-propagation` |
 | Domain D1: the frame "fixed axis ⇒ lab displacement" is softened — confirm **end-to-end**, a minimal low-level run can read ~0 for both. | `srw-propagation` |
 | `srw-api` added to `hand_edited`/`notes`/must-keep. | `_sources.json`, `skill-maintenance` |
 | Minor: mode-0 caveat, positional-list pitfall restored, `srw-scripting` example shows a subset, "Three things", diagnostics order, "records + tag". | skills |
+
+### Batch 5 (re-sweep residue)
+
+| Item | Where |
+| --- | --- |
+| `run` accepts an optional `log_path`; the expectation gate enforces **precedence** (`ts(expectation) ≤ ts(cited run)`) — real predict-before-run, not just existence. Tests added. | `tools.ts`, `exec.ts`, `tools.test.ts`, `scripts/eval/e2e.ts` |
+| `expectationProblem` validates `expected` is finite first. | `tools.ts` |
+| Skill wording: choose a state-dir `log_path`, record the expectation, then run (precedence). | `research-loop`, `research` |
+| Domain: `srw-tuning` "physics must appear" aligned with the frame caveat; flat-input mesh `1e10`–`1e19` in the table; mode-1 "or a non-zero stored radius"; "drops the final post-entry". | `srw-tuning`, `srw-propagation` |
+| `skills.test.ts` anchors include `log_path`; `_sources.json` `notes` names the `srw-api` edit. | tests, `_sources.json` |
 
 ## Settled (inherent)
 

@@ -24,11 +24,13 @@ The gates below enforce *rigor*; this enforces *thought*. Skipping it is why a r
 loop "flails": lots of runs, no model. This section is canonical; the `research`
 agent carries a condensed copy.
 
-- **Predict before you run.** Before a run that tests the hypothesis, write the
-  expected value from first principles **and the domain where it holds**; record it
-  (`record({kind:"expectation", params:{log_path, expected, domain}})`, where `expected` is a
-  number that will appear in the run's `log`). A run with no prediction is exploration;
-  a run *against* a prediction is evidence. Compare, and record both. (The baseline
+- **Predict before you run.** Before a run that tests the hypothesis, write the expected
+  value from first principles **and the domain where it holds**, then **record it first**
+  and **run second**: choose a `log_path` under the state dir (e.g. `.research/logs/pred.log`,
+  so the log is not a tree change), `record({kind:"expectation",
+  params:{log_path, expected, domain}})`, and pass that same `log_path` to `run` — the
+  gate enforces `ts(expectation) ≤ ts(run)`. A run with no prediction is exploration; a
+  run *against* a prediction is evidence. Compare, and record both. (The baseline
   reproduction is exempt — it reproduces a known value — but cite that value.)
 - **A contradiction is a bug until proven otherwise — then it is signal.** When the
   system disagrees with the prediction, suspect the setup first and separate artifact

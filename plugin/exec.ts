@@ -20,10 +20,10 @@ export interface ExecResult {
 
 export async function execCapture(
   argv: string[],
-  opts: { cwd: string; env?: Record<string, string | undefined>; timeoutMs?: number; logDir: string; measure?: boolean },
+  opts: { cwd: string; env?: Record<string, string | undefined>; timeoutMs?: number; logDir: string; measure?: boolean; logPath?: string },
 ): Promise<ExecResult> {
   mkdirSync(opts.logDir, { recursive: true })
-  const logPath = join(opts.logDir, crypto.randomUUID().replace(/-/g, "").slice(0, 16) + ".log")
+  const logPath = opts.logPath ?? join(opts.logDir, crypto.randomUUID().replace(/-/g, "").slice(0, 16) + ".log")
   const start = Date.now()
   const timeBin = "/usr/bin/time"
   const wrap = opts.measure === true && process.platform === "linux" && existsSync(timeBin)

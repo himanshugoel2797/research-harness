@@ -87,9 +87,11 @@ async function world(root: string, cand: { a: number; b: number; dir?: string })
     { kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: "sh", tolerances: 3, min_effect: 0.05, allow_relay: true, external_reference: { cmd: ["expr", "2", "+", "3"], parse: "(\\d+)", source: "expr", tol: 1e6 }, reference_source_exempt: { reason: "eval" } } },
     c("architect"),
   )
-  // a per-run expectation (predict-then-test): a produced run whose log reports the value
-  const ex = await tools.run.execute({ command: "sh", args: ["-c", "echo $1", "sh", "1.0", "expect"] }, c())
-  raw(p, { ts: new Date().toISOString(), kind: "expectation", params: { log_path: JSON.parse(String(ex.content)).log_path, expected: 1.0, domain: "eval" } })
+  // predict BEFORE the run (the gate enforces precedence): choose a log_path under the
+  // state dir (excluded from the tree), record the expectation, then run with that path.
+  const exLog = join(root, ".research", "logs", "expect.log")
+  raw(p, { ts: new Date().toISOString(), kind: "expectation", params: { log_path: exLog, expected: 1.0, domain: "eval" } })
+  await tools.run.execute({ command: "sh", args: ["-c", "echo $1", "sh", "1.0", "expect"], log_path: ".research/logs/expect.log" }, c())
   // the anchor via the real tool, by a role other than the checker's oracle
   await tools.anchor.execute({}, c("architect"))
   // candidate seed runs via `run` (distinct argv per seed)

@@ -98,7 +98,8 @@ maps (`Δx_out ≈ λ|L| / (N Δx_in)` in the single-FFT form):
   on-axis `kL` phase.
 - **1** — factors out the leading quadratic phase; radii from wavefront **moments**.
   Output spacing/range scale by `m ≈ (R_eff+L)/R_eff` (N retained). Needs non-degenerate
-  moments (for a collimated beam, the stored radius).
+  moments **or a non-zero stored radius** (it falls back to the stored radius when the
+  moment is degenerate; a collimated beam has both zero).
 - **2** — same factoring; radii from **stored curvature + uncertainty**. Needs a
   non-zero stored radius; same scaling.
 - **3** — from the waist (single FFT + input/output quadratic phases).
@@ -133,7 +134,7 @@ directions.
   confirm the displacement **end-to-end** — note a minimal low-level `PropagateElecField`
   run can read ~0 for both auto and fixed, so don't rely on the centroid alone.
 - **The parameter list is positional and one entry longer than the element count**
-  (the final post-entry): a short list silently drops the last entry; a wrong order
+  (the final post-entry): a short list silently drops the final post-entry; a wrong order
   silently misassigns.
 - **SRW requires a non-zero longitudinal normal component** (`nvz ≠ 0`) — it
   reconstructs `tvz = −(nvx·tvx + nvy·tvy)/nvz`. A mirror parallel to the beam

@@ -1,6 +1,6 @@
 {
   "generated": "2026-12-11",
-  "notes": "srw-propagation, srw-tuning, srw-scripting, srw-api were hand-edited 2026-12-11 (mesh model + scientific discipline, see docs/srw-study-postmortem.md); a re-derivation must keep the 'must keep' bullets in skill-maintenance.",
+  "notes": "hand-edited 2026-12-11: srw-propagation/srw-tuning/srw-scripting (mesh model + scientific discipline; see docs/srw-study-postmortem.md) and srw-api (mirror-orientation provenance). A re-derivation must keep the 'must keep' bullets in skill-maintenance.",
   "source": {
     "repo": "https://github.com/ochubar/SRW",
     "tag": "4.2.1",

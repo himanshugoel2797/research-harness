@@ -108,9 +108,9 @@ function addFrame(p: string, root: string, cmd: string, result: number, directio
 function addExpectation(p: string, root: string, expected = 1) {
   const lp = join(root, "expect.log")
   writeFileSync(lp, `expected ${expected}`)
-  const ts = new Date().toISOString()
-  appendFileSync(p, JSON.stringify({ ts, kind: "run", log_path: lp, argv: ["true", "expect"], exit_code: 0 }) + "\n")
-  appendFileSync(p, JSON.stringify({ ts, kind: "expectation", params: { log_path: lp, expected, domain: "test" } }) + "\n")
+  // Predict BEFORE the run: the gate enforces ts(expectation) <= ts(cited run).
+  appendFileSync(p, JSON.stringify({ ts: new Date().toISOString(), kind: "expectation", params: { log_path: lp, expected, domain: "test" } }) + "\n")
+  appendFileSync(p, JSON.stringify({ ts: new Date().toISOString(), kind: "run", log_path: lp, argv: ["true", "expect"], exit_code: 0 }) + "\n")
 }
 
 /** Append a `spec` record (the contract) with a trusted reference under root. */
@@ -187,6 +187,32 @@ test("a verdict requires a per-run expectation (predict-then-test)", async () =>
   await oracle()
   verifierRerun(p, root)
   await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
+})
+
+test("an expectation recorded after its run is rejected (predict first)", async () => {
+  const root = mkd(join(tmpdir(), "rh-precede-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  addSignoff(p)
+  writeFileSync(join(root, "ref.py"), "reference")
+  await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"], params: { task_class: "numeric", files: ["x"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: "1", min_effect: 0.01, anchor_exempt: { reason: "t" } } }, c("architect"))
+  writeFileSync(join(root, "o.log"), "result 0.1")
+  writeFileSync(join(root, "n.log"), "result 0.2")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "ref.py"), argv: ["python", join(root, "ref.py")], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "o.log"), argv: ["true", "o"], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "n.log"), argv: ["true", "n"], exit_code: 0 }) + "\n")
+  addFrame(p, root, "true", 0)
+  addControl(p, root)
+  // run FIRST, then the expectation citing it -> the prediction post-dates the run
+  // (write the log before the oracle so the oracle's tree stays stable)
+  const lp = join(root, "post.log")
+  writeFileSync(lp, "expected 1")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: lp, argv: ["true", "post"], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ ts: new Date(Date.now() + 5000).toISOString(), kind: "expectation", params: { log_path: lp, expected: 1, domain: "test" } }) + "\n")
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")], reference_results: [0.1, 0.2], reference_logs: refRuns(p, root, [0.1, 0.2]) } }, c("checker"))
+  verifierRerun(p, root)
+  const v = { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }
+  await expect(tools.verdict.execute(v, c())).rejects.toThrow(/PRECEDE/)
 })
 
 test("verdict rejects nc===ol and a non-produced log", async () => {

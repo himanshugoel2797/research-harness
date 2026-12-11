@@ -437,10 +437,13 @@ function expectationProblem(recs: any[], cfg: ResearchConfig, cur: string): stri
   if (!exps.length)
     return "no `expectation` record — predict before you run: record({kind:'expectation', params:{log_path, expected, domain}}) with `expected` a number that appears in that run's log"
   const ex = exps.at(-1)
+  if (!Number.isFinite(Number(ex.params?.expected))) return "the expectation's `expected` must be a number (predict a value)"
   const lp = String(ex.params?.log_path ?? "")
   if (!lp || !existsSync(resolve(cfg.root, lp))) return "the expectation's log_path must be an existing produced run"
   const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, lp))
   if (!run) return "the expectation must cite a produced run (its log_path is not a run)"
+  if (ts(ex) > ts(run))
+    return "the expectation must PRECEDE its run — predict before you run: choose a log_path, record the expectation, then run with that log_path"
   if (run.tree_hash && run.tree_hash !== cur) return "stale expectation: it ran on a different tree"
   if (!logHasNumber(cfg.root, lp, ex.params?.expected)) return "the expected value must appear as a number in its run log"
   return null
@@ -895,6 +898,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           env: { type: "object", additionalProperties: { type: "string" } },
           measure: { type: "boolean", description: "Also record peak RSS and a hardware fingerprint (for cost/memory claims)." },
           detach: { type: "boolean", description: "Submit and return immediately (for long/HPC jobs); call `poll` to record the result." },
+          log_path: { type: "string", description: "Use this log path (resolved against the project root) instead of a random one — lets you record an `expectation` before the run. Prefer a path under the state dir (e.g. .research/logs/pred.log) so the log is not a tree change." },
         },
         required: ["command"],
         additionalProperties: false,
@@ -904,6 +908,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         readyGit(context)
         const argv = [String(input.command), ...((input.args as string[]) ?? [])]
         const cwd = input.cwd ? resolve(cfg.root, input.cwd) : cfg.root
+        // A caller-chosen log path lets the agent record a prediction *before* the run.
+        const wantLog = input.log_path ? resolve(cfg.root, String(input.log_path)) : undefined
         const timeoutMs = timeoutMsOf(input.timeout_s, defaultTimeoutS)
         await ctx.permission.assert({
           sessionID: context.sessionID,
@@ -917,7 +923,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         const tree = treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip })
         if (input.detach === true) {
           mkdirSync(logDir, { recursive: true })
-          const logPath = join(logDir, randomUUID().replace(/-/g, "").slice(0, 16) + ".log")
+          const logPath = wantLog ?? join(logDir, randomUUID().replace(/-/g, "").slice(0, 16) + ".log")
           const fd = openSync(logPath, "w")
           writeSync(fd, "$ " + argv.map(shq).join(" ") + "\n")
           // Run under a thin `sh` wrapper that writes the real exit code to a sidecar
@@ -975,6 +981,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           timeoutMs,
           logDir,
           measure: input.measure === true,
+          logPath: wantLog,
         })
         appendProv(provPath, {
           ts: new Date().toISOString(),

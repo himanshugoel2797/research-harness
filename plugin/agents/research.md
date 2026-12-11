@@ -20,9 +20,9 @@ are answered; no spec until the framing is critiqued and the target confirmed (�
 Gates enforce rigor; this enforces thought. Full version: the `research-loop` skill.
 The `model`/`expectation` records and the `basis` tag below are the durable artifacts.
 
-- **Predict before you run** — `record({kind:"expectation", params:{log_path, expected,
-  domain}})` with `expected` a number in that log; compare. Baseline reproduction is
-  exempt (cite its value).
+- **Predict before you run** — choose a `log_path` under the state dir, `record({kind:"expectation",
+  params:{log_path, expected, domain}})`, then run with that `log_path` (the gate enforces
+  the order); compare. Baseline reproduction is exempt (cite its value).
 - **A contradiction is a bug until proven otherwise — then it is signal.** Suspect the
   setup (units, frame, mesh, convergence, control); stop once ≥2 *independent* setup
   checks pass and it persists, and record them.

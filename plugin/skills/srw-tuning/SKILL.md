@@ -108,7 +108,7 @@ affordable? Then move on. Report the meshes you chose and why.
 |---|---|
 | centroid ≈ `true − k·mesh_width` | **wrap** — range too small for the walk; enlarge the drifting element's own pp (or upstream) — only the final post-pp entry can't fix it |
 | centroid ≈ 0 ≪ `2δL` | **tilt aliasing** (pitch too coarse, `Δx ≳ λ/(2·slope)`) or **auto frame** — raise resolution, and/or fix the output axis on the deflecting element and re-run |
-| output mesh ~`1e19` m, `nan` FWHM | **flat-input mode 1/2** — radius 0; use mode `0` or seed a finite radius |
+| output mesh ~`1e10`–`1e19` m, `nan` FWHM | **flat-input mode 1/2** — radius 0; use mode `0` or seed a finite radius |
 | mesh edge intensity ratio > 0.01 | beam on the edge — increase range; **never** acceptable for a Gaussian |
 | > 0.05 | critical: flux loss + wavefront corruption |
 | 0.001–0.01 | OK only for hard-edged aperture (sinc/Airy) diffraction |
@@ -119,8 +119,9 @@ affordable? Then move on. Report the meshes you chose and why.
 | FWHM oscillates with resolution | not converged |
 
 `~0` has ≥3 causes (auto frame, a wrap landing at 0, tilt aliasing): disambiguate with
-a control — fix the deflecting element's output axis (physics must appear) and rescale
-the range (an artifact moves with it).
+a control — rescale the range (an artifact moves with it) and, in a full beamline run,
+fix the deflecting element's output axis and confirm the displacement end-to-end (a
+minimal low-level run can read ~0 for both auto and fixed).
 
 Grid budget: `new_n ≈ old_n × range × resolution`; hard minimum **100 points/axis**,
 target **150+**; the pitch must resolve ≥ 10–20 points across the FWHM.
