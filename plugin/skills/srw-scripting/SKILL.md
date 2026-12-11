@@ -65,21 +65,29 @@ See `reference.md` for the full, referenced guide.
 
 ## Inspect the beam at an intermediate plane
 
-`set_optics(v, names, True)` builds the beamline but stops at the named elements, so
-you can read the wavefront there before continuing — the element-by-element check
-(`srw-tuning`). After `calc_all`, the result is on `v.w_res` (mesh `v.w_res.mesh`,
-intensity in `v.ws_res`):
+Two ways to read the field before the end of the line — the element-by-element check
+(`srw-tuning`):
+
+- **The example's own `set_optics`** is a **script-local** function, *not* `srwl_bl`
+  API (which is `SRWLBeamline.set_optics(self, _op, _v)`). A generated example usually
+  has `set_optics(v, names=None, want_final_propagation=True)`; passing a subset of
+  `names` builds only those elements and `want_final_propagation=False` omits the final
+  propagation, so you can read `v.w_res` (mesh `v.w_res.mesh`, intensity `v.ws_res`)
+  there. Don't call the SRW examples' `set_optics(v=None)` with extra args.
+- **The SRW-native way:** set `v.op_rv = [i, j]` (1-based indices) before `calc_all`,
+  or `calc_wfr_prop(..., _rad_view=[...])`; it writes `*_intermed_<idx>.dat`.
 
 ```python
-op = P.set_optics(v, ["Circular_Cylinder", "After_Mirror_Watchpoint"], True)
-bl.SRWLBeamline(_name=v.name).calc_all(v, op)
-m = v.w_res.mesh                                  # .nx .ny .xStart .xFin .yStart .yFin
-I = np.array(v.ws_res).reshape(m.ny, m.nx)        # intensity on that mesh
+import numpy as np
+import srwpy.srwl_bl as bl
+op = P.set_optics(v, ["Circular_Cylinder", "After_Mirror_Watchpoint"], False)  # P = the example module
+bl.SRWLBeamline(_name=v.name).calc_all(v, op)          # requires v.ws on
+m = v.w_res.mesh                                       # .nx .ny .xStart .xFin .yStart .yFin
+I = np.array(v.ws_res).reshape(m.ny, m.nx)             # ne>1: reshape(ne, m.ny, m.nx) or [0]
 ```
 
-Use this to check each stage's mesh (beam inside the window? pitch adequate?) rather
-than guessing. The base example scripts already save the initial intensity; reuse it
-instead of recomputing.
+Use this to check each stage's mesh rather than guessing. The base example already
+saves the initial intensity; reuse it instead of recomputing.
 
 ## Modify SRW properly, don't monkeypatch
 

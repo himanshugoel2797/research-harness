@@ -51,6 +51,9 @@ Multi-electron: `srwl_wfr_emit_prop_multi_e`, `srwl_wfr_cmd`, `srwl_wfr_csd_avg`
 
 ## Notes
 - `srwl.*` is the compiled `srwlpy` extension, not pure Python.
+- Mirror orientation: upstream 4.2.1 has `SRWLOptMir.set_orient`/`get_orient` (raw
+  normal/tangent vectors); the docs' `set_orient_ang`/`get_orient_ang` (pitch/yaw/roll)
+  are **not** upstream — they are the methods a task adds to the class.
 - Flagged deprecated/obsolete in source: `srwl_uti_parse_options_obs`,
   `setup_source`, `srwl_opt_setup_surf_height_1d_old`, `uti_plot_com` loaders.
 - Under dev: `srwl_opt_setup_Hartmann_sensor_dev`, `srwl_opt_setup_zp_tilt`.

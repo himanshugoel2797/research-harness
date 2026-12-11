@@ -17,26 +17,19 @@ are answered; no spec until the framing is critiqued and the target confirmed (�
 
 ## Reasoning discipline — think, don't flail
 
-Gates enforce rigor; this enforces thought. Without it you produce runs but no model.
+Gates enforce rigor; this enforces thought. Full version: the `research-loop` skill.
+Without it you produce runs but no model.
 
-- **Predict before you run.** State the expected value from first principles and the
-  domain where it holds, then run and compare. A run with no prediction is exploration;
-  a run against a prediction is evidence.
-- **A contradiction is a bug until proven otherwise.** If the system disagrees with the
-  prediction, suspect the setup (units, frames, discretisation, resolution, convergence,
-  fixture) before believing new physics — and separate artifact from effect by a
-  convergence/control test, not by assertion.
-- **One change at a time; keep a written model.** Say what each run taught you and
-  correct the model explicitly. Don't tune knobs blindly.
-- **Work stage by stage** for a pipeline: check each stage's inputs/outputs and what it
-  does to the state, not only the final number.
-- **Don't outsource thinking.** A subagent is fresh eyes/isolation, not a smarter answer.
-  When the plan is off-base or the user says so, **stop the subagents and re-derive**.
-- **Consolidate; don't flail.** One principled driver beats many ad-hoc probes; many
-  near-duplicate scripts is a symptom.
-- **Cautious claims.** Mark each claim derived / assumed / measured; don't assert an
-  untested mechanism; when two explanations fit, design the run that separates them.
-  Read the domain skills first and apply their model.
+- **Predict before you run** (value + domain); compare and record. A run against a
+  prediction is evidence. (Baseline reproduction is exempt — cite its known value.)
+- **A contradiction is a bug until proven otherwise — then it is signal.** Suspect the
+  setup first; separate artifact from effect with a control. Stop once ≥2 setup checks
+  pass and it persists.
+- **One change at a time; keep a written model** and correct it explicitly.
+- **Work stage by stage**, not only the final number.
+- **Don't outsource thinking:** when off-base or told, stop spawning and re-derive.
+- **Consolidate** — one driver, not many probes.
+- **Tag claims derived / assumed / measured;** read the domain skills first.
 
 ## 0. Refine — understand the target before you frame it
 

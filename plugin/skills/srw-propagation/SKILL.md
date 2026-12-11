@@ -1,47 +1,49 @@
 ---
 name: SRW Propagation
-description: SRW propagation parameters, mesh-resize semantics (pre/post element), drift modes and their output-mesh behavior, output-frame control, and the FFT-wrap failure.
+description: SRW propagation parameters, mesh-resize semantics (which list entry acts when), drift modes and their output-mesh behavior, output-frame control, and the silent failures (FFT wrap, tilt aliasing, flat-input mode 1/2).
 ---
 
 How SRW propagates a wavefront through an element: the per-element propagation
-parameter list, **when** the mesh is resized, what each drift mode does to the
-output mesh, output-frame control, and the FFT-wrap failure. Derived from the SRW
-docs (propagation parameters, coordinate conventions, drift). Create a drift with
-`SRWLOptD(_L, _treat)` and pair it with its parameter list inside `SRWLOptC`.
+parameter list, **when** each entry acts, what each drift mode does to the output
+mesh, output-frame control, and the silent failures. Derived from the SRW docs
+(propagation parameters, coordinate conventions, drift) and the source
+(`sroptcnt.cpp`, `sroptdrf.cpp`). Create a drift with `SRWLOptD(_L, _treat)` and pair
+it with its parameter list inside `SRWLOptC`.
 
 ## The one thing to internalise: the mesh rides the wavefront
 
 A wavefront carries a **sampled mesh** — its range, sample spacing, and point count —
-from the source through *every* element. A propagation parameter list does **not**
-target a "final output mesh". It resizes the mesh of *that element's input* (entry
-`0`, auto-resize **before**) and/or its output (entry `1`, **after**); the element
-then acts on the resized field, and the result — with its mesh — becomes the **input
-to the next element**. Concretely:
+from the source through *every* element. A parameter list does **not** target a
+"final output mesh". The list has **one entry per optical element, plus one final
+entry**. Entry *i* is applied **before element *i*** acts; the **final entry is
+applied after the last element**. So:
 
-- Resizing is a **pre-element** operation. The range/resolution factors (entries
-  `5`–`8`) enlarge/densify the element's *input* mesh before it acts. So to give a
-  beam room for a lateral walk during a downstream drift, resize an **upstream**
-  element (or the drift's own input). Enlarging only the **last** element's range
-  resizes an already-wrapped field and cannot undo the wrap.
+- The range/resolution factors (entries `5`–`8`) resize that element's **input** mesh
+  **before it acts**; the resized field then feeds the next element. This is not
+  gated by entries 0/1.
+- Therefore **to give a beam room for a lateral walk, resize the element where the
+  walk happens (or any upstream element)** — e.g. the drifting element's *own* pp
+  range factor fixes a wrap during that drift. **Only the final extra list entry is
+  applied after the walk and cannot recover a wrap.** "Last element" is **not** the
+  same as "last list entry".
 - **range** (5/7) multiplies the span; **resolution** (6/8) multiplies the sampling
   density. Both change the point count; the implementation may round to FFT-friendly
-  sizes, so the observed grid is not a clean product of your factors — predict it from
-  the doc formulas and **read the actual mesh back** (`wfr.mesh.nx/ny`, `xStart/xFin`).
-- The output mesh then depends on the **mode** (below). Two runs with the same range
-  but different modes do not share an output grid.
+  sizes, so predict the grid from the doc formulas and **read the actual mesh back**
+  (`wfr.mesh.nx/ny`, `xStart/xFin`).
+- The output mesh then depends on the **mode** (below).
 
 ## Propagation parameters (positional list, per element)
 
-Supplied as a list for each element in `SRWLOptC`. Entries are positional:
+One list per element in `SRWLOptC`, plus a final list. Entries are positional:
 
 | idx | meaning |
 |----|---------|
-| 0 | auto-resize **before** (0 off, 1 on, 2 iterative where supported) |
+| 0 | auto-resize **before** (0 off, 1 on, 2 iterative where supported) — the element's *internal* estimate |
 | 1 | auto-resize **after** |
 | 2 | relative precision for auto-resize (1.0 nominal; larger = tighter) |
 | 3 | propagator-specific mode/phase treatment (element-specific) |
 | 4 | resize on Fourier side (1) vs coordinate side (0) |
-| 5 | horizontal **range** factor |
+| 5 | horizontal **range** factor (drives the pre-element resize) |
 | 6 | horizontal **resolution** factor |
 | 7 | vertical range factor |
 | 8 | vertical resolution factor |
@@ -59,12 +61,12 @@ Supplied as a list for each element in `SRWLOptC`. Entries are positional:
 If entry 5 is ≤ 0, entries 6–11 instead give an explicit output mesh
 (x start, x end, n_x, y start, y end, n_y; metres).
 
-**Mode selector (entry 3)** is element-specific; for a drift it selects the drift
-mode below. **Frame locking (12–16):** zero output-axis → element auto frame;
-non-zero → manual output frame. **Curvature (17–20):** non-zero Rx/Rz applies
-quadratic-phase handling during explicit resize with a ~1% radius-error estimate;
-a center applies only with its non-zero radius. Vertical is `Rz`/`zc` in C++
-(axis called `y` in the Python mesh).
+**Entry 3 is element-specific:** a drift's `0`–`5` are the drift modes below; on a
+focusing/grating element `1` means analytical linear-phase treatment, not a drift
+mode. **Frame locking (12–16):** zero output-axis → element auto frame; non-zero →
+manual output frame. **Curvature (17–20):** non-zero Rx/Rz applies quadratic-phase
+handling during explicit resize with a ~1% radius-error estimate; a center applies
+only with its non-zero radius.
 
 ## Coordinate conventions
 
@@ -73,65 +75,65 @@ a center applies only with its non-zero radius. Vertical is `Rz`/`zc` in C++
 - **Mirror local frame:** tangent `t`, normal `n`, sagittal `s = t × n`. Set via
   normal/tangent vectors or `SRWLOptMir.set_orient_ang` (radians; pitch about `s`,
   then yaw about the updated normal, then roll about the updated tangent).
-- **Output wavefront frame:** propagation entries 12–14 give the output axis;
-  15–16 the horizontal base; the third basis is derived by cross product. Keep
-  them mutually perpendicular.
-- **Frame vs lab:** with a **zero** output axis (12–14) the element chooses the
-  output frame *automatically*, so a deflected beam can stay centred in its own
-  frame and the measured centroid reads ~0. To measure a **lab-frame** displacement,
-  set a **fixed** output axis/base (e.g. the nominal beam direction). The centroid you
-  measure depends on which frame the run is in — decide it before interpreting.
+- **Output wavefront frame:** entries 12–14 give the output axis; 15–16 the
+  horizontal base; the third basis is derived by cross product. **Put the frame on
+  the deflecting element's own pp**, keep the entries mutually perpendicular (a
+  non-perpendicular frame fails `FAILED_DETERMINE_OPTICAL_AXIS`), and **verify it took
+  effect** by checking the beam now moves off-centre.
+- **Frame vs lab:** with a **zero** output axis (12–14) the element chooses the frame
+  *automatically*, so a deflected beam can stay centred and the measured centroid
+  reads ~0. To measure a **lab-frame** displacement, set a **fixed** output axis/base.
 
 ## Drift modes (entry 3) and what each does to the output mesh
 
-Propagation changes **both** the field and the grid. From the doc: in the single-FFT
-Fresnel formulation `Δx_out ≈ λ|L| / (N Δx_in)`. The mode chooses how that grid maps:
+Propagation changes **both** the field and the grid; the mode chooses how the grid
+maps (`Δx_out ≈ λ|L| / (N Δx_in)` in the single-FFT form):
 
-- **0** — standard Fourier/angle propagation; truncated Taylor phase (4 terms).
-  General purpose; accurate for small `|λ q⊥|`. `_treat=1` includes the on-axis `kL`
-  phase. Output returns to the input coordinate mesh (auto-resize aside).
+- **0** — standard Fourier/angle propagation; truncated Taylor phase. General
+  purpose; output returns to the input coordinate mesh. Use it for a flat wavefront
+  near a converging waist, and for the **first drift after a source waist or a thin
+  lens** (see the flat-input trap). `_treat=1` includes the on-axis `kL` phase.
 - **1** — factors out the leading quadratic phase; radii from wavefront **moments**.
-  Output spacing/range scale by `m ≈ (R_eff+L)/R_eff` (sample count retained in the
-  simple path). Use when the quadratic phase varies fast across the field.
-- **2** — same factoring; radii from **stored curvature + uncertainty**. Simpler;
-  relies on stored radii. Same `m`-scaling of the output mesh.
-- **3** — propagation from the waist (single FFT + input/output quadratic phases).
-- **4** — propagation to the waist (curvature cancels the input phase factor).
-- **5** — propagation to the waist beyond paraxial (square-root phase); waist
-  assumption retained; no evanescent components.
-- Modes **3/4** map the FFT grid via `λL`: zero-padding the input (more N) densifies
-  output samples without adding information; at fixed N, increasing the input range
-  **decreases** the output spacing and span.
+  Output spacing/range scale by `m ≈ (R_eff+L)/R_eff` (N retained). **Requires a
+  non-zero stored radius.**
+- **2** — same factoring; radii from **stored curvature + uncertainty**. Same
+  requirement and scaling.
+- **3** — from the waist (single FFT + input/output quadratic phases).
+- **4** — to the waist (curvature cancels the input phase factor).
+- **5** — to the waist beyond paraxial; waist assumption retained; no evanescent.
+- Modes **3/4** map the FFT grid via `λL`: zero-padding densifies output samples
+  without adding information; at fixed N, increasing the input range **decreases** the
+  output spacing and span.
 
-**Why mode dominates the mesh:** modes 1/2 **subtract the quadratic phase
-analytically** before the FFT, so the mesh only has to resolve the *envelope*, not
-the (fast) quadratic phase — a coarse pitch is fine and the grid stays cheap. Modes
-0/4/5 leave the quadratic phase in the field, so the pitch must resolve it; needing a
-huge grid at a drift is a **wrong-mode smell** — fix the mode before enlarging.
+**What modes 1/2 do and don't do:** they subtract the **quadratic** phase
+analytically, so the mesh need not resolve that phase — only the envelope. They relax
+**quadratic-phase undersampling**, *not* a linear tilt: a tilted beam still carries a
+linear phase that must be sampled (`Δx ≲ λ/(2·slope)`). And the `m`-scaling can
+**shrink** the output range (`m<1`, converging beam) and clip the beam — check both
+directions.
 
 ## Pitfalls
 
 - **FFT wrap (the silent failure):** propagation is a periodic FFT, so a beam that
-  walks laterally by more than the mesh half-range **wraps around** and the centroid
-  comes out as a plausible wrong number (`observed ≈ true − k·mesh_width`). Under-
-  sized range does not error. Give the walk (e.g. `2δL`) room **upstream**.
-- **Angle undersampling:** a tilted beam carries a linear phase; if the pitch can't
-  resolve it (`Δx ≳ λ/(2·slope)`), the tilt aliases. Modes 1/2 relax this.
-- **SRW requires a non-zero longitudinal normal component** (`nvz ≠ 0`) for a mirror
-  orientation — it reconstructs the tangent's z-component as
-  `tvz = −(nvx·tvx + nvy·tvy)/nvz`. A mirror exactly parallel to the beam (`nvz = 0`)
-  is degenerate; give it a small pitch, and prefer a base frame that already carries
-  the grazing angle.
+  walks laterally by more than the mesh half-range **wraps**; the centroid comes out
+  as a plausible wrong number (`observed ≈ true − k·mesh_width`, `k = round(true/W)`,
+  centred mesh). Under-sized range does not error. **Fix it at the drifting element
+  (or upstream), not at the final post-pp entry.**
+- **Tilt aliasing (also silent):** if the pitch can't resolve a tilted beam's linear
+  phase (`Δx ≳ λ/(2·slope)`), the centroid reads ≈0 instead of the predicted walk.
+- **Flat-input mode 1/2 trap:** with a **zero** stored radius (source at its waist, a
+  thin lens, a flat input) modes 1/2 divide by zero internally and produce a ~`1e19` m
+  output mesh and a `nan` FWHM. Use mode 0 there, or seed a finite radius.
+- **`~0` centroid has ≥3 causes** — auto frame, a wrap that lands at 0, or tilt
+  aliasing. Disambiguate with a control: fix the deflecting element's output axis and
+  re-run (physics must appear), and rescale the range (an artifact moves with it).
+- **SRW requires a non-zero longitudinal normal component** (`nvz ≠ 0`) — it
+  reconstructs `tvz = −(nvx·tvx + nvy·tvy)/nvz`. A mirror parallel to the beam
+  (`nvz = 0`) is degenerate; give it a small pitch.
 - The library may **modify the mesh**; `deepcopy` before propagating.
-- Auto-resize does not guarantee features are resolved — check the output mesh and
-  repeat with finer sampling.
+- Auto-resize does not guarantee features are resolved — check the output mesh.
 - Mode 3/4 assume the input/output is at the waist; use mode 0 for arbitrary planes.
-- Getting the parameter list length/order wrong is a common bug (entries are
-  positional).
 - A "resolution factor" multiplies sampling **density**, not spacing.
 - Entry `5 ≤ 0` silently reinterprets entries `6`–`11` as an explicit mesh.
 - A requested resize center outside the incoming mesh is silently ignored.
-- `SRWLOptD(_treat=0)` (the default) omits the on-axis `kL` phase — use `_treat=1`
-  when absolute phase matters.
-- The explicit-resize radius-error estimate is fixed at 1% of `|radius|`
-  internally (not user-settable).
+- `SRWLOptD(_treat=0)` (default) omits the on-axis `kL` phase.

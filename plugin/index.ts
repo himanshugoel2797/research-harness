@@ -9,7 +9,7 @@ import { join } from "node:path"
 
 import { Plugin } from "@opencode/plugin"
 
-import { loadConfig } from "./config"
+import { DEFAULT_STEPS, loadConfig } from "./config"
 import { registerHooks } from "./hooks"
 import { registerAutoApprover, registerCompletionGate } from "./permissions"
 import { permissionsFor, DOMAIN_SKILLS, looksLikeSrw } from "./roles"
@@ -70,7 +70,7 @@ async function registerAgents(ctx: any, cfg: any) {
         agent.mode = primary ? "primary" : "subagent"
         agent.system = body
         agent.hidden = false
-        if (!primary) agent.steps = cfg.limits.subagentSteps[id] ?? 20
+        if (!primary) agent.steps = cfg.limits.subagentSteps[id] ?? DEFAULT_STEPS[id] ?? 20
         const model = cfg.models[id] || cfg.models.main || ""
         if (model.includes("/")) {
           const [providerID, ...rest] = model.split("/")

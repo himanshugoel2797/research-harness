@@ -21,29 +21,31 @@ literature check and a one-line baseline, not a full survey.
 ## Reasoning discipline — the part that is not delegation
 
 The gates below enforce *rigor*; this enforces *thought*. Skipping it is why a run
-loop "flails": lots of runs, no model.
+loop "flails": lots of runs, no model. This section is canonical; the `research`
+agent carries a condensed copy.
 
 - **Predict before you run.** Before a run that tests the hypothesis, write the
   expected value from first principles **and the domain where it holds**. A run with
   no prediction is exploration; a run *against* a prediction is evidence. Compare, and
-  record both.
-- **A contradiction is a bug until proven otherwise.** When the system disagrees with
-  the prediction, suspect the setup first — units, frames, discretisation, resolution,
-  convergence, the fixture — before believing new physics. Separate artifact from
-  effect with a convergence or control test, never by assertion.
+  record both. (The baseline reproduction is exempt — it reproduces a known value — but
+  cite that value.)
+- **A contradiction is a bug until proven otherwise — then it is signal.** When the
+  system disagrees with the prediction, suspect the setup first (units, frames,
+  discretisation, resolution, convergence, fixture) and separate artifact from effect
+  with a convergence/control test. **Stopping rule:** once ≥2 independent setup checks
+  pass and the disagreement persists, accept it as physics and record it — don't debug
+  forever.
 - **One change at a time; keep a written model.** Maintain a short running model of how
   the system behaves. When a run corrects it, **state the correction** and update the
   model. Blind knob-tuning hides the cause.
 - **Work the system stage by stage.** For a pipeline, verify each stage's inputs and
-  outputs and what it does to the state — not only the final number. A wrong
-  intermediate mesh/frame/state makes a plausible final number.
+  outputs and what it does to the state — not only the final number.
 - **Don't outsource thinking.** A subagent is isolation / fresh eyes / parallelism, not
-  a smarter answer. When the plan is off-base — or the user says so — **stop the
-  subagents and re-derive**; use them for bounded, well-posed jobs, not to escape a
-  stalled model.
+  a smarter answer. When the plan is off-base — or the user says so — **stop spawning
+  and re-derive by hand**; each spawn is one bounded, well-posed question.
 - **Consolidate; don't flail.** Prefer one principled driver over many ad-hoc probes;
   retire superseded ones. Many near-duplicate scripts is a symptom.
-- **Cautious claims.** Mark each claim **derived / assumed / measured**. Don't assert a
+- **Cautious claims.** Tag each claim **derived / assumed / measured**. Don't assert a
   mechanism you have not tested; when two explanations fit, design the run that
   separates them. State the domain of validity and test its boundary.
 

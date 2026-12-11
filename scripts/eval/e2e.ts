@@ -69,7 +69,7 @@ async function world(root: string, cand: { a: number; b: number; dir?: string })
   await tools.record.execute({ kind: "brief", params: { raw: "task", interpretation: "restate", success_criterion: "done", open_ended: false } }, c("research"))
   raw(p, { kind: "question", agent: "research", text: "which target?" })
   raw(p, { kind: "answer", via: "tool", agent: "research", text: "this one" })
-  raw(p, { kind: "lit", agent: "scout", params: { sources: ["s"] } })
+  raw(p, { kind: "lit", agent: "scout", params: { sources: ["s"], summary: "s" } })
   // baseline: mean 1.0 (two produced runs, distinct argv)
   const baseLogs: string[] = []
   for (const [i, r] of [1.0, 1.0].entries()) {

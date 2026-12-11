@@ -41,12 +41,15 @@ not for tuning by trial.
 ## Parameter mental model
 
 For each element you control a **mode** (entry `3`) and four mesh factors:
-horizontal/vertical **range** (5/7) and **resolution** (6/8). **The resize acts on
+horizontal/vertical **range** (5/7) and **resolution** (6/8). **The factors resize
 that element's input mesh before the element acts** — the resized field then feeds the
-next element (see `srw-propagation`). Therefore:
+next element (see `srw-propagation`). The list has one entry per element **plus a
+final entry applied after the last element**. Therefore:
 
-- To give the beam room for a downstream lateral walk, resize **upstream**. A resize
-  at the last element acts on the field that already wrapped.
+- To give the beam room for a lateral walk, resize **the element where the walk
+  happens** (e.g. the drifting element's own range factor) or any upstream element.
+  **Only the final extra list entry acts after the walk and cannot recover a wrap** —
+  "last element" is not "last list entry".
 - **range** widens the window (more points, same pitch); **resolution** densifies
   sampling (smaller pitch, same window). Both change the point count. Shrinking is
   riskier than growing.
@@ -56,16 +59,22 @@ next element (see `srw-propagation`). Therefore:
 - **Default drift mode: a quadratic-phase mode (`1`, or `2` where stored radii are
   reliable).** They subtract the quadratic phase before the FFT, so the mesh resolves
   only the **envelope** — a coarse pitch is fine and the grid stays cheap. This is the
-  main cost lever.
-- Use mode `0` only for a genuinely flat wavefront near a confirmed-converging waist.
-  Use from-waist (`3`) / to-waist (`4`) only when the plane really is the waist (e.g.
-  propagating a converging beam exactly to its focus); otherwise use `0`.
+  main cost lever. **But they need a non-zero stored radius:** the first drift after a
+  source waist or a thin lens (flat input) has radius 0 and modes 1/2 blow the output
+  mesh up to ~`1e19` m with a `nan` FWHM — use mode `0` there. And they relax only
+  **quadratic** undersampling, not a tilt (a tilted beam still needs
+  `Δx ≲ λ/(2·slope)`).
+- Use mode `0` for a flat wavefront or an arbitrary plane; use from-waist (`3`) /
+  to-waist (`4`) only when the plane really is the waist (e.g. propagating a converging
+  beam exactly to its focus).
 - **A large grid needed at a drift is a wrong-mode smell** — fix the mode before
   enlarging the grid.
 - Set the **range ≥ the beam's lateral excursion** at that element (for a tilt scan,
   the excursion is `2δL`; add the beam width) so the periodic FFT does not wrap.
 - Set the **pitch** to resolve what the mode leaves: the envelope (a few points across
-  the FWHM) for modes 1/2; the residual phase for modes 0/4/5.
+  the FWHM) for modes 1/2; the residual phase for modes 0/4/5. A **tilted** beam also
+  needs `Δx ≲ λ/(2·slope)` regardless of mode — modes 1/2 do not remove the linear
+  phase.
 - Keep the outer ~10% of the mesh near zero intensity; after a focusing element,
   increase range `2–4×`; a long far drift may allow lower resolution.
 - **Minimize resizes**: prefer one generous upstream range/resolution; avoid
@@ -78,17 +87,27 @@ next element (see `srw-propagation`). Therefore:
 ## Inspect the mesh element by element
 
 The mesh is carried through the chain, so a per-element check is the only honest way
-to know it is adequate. Use the beamline's `names` argument to stop at an intermediate
-element and read the mesh + field there, e.g. `set_optics(v, ["Source","Drift","Mirror",
-...], True)` then `v.w_res.mesh` / `v.ws_res`. Check, at **each** element: is the beam
-inside the window with margin? is the pitch adequate for the mode? is the point count
-affordable? Then move to the next element. Report the meshes you chose and why.
+to know it is adequate. Two ways to see an intermediate plane:
 
-## Diagnostics (check in this order: wrap, edge, aliasing, flux, convergence)
+- **The example's own `set_optics(v, names, want_final)`** (a script-local function,
+  *not* `srwl_bl` API): passing a subset of `names` builds only those elements, and
+  `want_final=False` omits the final propagation — then read `v.w_res.mesh` /
+  `v.ws_res` at that plane.
+- **The SRW-native way:** set `v.op_rv = [i, j]` (1-based element indices) before
+  `calc_all`, or call `calc_wfr_prop(..., _rad_view=[...])`; it saves
+  `*_intermed_<idx>.dat`.
+
+At **each** element, check: is the beam inside the window with margin? is the pitch
+adequate for the mode (envelope for 1/2; residual phase for 0/4/5)? is the point count
+affordable? Then move on. Report the meshes you chose and why.
+
+## Diagnostics (check in this order: wrap, aliasing, edge, flux, convergence)
 
 | Symptom | Response |
 |---|---|
-| centroid ≈ `true − k·mesh_width` | **wrap** — range too small for the walk; enlarge **upstream** (a final-element range cannot fix it) |
+| centroid ≈ `true − k·mesh_width` | **wrap** — range too small for the walk; enlarge the drifting element's own pp (or upstream) — only the final post-pp entry can't fix it |
+| centroid ≈ 0 ≪ `2δL` | **tilt aliasing** (pitch too coarse, `Δx ≳ λ/(2·slope)`) or **auto frame** — raise resolution, and/or fix the output axis on the deflecting element and re-run |
+| output mesh ~`1e19` m, `nan` FWHM | **flat-input mode 1/2** — radius 0; use mode `0` or seed a finite radius |
 | mesh edge intensity ratio > 0.01 | beam on the edge — increase range; **never** acceptable for a Gaussian |
 | > 0.05 | critical: flux loss + wavefront corruption |
 | 0.001–0.01 | OK only for hard-edged aperture (sinc/Airy) diffraction |
@@ -97,6 +116,10 @@ affordable? Then move to the next element. Report the meshes you chose and why.
 | x fine, y not (or vice versa) | astigmatism → per-axis params, or higher point count |
 | flux lost with no aperture | range too small |
 | FWHM oscillates with resolution | not converged |
+
+`~0` has ≥3 causes (auto frame, a wrap landing at 0, tilt aliasing): disambiguate with
+a control — fix the deflecting element's output axis (physics must appear) and rescale
+the range (an artifact moves with it).
 
 Grid budget: `new_n ≈ old_n × range × resolution`; hard minimum **100 points/axis**,
 target **150+**; the pitch must resolve ≥ 10–20 points across the FWHM.

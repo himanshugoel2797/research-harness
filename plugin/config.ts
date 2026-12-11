@@ -46,7 +46,7 @@ export interface ResearchConfig {
 // allow absolute external trees.
 const DEFAULT_WRITE_ROOTS: string[] = []
 
-const DEFAULT_STEPS: Record<string, number> = {
+export const DEFAULT_STEPS: Record<string, number> = {
   architect: 30,
   checker: 50,
   scout: 30,

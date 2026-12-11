@@ -1,5 +1,6 @@
 {
   "generated": "2026-12-11",
+  "notes": "srw-propagation, srw-tuning, srw-scripting were hand-edited 2026-12-11 (mesh model + scientific discipline, see docs/srw-study-postmortem.md); a re-derivation must keep the 'must keep' bullets in skill-maintenance.",
   "source": {
     "repo": "https://github.com/ochubar/SRW",
     "tag": "4.2.1",
@@ -15,7 +16,8 @@
     {
       "id": "srw-scripting",
       "files": ["srw-scripting/SKILL.md", "srw-scripting/reference.md"],
-      "derived_from": ["env/python/srwpy/examples/SRWLIB_Example*.py", "env/python/srwpy/srwlib.py"]
+      "derived_from": ["env/python/srwpy/examples/SRWLIB_Example*.py", "env/python/srwpy/srwlib.py"],
+      "hand_edited": "2026-12-11 (intermediate-plane inspection; modify-in-class-not-monkeypatch)"
     },
     {
       "id": "srw-conventions",
@@ -43,13 +45,15 @@
       "id": "srw-propagation",
       "source": "https://himanshugoel2797.github.io/SRW",
       "files": ["srw-propagation/SKILL.md"],
-      "derived_from": ["knowledge/propagation_parameters", "knowledge/coordinate_conventions", "optical_elements/drift", "optical_elements/mirrors"]
+      "derived_from": ["knowledge/propagation_parameters", "knowledge/coordinate_conventions", "optical_elements/drift", "optical_elements/mirrors", "cpp/src/core/sroptcnt.cpp (resize is pre-element)", "cpp/src/core/sroptdrf.cpp (mode grid mapping)"],
+      "hand_edited": "2026-12-11 (pre-element resize; per-mode mesh; wrap/tilt-alias/flat-input traps)"
     },
     {
       "id": "srw-tuning",
       "source": "https://github.com/himanshugoel2797/srw_pp_agent",
       "files": ["srw-tuning/SKILL.md"],
-      "derived_from": ["resources/tuning_heuristics.md", "resources/diagnostic_patterns.md", "resources/idealization_guide.md", "analysis/estimator.py", "simulation/convergence.py"]
+      "derived_from": ["resources/tuning_heuristics.md", "resources/diagnostic_patterns.md", "resources/idealization_guide.md", "analysis/estimator.py", "simulation/convergence.py", "docs/srw-study-postmortem.md (predict-first; mode-before-mesh; wrap)"],
+      "hand_edited": "2026-12-11 (predict-first; element-by-element; wrap/aliasing diagnostics)"
     },
     {
       "id": "skill-maintenance",
