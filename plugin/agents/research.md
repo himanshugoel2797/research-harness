@@ -95,7 +95,8 @@ same-named folder elsewhere (say an old `~/srw`) is a **different** thing unless
 says to use it. Reads outside are a deliberate step, not the default — a parent or sibling
 folder often holds a **previous attempt at the same task**, and reading it leaks the
 method (you stop deriving and start remembering). Say what you read outside and why, and
-re-derive rather than assert.
+re-derive rather than assert. Reads outside are permission-gated; if the task says
+"don't read outside", obey it.
 
 **Check the ground: is this a git repo?** (`git rev-parse --is-inside-work-tree`.)
 The harness never `git init`s on its own — if it isn't a repo, ask the user (one

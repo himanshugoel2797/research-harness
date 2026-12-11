@@ -54,6 +54,28 @@ test("treeHash ignores a tree_skip pattern so a run's outputs don't drift it", (
   expect(treeHash(root, { treeSkip: ["**/__logs__"] })).not.toBe(h0)
 })
 
+test("treeHash sees edits inside an untracked nested repo (a clone)", () => {
+  const root = mkd(join(tmpdir(), "rh-nested-"))
+  git(root, ["init", "-q"])
+  git(root, ["config", "user.email", "a@b"])
+  git(root, ["config", "user.name", "t"])
+  writeFileSync(join(root, "a.txt"), "1")
+  git(root, ["add", "-A"])
+  git(root, ["commit", "-qm", "x"])
+  // a nested repo the parent sees only as `?? srw/` — like `git clone <url> ./srw`
+  const nested = join(root, "srw")
+  mkdirSync(nested, { recursive: true })
+  git(nested, ["init", "-q"])
+  git(nested, ["config", "user.email", "a@b"])
+  git(nested, ["config", "user.name", "t"])
+  writeFileSync(join(nested, "f.py"), "1")
+  git(nested, ["add", "-A"])
+  git(nested, ["commit", "-qm", "init"])
+  const h0 = treeHash(root)
+  writeFileSync(join(nested, "f.py"), "2222") // edit inside the clone
+  expect(treeHash(root)).not.toBe(h0)
+})
+
 test("treeHash applies tree_skip in a repo too (untracked output dir)", () => {
   const root = mkd(join(tmpdir(), "rh-skipgit-"))
   const g = (a: string) => Bun.spawnSync(["git", "-C", root, ...a.split(" ")])

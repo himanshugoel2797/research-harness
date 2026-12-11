@@ -88,8 +88,10 @@ Read the code and the **existing examples/machinery** the work must fit (delegat
 fresh-context sweep to `explore`); the fixture comes from here. **Keep reading inside
 the project.** When the task says to clone/build a repo, **clone it into the project**
 (`git clone <url> ./<name>`) and use that copy — don't hunt the machine for an existing
-checkout or adopt one; a sibling folder with a previous attempt at the same task leaks
-the method. Read outside only deliberately, say what and why.
+checkout or adopt one; search outside only if the clone fails, and treat a same-named
+folder elsewhere as a *different* thing unless the task says to use it. A sibling folder
+with a previous attempt at the same task leaks the method. Read outside only deliberately,
+say what and why — reads outside are permission-gated, and a task's "don't read outside" wins.
 
 First check the ground: is the project a git repo? The harness never `git init`s on
 its own — if it isn't one, ask the user whether to init (attributable/diffable runs;

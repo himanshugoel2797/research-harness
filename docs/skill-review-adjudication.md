@@ -103,6 +103,14 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 | Reconciled the injected `research-loop` §0 with the gate: `brief` example now carries `raw`; the `question`/`answer` line matches. Sync test extended to `raw`. | `research-loop`, `skills.test.ts` |
 | Removed the dead `AUTOINVOKE_SKILLS`; assert `INJECT_BY_AGENT` dirs resolve; behavior-test `registerSkills`. | `skills.ts`, `skills.test.ts` |
 
+### Batch 11 (clone into the project; nested-repo treeHash)
+
+| Item | Where |
+| --- | --- |
+| R9: "clone it into the project and use that copy; don't hunt the machine" (both copies, anchored). | `research`, `research-loop`, `skills.test.ts` |
+| **Fix:** `treeHash` (git branch) now recurses into an untracked nested repo with `fsTreeHash`, so edits inside a clone invalidate the hash (else the oracle/cache staleness checks go blind). Test added. | `exec.ts`, `exec.test.ts` |
+| Restored the dropped "reads outside are permission-gated; a task's don't-read-outside wins" clauses; mirrored the escape/fallback clause. | `research`, `research-loop` |
+
 ## Settled (inherent)
 
 | Item | Reason |

@@ -285,16 +285,20 @@ export function treeHash(root: string, opts: { paths?: string[]; stateDir?: stri
   h.update(git(root, ["diff", ...scope]).out) // unstaged (works even with an unborn HEAD)
   h.update(git(root, ["diff", "--cached", ...scope]).out) // staged
   // `git diff` ignores untracked files; hash their contents too, so editing a
-  // brand-new (untracked) source file invalidates the test cache.
+  // brand-new (untracked) source file invalidates the test cache. An untracked
+  // *directory* — notably a nested `git clone` (the task's own repo) — is shown by
+  // `status` as one entry and never recursed into, so walk it with `fsTreeHash`:
+  // otherwise edits inside the clone leave the hash unchanged and the staleness /
+  // cache checks go blind.
   for (const rec of status.split("\0")) {
     if (!rec.startsWith("?? ")) continue
-    const f = rel(rec.slice(3))
+    const f = rel(rec.slice(3)).replace(/\/$/, "")
     try {
       const full = join(root, f)
       h.update(f)
       const st = statSync(full)
-      // Cap content hashing for large untracked files (e.g. data/venv).
-      if (st.size > 1_000_000) h.update(`${st.size}:${st.mtimeMs}`)
+      if (st.isDirectory()) h.update(fsTreeHash(full, opts.stateDir ?? ".research", treeSkip))
+      else if (st.size > 1_000_000) h.update(`${st.size}:${st.mtimeMs}`)
       else h.update(readFileSync(full))
     } catch {}
   }
