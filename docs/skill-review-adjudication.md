@@ -74,6 +74,13 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 | `expectationProblem` validates *any* expectation (not only the last) and matches the **last** run for a reused path. | `tools.ts`, test |
 | Domain cosmetics: `srw-tuning` mirrors the mode-1 stored-radius condition; flat-input band `1e9`–`1e19`. | `srw-tuning`, `srw-propagation` |
 
+### Batch 7 (close the OPEN items)
+
+| Item | Where |
+| --- | --- |
+| **Gate the `model` record**: `frameProblem` requires a `model` note by `research` before the frame; skills instruct recording it. Test added; helpers/eval updated. | `hooks.ts`, `research-loop`, `research`, tests, `scripts/eval/e2e.ts` |
+| `basis` settled as a documented labeling convention (no gate) — it is a tag, not a checkable ordering/grounding fact. | `research-loop`, `research` |
+
 ## Settled (inherent)
 
 | Item | Reason |
@@ -82,14 +89,13 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 | The discipline is partly prompt-only (reviewer 1's core objection) | `lit.summary` **and** the `expectation` record are now gated; `model`/`basis` are documented records (only their gates remain deferred). |
 | Duplication between the agent prompt and the auto-invoked skill | Both are always in context; one canonical + one condensed copy, now kept in sync by `plugin/skills.test.ts`. |
 | The `expectation` gate enforces *ordering*, not prediction *content* (reviewer 1 D1; widened slightly by the last-run match, N1) | `expected` is checked finite + present in the cited run's log; whether it relates to the hypothesis (or differs from the observed) is the agent's job. A deliberate post-hoc prediction laundered by a cheap re-run passes — acceptable. |
+| `basis` is a label, not gated | `derived`/`assumed`/`measured` is a self-declaration with no independent check; documenting it (and having the drafter/verifier read it) captures the value without a gate. |
 
 ## Open
 
 | Item | Plan |
 | --- | --- |
-| Gate `record({kind:"model"})` before framing / after a contradiction | documented now; gate later (touches many `frameProblem` tests) |
-| `basis` as a schema field the verifier/drafter require | documented now; schema later |
-| In-flight frames whose `lit`/`expectation` predates the gates | re-record the `lit`/`expectation` (or frame); no auto-migration |
+| In-flight frames whose `lit`/`model`/`expectation` predates the gates | re-record the `lit`/`model`/`expectation` (or frame); no auto-migration |
 
 ## Conclusion
 
@@ -100,6 +106,6 @@ experiment (pre-element resize; only the final post-entry can't fix a wrap; the 
 flat-input trap; the 45° frame control) and disproved the first draft's "last element"
 rule; the process reviewer forced the two discipline gates (`lit.summary`,
 precedence-enforced `expectation`); the consistency reviewer caught the script-local
-`set_optics` nuance and the post-hoc-gate loophole. `validate` OK, 186 tests, coverage
-92.8%, eval 4/4. The only residue is the accepted `expectation`-content note (Settled)
-and the two OPEN gate items (`model`, `basis`).
+`set_optics` nuance and the post-hoc-gate loophole. Batch 7 closed the two OPEN items
+(gated the `model` note; settled `basis` as a label). `validate` OK, 187 tests, eval 4/4.
+The only residue is the accepted `expectation`-content note and the in-flight migration note.

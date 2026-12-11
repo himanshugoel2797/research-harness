@@ -79,6 +79,7 @@ async function world(root: string, cand: { a: number; b: number; dir?: string })
   raw(p, { kind: "baseline", params: { cmd: "sh", seeds: [0, 1], results: [1.0, 1.0], logs: baseLogs } })
   const fr = await tools.run.execute({ command: "sh", args: ["-c", "echo $1", "sh", "1.0", "frame"] }, c())
   const flog = JSON.parse(String(fr.content)).log_path
+  raw(p, { ts: new Date().toISOString(), kind: "model", agent: "research", note: "the mechanism" })
   await tools.record.execute(
     { kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "sh", result: "1.0", log: flog }, milestones: ["m"], alternatives: ["a", "b"], direction: cand.dir ?? "higher" } },
     c("research"),

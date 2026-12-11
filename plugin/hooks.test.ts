@@ -43,6 +43,7 @@ function baselineRecs(root: string, cmd: string, results: number[]): any[] {
     return lp
   })
   out.push({ ts: "aB", kind: "baseline", params: { cmd, seeds: results.map((_, i) => i), results, logs } })
+  out.push({ ts: "aM", kind: "model", agent: "research", note: "the mechanism" })
   out.push({ ts: "aA", kind: "brief", agent: "research", params: { raw: "task", interpretation: "restate", success_criterion: "done", open_ended: false } })
   out.push({ ts: "aC", kind: "question", agent: "research", text: "which target?" })
   out.push({ ts: "aD", kind: "answer", via: "tool", agent: "research", text: "this one" })
@@ -352,6 +353,28 @@ test("a lit note without a summary does not ground the frame", () => {
     [...base, { ts: "t0a", kind: "lit", agent: "scout", params: { sources: ["s"] } }, { ts: "t0b", kind: "lit", agent: "scout", params: { summary: "findings" } }, { ts: "t1", kind: "run", log_path: "bench.log", argv: ["python", "bench.py"], exit_code: 0 }, frame].map((r) => JSON.stringify(r)).join("\n") + "\n",
   )
   expect(gate()).toBe("deny")
+})
+
+test("a model note is required before the frame", () => {
+  const root = mkd(join(tmpdir(), "rh-model-"))
+  const hooks = harness(root, { requireFrame: true })
+  const prov = join(root, ".research", "prov", "runs.jsonl")
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(join(root, "bench.log"), "0.9")
+  const frame = { ts: "t2", kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "python bench.py", result: "0.9", log: "bench.log" }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } }
+  const base = baselineRecs(root, "python bench.py", [0.9, 0.9]).filter((r) => r.kind !== "model")
+  const lit = { ts: "t0", kind: "lit", agent: "scout", params: { sources: ["s"], summary: "f" } }
+  const run = { ts: "t1", kind: "run", log_path: "bench.log", argv: ["python", "bench.py"], exit_code: 0 }
+  const write = (extra: any[]) => writeFileSync(prov, [...base, lit, run, ...extra, frame].map((r) => JSON.stringify(r)).join("\n") + "\n")
+  const gate = () => {
+    const e = ev({ agent: "architect", action: "edit", resources: ["specs/t.md"] })
+    hooks.evaluate(e)
+    return e.effect
+  }
+  write([])
+  expect(gate()).toBe("deny") // no model note
+  write([{ ts: "t1b", kind: "model", agent: "research", note: "the mechanism" }])
+  expect(gate()).toBeUndefined()
 })
 
 test("baseline.result must be numeric and match a number in the log (not a substring)", () => {

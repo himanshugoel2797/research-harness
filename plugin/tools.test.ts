@@ -59,6 +59,7 @@ function addBaseline(p: string, root: string, cmd: string, results: number[]) {
     return lp
   })
   appendFileSync(p, JSON.stringify({ ts: "0base", kind: "baseline", params: { cmd, seeds: results.map((_, i) => i), results, logs } }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "model", agent: "research", note: "the mechanism" }) + "\n")
 }
 
 /** A failing control run + an independent cross-check run (a different command). */
@@ -2078,6 +2079,7 @@ test("record(answer) without `assumed` is a usable reply (headless escape)", asy
   const recs = readFileSync(p, "utf8").trim().split("\n").map((l) => JSON.parse(l))
   expect(recs.find((r) => r.kind === "answer")?.via).toBe("record")
   w({ kind: "lit", agent: "scout", params: { sources: ["s"], summary: "s" } })
+  w({ kind: "model", agent: "research", note: "the mechanism" })
   const baseLogs = [1.0, 1.0].map((r, i) => { const lp = join(root, `base${i}.log`); writeFileSync(lp, `baseline ${r}`); w({ ts: `0r${i}`, kind: "run", log_path: lp, argv: ["true"], exit_code: 0 }); return lp })
   w({ ts: "0b", kind: "baseline", params: { cmd: "true", seeds: [0, 1], results: [1.0, 1.0], logs: baseLogs } })
   writeFileSync(join(root, "f.log"), "1.0")

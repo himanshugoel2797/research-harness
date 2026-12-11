@@ -26,8 +26,8 @@ The `model`/`expectation` records and the `basis` tag below are the durable arti
 - **A contradiction is a bug until proven otherwise — then it is signal.** Suspect the
   setup (units, frame, mesh, convergence, control); stop once ≥2 *independent* setup
   checks pass and it persists, and record them.
-- **One change at a time; keep a written model** — `record({kind:"model", note})`, and
-  record a new one when a run corrects it.
+- **One change at a time; keep a written model** — `record({kind:"model", note})` before
+  you frame (the gate requires it); record a new one when a run corrects it.
 - **Work the system stage by stage**, not only the final number.
 - **Don't outsource thinking:** when off-base or told, stop spawning and re-derive.
 - **Consolidate; don't flail** — one driver, not many probes.

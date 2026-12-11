@@ -39,8 +39,10 @@ agent carries a condensed copy.
   checks pass and the disagreement persists, accept it as physics and record it. Record
   the checks (in the model note); two checks that share a frame are not independent.
 - **One change at a time; keep a written model.** Maintain a short running model of how
-  the system behaves as `record({kind:"model", note})`; when a run corrects it, **state
-  the correction** and record a new model. Blind knob-tuning hides the cause.
+  the system behaves as `record({kind:"model", note})` — **record one before you frame**
+  (the gate requires it): the mechanism, the quantities, the failure modes. When a run
+  corrects it, **state the correction** and record a new model. Blind knob-tuning hides
+  the cause.
 - **Work the system stage by stage.** For a pipeline, verify each stage's inputs and
   outputs and what it does to the state — not only the final number.
 - **Don't outsource thinking.** A subagent is isolation / fresh eyes / parallelism, not
