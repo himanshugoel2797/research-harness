@@ -26,6 +26,7 @@ test("defaults are safe and self-contained (no marker file)", () => {
   expect(cfg.paths.writeRoots).toEqual([]) // no assumed layout
   expect(cfg.paths.roleWriteRoots).toEqual({})
   expect(cfg.paths.stateDir).toBe(".research")
+  expect(cfg.paths.treeSkip).toEqual([])
   expect(cfg.env.python).toBe("python3")
   expect(cfg.env.test).toEqual(["python3", "-m", "pytest", "-q"])
 })
@@ -75,6 +76,12 @@ test("state_dir is normalised so git-ignore works", () => {
   expect(loadConfig(ctx({ state_dir: "./.research" })).paths.stateDir).toBe(".research")
   expect(loadConfig(ctx({ state_dir: "./state" })).paths.stateDir).toBe("state")
   expect(loadConfig(ctx({ state_dir: ".." })).paths.stateDir).toBe(".research")
+})
+
+test("tree_skip accepts a string or list and stays out of the tree hash", () => {
+  expect(loadConfig(ctx({ tree_skip: "**/__logs__" })).paths.treeSkip).toEqual(["**/__logs__"])
+  expect(loadConfig(ctx({ tree_skip: ["a/**", "b"] })).paths.treeSkip).toEqual(["a/**", "b"])
+  expect(loadConfig(ctx()).paths.treeSkip).toEqual([])
 })
 
 test("models can target a specific role (e.g. the verifier) and vacuous_factor is configurable", () => {

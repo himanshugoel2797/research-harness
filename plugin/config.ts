@@ -28,7 +28,15 @@ export interface ResearchConfig {
     vacuousFactor: number
     subagentSteps: Record<string, number>
   }
-  paths: { writeRoots: string[]; roleWriteRoots: Record<string, string[]>; stateDir: string }
+  paths: {
+    writeRoots: string[]
+    roleWriteRoots: Record<string, string[]>
+    stateDir: string
+    /** Glob patterns (root-relative) excluded from the working-tree hash, so a run
+     *  that writes transient outputs (a log/cache dir) does not invalidate the tree
+     *  it just proved. A bare name matches any segment. */
+    treeSkip: string[]
+  }
   skillPacks?: string[]
   env: { python: string; test: string[] }
 }
@@ -178,6 +186,7 @@ export function loadConfig(ctx: any): ResearchConfig {
       writeRoots: o.write_roots === undefined ? DEFAULT_WRITE_ROOTS : strArr(o.write_roots),
       roleWriteRoots: roleRoots(o.role_write_roots),
       stateDir,
+      treeSkip: strArr(o.tree_skip),
     },
     skillPacks: o.skill_packs === undefined ? undefined : strArr(o.skill_packs),
     env: { python, test: detectTest(root, python, testOverride) },

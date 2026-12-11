@@ -18,7 +18,7 @@ afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
 const cfg = (root: string) =>
   ({
     root,
-    paths: { writeRoots: [], roleWriteRoots: {}, stateDir: ".research" },
+    paths: { writeRoots: [], roleWriteRoots: {}, stateDir: ".research", treeSkip: [] },
     limits: { requireVerdict: true },
   }) as unknown as ResearchConfig
 

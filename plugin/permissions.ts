@@ -135,7 +135,7 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
           .map((r) => String(r.ts ?? ""))
           .sort()
         const worked = workTs.length > 0
-        const current = worked ? treeHash(cfg.root, { stateDir: cfg.paths.stateDir }) : ""
+        const current = worked ? treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip }) : ""
         // Task-scoped: only a done verdict after the last spec counts, so a prior
         // task's verdict doesn't silence this one.
         const lastSpec = recs

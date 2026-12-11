@@ -665,7 +665,7 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   } catch {}
   const failed = typeof ncRun?.exit_code === "number" ? ncRun.exit_code !== 0 : /\b(fail|failed|failure|traceback|refut)/i.test(ncText)
   if (!failed) return "negative_control_log must be a run that FAILED (non-zero exit or a FAIL marker) — it proves the oracle is discriminating"
-  const cur = treeHash(cfg.root, { stateDir: cfg.paths.stateDir })
+  const cur = treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip })
   if (ncRun?.tree_hash && ncRun.tree_hash !== cur) return "stale negative control: it ran on a different tree — re-run it"
 
   {
@@ -855,7 +855,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         })
         // Stamp the tree *before* the process starts, so the run is bound to the code
         // that executed (an edit made while a long job runs must show as stale).
-        const tree = treeHash(cfg.root, { stateDir: cfg.paths.stateDir })
+        const tree = treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip })
         if (input.detach === true) {
           mkdirSync(logDir, { recursive: true })
           const logPath = join(logDir, randomUUID().replace(/-/g, "").slice(0, 16) + ".log")
@@ -1052,7 +1052,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           shim: !!shim,
           data,
           log_path: res.logPath,
-          tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
+          tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip }),
         })
         return { content: JSON.stringify({ values, source: src.source, log_path: res.logPath }) }
       },
@@ -1195,7 +1195,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         const paths = (input.paths as string[]) ?? []
         const argv = [...cfg.env.test, ...paths]
         // Stamp the tree *before* the run so the record is bound to the code that ran.
-        const tree = treeHash(cfg.root, { stateDir: cfg.paths.stateDir })
+        const tree = treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip })
         // Hash the whole tree (paths only select which tests run, not what they import).
         const key = tree + "|" + JSON.stringify(argv) + (input.measure === true ? "|m" : "")
         const cache = readCache(cachePath)
@@ -1339,7 +1339,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           note: input.note,
           out_of_scope: outOfScope,
           attest: input.attest,
-          tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
+          tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip }),
         }
         mkdirSync(dirname(provPath), { recursive: true })
         appendFileSync(provPath, JSON.stringify(rec) + "\n")
@@ -1601,7 +1601,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           ts,
           session: context.sessionID,
           agent: context.agent,
-          tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir }),
+          tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip }),
           // A spec pins the base commit so diff-scope works after later commits.
           base_ref:
             kind === "spec"

@@ -42,6 +42,35 @@ test("treeHash works without a repo (fs fallback), skips the state dir, tracks e
   expect(treeHash(root)).toBe(h1)
 })
 
+test("treeHash ignores a tree_skip pattern so a run's outputs don't drift it", () => {
+  const root = mkd(join(tmpdir(), "rh-skip-"))
+  writeFileSync(join(root, "src.py"), "x=1")
+  const h0 = treeHash(root, { treeSkip: ["**/__logs__"] })
+  mkdirSync(join(root, "pkg", "__logs__"), { recursive: true })
+  writeFileSync(join(root, "pkg", "__logs__", "run.log"), "noise")
+  expect(treeHash(root, { treeSkip: ["**/__logs__"] })).toBe(h0) // skipped: no drift
+  expect(treeHash(root)).not.toBe(h0) // without the skip it drifts
+  writeFileSync(join(root, "src.py"), "x=2") // a real edit still shows
+  expect(treeHash(root, { treeSkip: ["**/__logs__"] })).not.toBe(h0)
+})
+
+test("treeHash applies tree_skip in a repo too (untracked output dir)", () => {
+  const root = mkd(join(tmpdir(), "rh-skipgit-"))
+  const g = (a: string) => Bun.spawnSync(["git", "-C", root, ...a.split(" ")])
+  g("init -q")
+  g("config user.email a@b")
+  g("config user.name t")
+  writeFileSync(join(root, "a.txt"), "1")
+  g("add -A")
+  g("commit -qm x")
+  const h0 = treeHash(root, { treeSkip: ["out"] })
+  mkdirSync(join(root, "out"))
+  writeFileSync(join(root, "out", "log.txt"), "noise") // untracked, skipped
+  expect(treeHash(root, { treeSkip: ["out"] })).toBe(h0)
+  writeFileSync(join(root, "other.txt"), "1") // untracked, not skipped
+  expect(treeHash(root, { treeSkip: ["out"] })).not.toBe(h0)
+})
+
 test("treeHash changes when an untracked file's content changes", () => {
   const root = mkd(join(tmpdir(), "rh-hash-"))
   const g = (a: string) => Bun.spawnSync(["git", "-C", root, ...a.split(" ")])

@@ -24,7 +24,7 @@ function harness(root: string, over: Record<string, any> = {}, pathsOver: Record
   }
   const cfg = {
     root,
-    paths: { writeRoots: [], roleWriteRoots: {}, stateDir: ".research", ...pathsOver },
+    paths: { writeRoots: [], roleWriteRoots: {}, stateDir: ".research", treeSkip: [], ...pathsOver },
     limits: { requireSpec: true, compoundShell: "ask", autoApprove: true, ...over },
   } as unknown as ResearchConfig
   registerHooks(ctx, cfg)

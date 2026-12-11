@@ -37,7 +37,7 @@ function setup(root: string, limits: Record<string, any> = {}) {
   }
   const cfg = {
     root,
-    paths: { writeRoots: [], roleWriteRoots: {}, stateDir: ".research" },
+    paths: { writeRoots: [], roleWriteRoots: {}, stateDir: ".research", treeSkip: [] },
     limits: { runGateSeconds: 60, requireReplication: true, minSeeds: 2, vacuousFactor: 1e7, ...limits },
     env: { python: "python3", test: ["true"] },
   } as unknown as ResearchConfig

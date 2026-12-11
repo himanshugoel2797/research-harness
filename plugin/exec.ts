@@ -175,13 +175,69 @@ export function changedPaths(root: string, base?: string): string[] {
   return [...new Set([...tracked, ...untracked].filter(Boolean))]
 }
 
-const TREE_SKIP = new Set([".git", "node_modules", "__pycache__", ".pytest_cache", ".venv", ".env", "venv"])
+// Always-skipped names (transient/build outputs). Bare names match any segment,
+// so a `node_modules/` anywhere in the tree is skipped.
+const TREE_SKIP = [
+  ".git",
+  "node_modules",
+  "__pycache__",
+  ".pytest_cache",
+  ".mypy_cache",
+  ".ruff_cache",
+  ".cache",
+  ".tox",
+  ".nox",
+  ".venv",
+  ".env",
+  "venv",
+  "mambaenv",
+  "conda-meta",
+]
+
+/** Translate a glob (`*` = within a segment, `**` = across `/`, `?` = one char). */
+function globToRegExp(pat: string): RegExp {
+  let re = ""
+  for (let i = 0; i < pat.length; i++) {
+    const c = pat[i]
+    if (c === "*") {
+      if (pat[i + 1] === "*") {
+        re += ".*"
+        i++
+        if (pat[i + 1] === "/") i++ // `**/` already swallows the slash
+      } else re += "[^/]*"
+    } else if (c === "?") re += "[^/]"
+    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&")
+  }
+  return new RegExp("^" + re + "$")
+}
+
+/** True if `rel` (root-relative, `/`-separated) is under a skipped path. A pattern
+ *  with no `/` matches any single segment; a pattern with `/` matches the path or
+ *  any ancestor prefix (so a directory pattern skips its whole subtree). */
+function isSkipped(rel: string, patterns: string[]): boolean {
+  if (!patterns.length) return false
+  const segs = rel.split("/").filter(Boolean)
+  for (const raw of patterns) {
+    let p = raw.replace(/^\.\//, "").replace(/\/+$/, "")
+    if (p.endsWith("/**")) p = p.slice(0, -3).replace(/\/+$/, "")
+    if (!p) continue
+    const re = globToRegExp(p)
+    if (p.includes("/")) {
+      for (let i = 1; i <= segs.length; i++) if (re.test(segs.slice(0, i).join("/"))) return true
+    } else {
+      for (const s of segs) if (re.test(s)) return true
+    }
+  }
+  return false
+}
 
 /** Working-tree hash when `root` is not a repo: relative paths + sizes + mtimes.
- *  Symlinked directories are not followed (avoids loops and walking out of tree). */
-function fsTreeHash(root: string, stateDir: string): string {
+ *  Symlinked directories are not followed (avoids loops and walking out of tree).
+ *  `treeSkip` patterns keep transient outputs (e.g. a log dir a run writes) out of
+ *  the hash, so a run does not invalidate the tree it just proved. */
+function fsTreeHash(root: string, stateDir: string, treeSkip: string[]): string {
   const h = createHash("sha256")
-  const skip = new Set([...TREE_SKIP, stateDir.replace(/\/$/, "")])
+  const patterns = [...TREE_SKIP, stateDir.replace(/\/$/, ""), ...treeSkip]
   const walk = (dir: string, rel: string): void => {
     let entries
     try {
@@ -192,9 +248,9 @@ function fsTreeHash(root: string, stateDir: string): string {
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     for (const e of entries) {
       const child = rel ? rel + "/" + e.name : e.name
-      if (e.isDirectory()) {
-        if (!skip.has(e.name)) walk(join(dir, e.name), child)
-      } else if (e.isFile()) {
+      if (isSkipped(child, patterns)) continue
+      if (e.isDirectory()) walk(join(dir, e.name), child)
+      else if (e.isFile()) {
         try {
           const st = statSync(join(dir, e.name))
           h.update(child + "\0" + st.size + ":" + st.mtimeMs + "\0")
@@ -206,24 +262,32 @@ function fsTreeHash(root: string, stateDir: string): string {
   return h.digest("hex")
 }
 
-export function treeHash(root: string, opts: { paths?: string[]; stateDir?: string } = {}): string {
+export function treeHash(root: string, opts: { paths?: string[]; stateDir?: string; treeSkip?: string[] } = {}): string {
   // No repo (we never `git init`): fall back to a filesystem walk, else the hash
   // would be constant and the test cache would serve stale passes forever.
-  if (!isGitRepo(root)) return fsTreeHash(root, opts.stateDir ?? ".research")
+  const treeSkip = opts.treeSkip ?? []
+  if (!isGitRepo(root)) return fsTreeHash(root, opts.stateDir ?? ".research", treeSkip)
   const h = createHash("sha256")
   h.update(git(root, ["rev-parse", "HEAD"]).out)
   const scope = opts.paths && opts.paths.length ? ["--", ...opts.paths] : []
-  // NUL-delimited so paths with spaces/quotes/unicode are exact.
+  const patterns = [opts.stateDir ?? ".research", ...treeSkip]
+  const prefix = rootPrefix(root)
+  const rel = (p: string) => (prefix && p.startsWith(prefix) ? p.slice(prefix.length) : p)
+  // NUL-delimited so paths with spaces/quotes/unicode are exact. Drop records
+  // whose path is skipped, so transient untracked outputs do not drift the hash.
   const status = git(root, ["status", "--porcelain", "--untracked-files=all", "-z", ...scope]).out
+    .split("\0")
+    .filter(Boolean)
+    .filter((rec) => !isSkipped(rel(rec.slice(3)), patterns))
+    .join("\0")
   h.update(status)
   h.update(git(root, ["diff", ...scope]).out) // unstaged (works even with an unborn HEAD)
   h.update(git(root, ["diff", "--cached", ...scope]).out) // staged
   // `git diff` ignores untracked files; hash their contents too, so editing a
   // brand-new (untracked) source file invalidates the test cache.
-  const prefix = rootPrefix(root)
   for (const rec of status.split("\0")) {
     if (!rec.startsWith("?? ")) continue
-    const f = prefix && rec.slice(3).startsWith(prefix) ? rec.slice(3).slice(prefix.length) : rec.slice(3)
+    const f = rel(rec.slice(3))
     try {
       const full = join(root, f)
       h.update(f)
