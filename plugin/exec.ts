@@ -270,7 +270,7 @@ export function treeHash(root: string, opts: { paths?: string[]; stateDir?: stri
   const h = createHash("sha256")
   h.update(git(root, ["rev-parse", "HEAD"]).out)
   const scope = opts.paths && opts.paths.length ? ["--", ...opts.paths] : []
-  const patterns = [opts.stateDir ?? ".research", ...treeSkip]
+  const patterns = [...TREE_SKIP, opts.stateDir ?? ".research", ...treeSkip]
   const prefix = rootPrefix(root)
   const rel = (p: string) => (prefix && p.startsWith(prefix) ? p.slice(prefix.length) : p)
   // NUL-delimited so paths with spaces/quotes/unicode are exact. Drop records
