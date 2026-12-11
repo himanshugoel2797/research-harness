@@ -87,12 +87,15 @@ and the baseline. An unanswered question *blocks* the frame.
   *first*, not after.
   A frame that is later refuted is spent: record a new one.
 
-**Scope the reading to the project.** Everything needed is usually inside it (the
-task clones what it needs). Read outside only *deliberately* — a parent or sibling
+**Scope the reading to the project.** Everything needed is usually inside it. When the
+task says to clone/build a repo, **clone it into the project** (`git clone <url> ./<name>`)
+and use *that* copy — do **not** go hunting the machine for an existing checkout, and do
+not adopt one. Search the wider filesystem only if the in-project clone fails; a
+same-named folder elsewhere (say an old `~/srw`) is a **different** thing unless the task
+says to use it. Reads outside are a deliberate step, not the default — a parent or sibling
 folder often holds a **previous attempt at the same task**, and reading it leaks the
-method (you stop deriving and start remembering). Reads outside are permission-gated.
-If the task says "don't read outside", obey it. Say what you read, and re-derive
-rather than assert.
+method (you stop deriving and start remembering). Say what you read outside and why, and
+re-derive rather than assert.
 
 **Check the ground: is this a git repo?** (`git rev-parse --is-inside-work-tree`.)
 The harness never `git init`s on its own — if it isn't a repo, ask the user (one

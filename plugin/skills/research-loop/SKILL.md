@@ -86,8 +86,10 @@ the tool didn't — an open question blocks the frame). Then:
 
 Read the code and the **existing examples/machinery** the work must fit (delegate a
 fresh-context sweep to `explore`); the fixture comes from here. **Keep reading inside
-the project** — a sibling folder with a previous attempt at the same task leaks the
-method; read outside only deliberately, and say so.
+the project.** When the task says to clone/build a repo, **clone it into the project**
+(`git clone <url> ./<name>`) and use that copy — don't hunt the machine for an existing
+checkout or adopt one; a sibling folder with a previous attempt at the same task leaks
+the method. Read outside only deliberately, say what and why.
 
 First check the ground: is the project a git repo? The harness never `git init`s on
 its own — if it isn't one, ask the user whether to init (attributable/diffable runs;

@@ -75,6 +75,17 @@ method is present without a skill call. Verified: the agent's system now contain
 `# Auto-loaded skills` and the validation body, and all 14 skills are listed. Guarded by
 `plugin/skills.test.ts`.
 
+### R9 — the agent searched the machine instead of cloning into the project
+Asked to "clone srw", the agent scanned `/home/hgoel` for existing SRW checkouts
+(`~/SRW`, `~/work/srw`, a sibling `srw_cmd_improvements`) and weighed using one, instead
+of treating the clone as the obvious first move and the project folder as the world. The
+guidance said "read outside only deliberately" but never "clone it into the project and
+use *that* copy".
+**Fix:** `research`/`research-loop` now say: when the task says to clone/build a repo,
+`git clone <url> ./<name>` **into the project** and use that copy; don't hunt the machine
+or adopt an existing checkout; only search outside if the clone fails. Verified live: the
+agent's first move is now the in-project clone.
+
 ## Non-fixes (author's call, not harness bugs)
 - The provided `set_orient_ang` degenerates at `nvz = 0` (`_dim='x'/'y'`, pitch 0); SRW
   requires `nvz ≠ 0`. Documented as a pitfall.

@@ -27,6 +27,8 @@ const ANCHORS = [
   // the gated `brief` example must agree (the gate requires params.raw)
   'kind:"brief"',
   "raw",
+  // clone-into-the-project rule (both copies)
+  "clone it into the project",
 ]
 
 test("the two discipline copies stay in sync (same rules + record syntax)", () => {
