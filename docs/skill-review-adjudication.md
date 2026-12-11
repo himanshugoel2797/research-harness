@@ -146,5 +146,10 @@ never loads the body; the plugin set it `false` for all but two, hiding the SRW 
 the model. Fixed (list every skill; inject the relevant bodies per agent), reviewer-hardened,
 and recorded in `docs/srw-study-postmortem.md`.
 
-`validate` OK, 190 tests, coverage ~94%, eval 4/4. The only residue is the accepted
+**Later: R9** — the agent searched the machine for an existing checkout instead of cloning
+into its project. Fixed ("clone it into the project and use that copy"), which exposed and
+fixed a `treeHash` blind spot for a nested clone (untracked *or* committed gitlink) that
+would have silently defeated the staleness/cache checks.
+
+`validate` OK, 191 tests, coverage ~94%, eval 4/4. The only residue is the accepted
 `expectation`-content note and the in-flight migration note.
