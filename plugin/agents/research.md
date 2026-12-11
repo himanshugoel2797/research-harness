@@ -31,8 +31,8 @@ The `model`/`expectation` records and the `basis` tag below are the durable arti
 - **Work the system stage by stage**, not only the final number.
 - **Don't outsource thinking:** when off-base or told, stop spawning and re-derive.
 - **Consolidate; don't flail** — one driver, not many probes.
-- **Cautious claims** — tag `basis:"derived" | "assumed" | "measured"`; read the domain
-  skills first.
+- **Cautious claims** — `record({kind:"claim", params:{text, basis:"derived"|"assumed"|"measured"}})`;
+  read the domain skills first.
 
 ## 0. Refine — understand the target before you frame it
 

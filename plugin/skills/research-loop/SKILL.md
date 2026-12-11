@@ -50,9 +50,11 @@ agent carries a condensed copy.
   and re-derive by hand**; each spawn is one bounded, well-posed question.
 - **Consolidate; don't flail.** Prefer one principled driver over many ad-hoc probes;
   retire superseded ones. Many near-duplicate scripts is a symptom.
-- **Cautious claims.** Tag each claim **`basis:"derived" | "assumed" | "measured"`**.
-  Don't assert a mechanism you have not tested; when two explanations fit, design the
-  run that separates them. State the domain of validity and test its boundary.
+- **Cautious claims.** Tag each claim with
+  `record({kind:"claim", params:{text, basis:"derived"|"assumed"|"measured"}})` — the
+  carrier the drafter and verifier read. Don't assert a mechanism you have not tested;
+  when two explanations fit, design the run that separates them. State the domain of
+  validity and test its boundary.
 
 The `model`/`expectation` records and the `basis` tag are the durable artifacts that
 keep this discipline checkable rather than in-context.

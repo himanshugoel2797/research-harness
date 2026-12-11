@@ -89,6 +89,12 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 | `basis` is now actually consumed: `drafter`/`verifier` read the tag. | `drafter.md`, `verifier.md` |
 | Frame-requirement summaries list the `model` note; stale ledger row fixed. | `research-loop`, `research`, this ledger |
 
+### Batch 9 (final carrier)
+
+| Item | Where |
+| --- | --- |
+| `basis` gets a concrete carrier: `record({kind:"claim", params:{text, basis}})`; drafter/verifier read it; sync test anchors it. | `research-loop`, `research`, `drafter.md`, `verifier.md`, `skills.test.ts` |
+
 ## Settled (inherent)
 
 | Item | Reason |

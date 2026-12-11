@@ -19,6 +19,7 @@ const ANCHORS = [
   "Cautious claims",
   'kind:"model"',
   'kind:"expectation"',
+  'kind:"claim"',
   "log_path",
   "basis:",
 ]

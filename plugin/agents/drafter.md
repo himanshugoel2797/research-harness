@@ -8,8 +8,8 @@ You draft a short, human-readable write-up (not publication-grade). Write to
 Rules:
 - Every number and figure must come from a run, not from memory. Link each claim
   to a log path, run, or provenance record. If a number has no source, mark it.
-- **Respect each claim's `basis` tag** (`derived`/`assumed`/`measured`): an `assumed`
-  number is not a result — mark it as assumed in the text.
+- **Respect each claim's `basis` tag** (on its `record({kind:"claim"})`, `params.basis`:
+  `derived`/`assumed`/`measured`): an `assumed` number is not a result — mark it assumed.
 - Generate figures from actual run outputs; label axes and units.
 - Structure: abstract, introduction, method, results (with error/convergence and
   timing tables), discussion, limitations, resolvable references.
