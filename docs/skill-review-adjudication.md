@@ -108,7 +108,7 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 | Item | Where |
 | --- | --- |
 | R9: "clone it into the project and use that copy; don't hunt the machine" (both copies, anchored). | `research`, `research-loop`, `skills.test.ts` |
-| **Fix:** `treeHash` (git branch) now recurses into an untracked nested repo with `fsTreeHash`, so edits inside a clone invalidate the hash (else the oracle/cache staleness checks go blind). Test added. | `exec.ts`, `exec.test.ts` |
+| **Fix:** `treeHash` (git branch) recurses into a nested repo — untracked (`?? srw/`) **or** a committed gitlink (` M srw`) — via `fsTreeHash`, so edits inside a clone invalidate the hash (else the oracle/cache staleness checks go blind). Test covers both. | `exec.ts`, `exec.test.ts` |
 | Restored the dropped "reads outside are permission-gated; a task's don't-read-outside wins" clauses; mirrored the escape/fallback clause. | `research`, `research-loop` |
 
 ## Settled (inherent)

@@ -72,8 +72,14 @@ test("treeHash sees edits inside an untracked nested repo (a clone)", () => {
   git(nested, ["add", "-A"])
   git(nested, ["commit", "-qm", "init"])
   const h0 = treeHash(root)
-  writeFileSync(join(nested, "f.py"), "2222") // edit inside the clone
+  writeFileSync(join(nested, "f.py"), "2222") // edit inside the untracked clone
   expect(treeHash(root)).not.toBe(h0)
+  // and when the clone is committed as a gitlink (tracked), not only untracked
+  git(root, ["add", "srw"])
+  git(root, ["commit", "-qm", "add clone"])
+  const h1 = treeHash(root)
+  writeFileSync(join(nested, "f.py"), "333333") // edit inside the committed clone
+  expect(treeHash(root)).not.toBe(h1)
 })
 
 test("treeHash applies tree_skip in a repo too (untracked output dir)", () => {

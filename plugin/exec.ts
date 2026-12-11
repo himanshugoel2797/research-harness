@@ -285,21 +285,30 @@ export function treeHash(root: string, opts: { paths?: string[]; stateDir?: stri
   h.update(git(root, ["diff", ...scope]).out) // unstaged (works even with an unborn HEAD)
   h.update(git(root, ["diff", "--cached", ...scope]).out) // staged
   // `git diff` ignores untracked files; hash their contents too, so editing a
-  // brand-new (untracked) source file invalidates the test cache. An untracked
-  // *directory* — notably a nested `git clone` (the task's own repo) — is shown by
-  // `status` as one entry and never recursed into, so walk it with `fsTreeHash`:
-  // otherwise edits inside the clone leave the hash unchanged and the staleness /
-  // cache checks go blind.
+  // brand-new (untracked) source file invalidates the test cache. A *directory* entry —
+  // notably an in-project `git clone` (the task's own repo), whether untracked (`?? srw/`)
+  // or a tracked gitlink (` M srw`) — is a single opaque record to git, so recurse into it
+  // with `fsTreeHash`: otherwise edits inside the clone leave the hash unchanged and the
+  // staleness / cache checks go blind.
+  const seen = new Set<string>()
   for (const rec of status.split("\0")) {
-    if (!rec.startsWith("?? ")) continue
+    if (rec.length < 4) continue
     const f = rel(rec.slice(3)).replace(/\/$/, "")
+    if (!f || seen.has(f)) continue
+    seen.add(f)
     try {
       const full = join(root, f)
-      h.update(f)
       const st = statSync(full)
-      if (st.isDirectory()) h.update(fsTreeHash(full, opts.stateDir ?? ".research", treeSkip))
-      else if (st.size > 1_000_000) h.update(`${st.size}:${st.mtimeMs}`)
-      else h.update(readFileSync(full))
+      if (st.isDirectory()) {
+        if (existsSync(join(full, ".git")) || rec.startsWith("?? ")) {
+          h.update((rec.startsWith("?? ") ? "untracked:" : "nested:") + f)
+          h.update(fsTreeHash(full, opts.stateDir ?? ".research", treeSkip))
+        }
+      } else if (rec.startsWith("?? ")) {
+        h.update(f)
+        if (st.size > 1_000_000) h.update(`${st.size}:${st.mtimeMs}`)
+        else h.update(readFileSync(full))
+      }
     } catch {}
   }
   return h.digest("hex")
