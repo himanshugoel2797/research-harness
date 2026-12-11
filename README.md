@@ -229,7 +229,8 @@ attempt at the same task: reading it leaks the method.)*
 
 **Primary**: `research` — the agent you select; it orchestrates the loop and
 delegates the edits. It has no `edit` **and no `shell`**: it runs existing programs with
-`run` (argv only) and delegates every file write to a subagent (`run sh -c …` is denied).
+`run` (argv only) and delegates every file write to a subagent (an *inline* shell
+`run sh -c …` is denied; a script file `run bash ref.sh` is fine).
 So the durable artifacts are always attributable to a role.
 
 **Subagents** (the only ones `research` may spawn; `explore` is OpenCode's

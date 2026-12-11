@@ -174,15 +174,21 @@ test("compound shell is asked; destructive run is asked", () => {
   expect(rm.effect).toBe("ask")
 })
 
-test("research may not run a shell (no shell tool); a direct program is fine", () => {
+test("research may not run an inline shell (no shell tool); a program or script file is fine", () => {
   const hooks = harness("/proj", { requireFrame: false, requireConfirm: false, requireSpec: false })
   const deny = ev({ agent: "research", action: "run", resources: ["sh", "-c", "echo 1"] })
   hooks.evaluate(deny)
   expect(deny.effect).toBe("deny")
   expect(String(deny.message)).toContain("shell")
+  const denyLc = ev({ agent: "research", action: "run", resources: ["bash", "-lc", "true"] })
+  hooks.evaluate(denyLc)
+  expect(denyLc.effect).toBe("deny")
   const ok = ev({ agent: "research", action: "run", resources: ["python3", "x.py"] })
   hooks.evaluate(ok)
   expect(ok.effect).toBeUndefined()
+  const script = ev({ agent: "research", action: "run", resources: ["bash", "ref.sh"] })
+  hooks.evaluate(script)
+  expect(script.effect).toBeUndefined() // a script file (a trusted baseline) is fine
   const impl = ev({ agent: "implementer", action: "run", resources: ["bash", "-lc", "true"] })
   hooks.evaluate(impl)
   expect(impl.effect).toBeUndefined() // subagents keep shell (via run)

@@ -485,14 +485,17 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       return
     }
 
-    // `research` has no `shell`; running a shell through `run` reintroduces shell
-    // semantics (chaining, redirection, heredocs), so steer it to argv of the program.
+    // `research` has no `shell`; a shell *inline* command (`run sh -c …`) reintroduces
+    // shell semantics (chaining, redirection, heredocs), so steer it to argv of the
+    // program. Running a shell *script file* (`run bash ref.sh`) is fine — and is often
+    // the task's trusted baseline — so only deny when a `-c`-style flag is present.
     if (event.action === "run" && agent === "research" && resources.length) {
       const prog = resources[0].split("/").pop() ?? resources[0]
-      if (["sh", "bash", "zsh", "dash", "ash"].includes(prog)) {
+      const inline = resources.slice(1).some((a) => /^-[A-Za-z]*c$/.test(a))
+      if (["sh", "bash", "zsh", "dash", "ash"].includes(prog) && inline) {
         event.effect = "deny"
         event.message =
-          "`research` runs programs directly (no `shell`): `run sh -c …` reintroduces a shell — run the program itself with argv, or have a subagent write a script"
+          "`research` runs programs directly (no `shell`): `run sh -c …` is an inline shell — run the program with argv, or `run bash <script>.sh` (a script file)"
         return
       }
     }

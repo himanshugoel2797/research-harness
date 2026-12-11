@@ -151,5 +151,15 @@ into its project. Fixed ("clone it into the project and use that copy"), which e
 fixed a `treeHash` blind spot for a nested clone (untracked *or* committed gitlink) that
 would have silently defeated the staleness/cache checks.
 
-`validate` OK, 191 tests, coverage ~94%, eval 4/4. The only residue is the accepted
+**Later: R10** — `research` had no `edit` but did have `shell`, so the prompt's "file changes
+go through subagents" was *unenforced*: a process can write any file. The study run wrote
+~35 `cat > x.py <<EOF` scripts plus `sed -i` edits via `shell` and never invoked the
+implementer/checker at all — so the spec/independence machinery was bypassed and every file
+was hand-authored. Fixed (the user's call): remove `shell` from `research` and deny an
+*inline* shell through `run` (`run sh -c …`), so **research executes, subagents write** is now
+true. A shell *script file* (`run bash ref.sh`) stays allowed — a task's trusted baseline may
+itself be a shell script, and the frame gate needs to run it. Enforced in `roles.ts` +
+`hooks.ts`, pinned by tests.
+
+`validate` OK, 192 tests, coverage ~94%, eval 4/4. The only residue is the accepted
 `expectation`-content note and the in-flight migration note.
