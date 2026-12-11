@@ -6,7 +6,19 @@
   "exports": {
     ".": "./index.ts"
   },
-  "files": ["index.ts", "config.ts", "exec.ts", "paths.ts", "roles.ts", "tools.ts", "hooks.ts", "permissions.ts", "agents", "skills"],
+  "files": [
+    "index.ts",
+    "skills.ts",
+    "config.ts",
+    "exec.ts",
+    "paths.ts",
+    "roles.ts",
+    "tools.ts",
+    "hooks.ts",
+    "permissions.ts",
+    "agents",
+    "skills"
+  ],
   "dependencies": {
     "@opencode/plugin": "latest"
   }

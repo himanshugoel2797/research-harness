@@ -2,6 +2,8 @@ import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
+import { injectedSkillBodies } from "./skills"
+
 // The reasoning-discipline rules live in two always-in-context copies (the research
 // agent's system prompt and the auto-invoked research-loop skill). They must not
 // drift: assert every canonical rule and the durable-record syntax appears in both.
@@ -31,4 +33,21 @@ test("the two discipline copies stay in sync (same rules + record syntax)", () =
     expect(canon, `research-loop is missing: ${a}`).toContain(a)
     expect(cond, `research.md is missing: ${a}`).toContain(a)
   }
+})
+
+// OpenCode's `autoinvoke` flag only *lists* a skill; it never loads the body. So the
+// AUTOINVOKE skills must be injected into the research prompt, and every skill must be
+// listed (not hidden by `autoinvoke: false`).
+test("the research-loop and validation bodies are injected (not just listed)", () => {
+  const inj = injectedSkillBodies()
+  expect(inj).toContain("## Skill: Research Loop")
+  expect(inj).toContain("## Skill: Validation")
+  expect(inj).toContain("Predict before you run")
+  expect(inj).toContain("Analytic ground truth")
+})
+
+test("every skill is listed to the model (autoinvoke: true, not the hiding form)", () => {
+  const src = readFileSync(join(ROOT, "skills.ts"), "utf8")
+  expect(src).toContain("autoinvoke: true")
+  expect(src).not.toMatch(/autoinvoke:\s*AUTOINVOKE_SKILLS\.has/)
 })

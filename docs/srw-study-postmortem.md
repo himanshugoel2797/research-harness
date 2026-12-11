@@ -60,6 +60,21 @@ say "stop the subagents, you're completely off-base, they won't help".
 **Fix:** discipline rule "don't outsource thinking; stop and re-derive"; `scout` must
 budget steps and end with a written summary, and its step budget went 20 → 30.
 
+### R8 — the skills were hidden from the agent (found later)
+OpenCode's `Skill.Info.autoinvoke` flag only controls whether a skill is **listed** in
+the `<available_skills>` block; it does **not** load the body (verified in the binary:
+`SkillInstructions.load` filters `description===undefined || autoinvoke===false`, and the
+block is a name+description list). The plugin set `autoinvoke: AUTOINVOKE_SKILLS.has(dir)`
+— i.e. `false` for every skill except `research-loop`/`validation` — so the SRW skills
+were **invisible** to the model, and even the listed ones were description-only until the
+agent chose to call the `skill` tool. Provoked: *"it doesn't even have the research loop
+skill loaded until I asked it to!"*
+**Fix:** (a) list every registered skill (`autoinvoke: true`); (b) **inject** the
+`research-loop` + `validation` bodies into the `research` agent's system prompt, so the
+method is present without a skill call. Verified: the agent's system now contains
+`# Auto-loaded skills` and the validation body, and all 16 skills are listed. Guarded by
+`plugin/skills.test.ts`.
+
 ## Non-fixes (author's call, not harness bugs)
 - The provided `set_orient_ang` degenerates at `nvz = 0` (`_dim='x'/'y'`, pitch 0); SRW
   requires `nvz ≠ 0`. Documented as a pitfall.

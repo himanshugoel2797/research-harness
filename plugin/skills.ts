@@ -1,0 +1,64 @@
+// Skill registration + auto-injection. Kept separate from index.ts so it is testable
+// without importing `@opencode/plugin`.
+//
+// IMPORTANT: OpenCode's `Skill.Info.autoinvoke` flag only controls whether a skill is
+// *listed* in the `<available_skills>` block — it does NOT load the body. So we (a) list
+// every registered skill (`autoinvoke: true`) and (b) *inject* the AUTOINVOKE skills'
+// bodies into the `research` agent's system prompt, so the method is in context without a
+// `skill` call.
+
+import { existsSync, readFileSync, readdirSync } from "node:fs"
+import { join } from "node:path"
+
+import { DOMAIN_SKILLS, looksLikeSrw } from "./roles"
+
+const HERE = import.meta.dir
+const SKILLS_DIR = join(HERE, "skills")
+
+/** Skills whose body is injected into the `research` agent (not merely listed). */
+export const AUTOINVOKE_SKILLS = new Set(["research-loop", "validation"])
+
+export function parseFrontmatter(text: string): { data: Record<string, string>; body: string } {
+  if (!text.startsWith("---")) return { data: {}, body: text }
+  const end = text.indexOf("\n---", 3)
+  if (end < 0) return { data: {}, body: text }
+  const data: Record<string, string> = {}
+  for (const line of text.slice(3, end).split(/\r?\n/)) {
+    const m = line.match(/^([\w-]+):\s*(.*)$/)
+    if (m) data[m[1]] = m[2].replace(/^["']|["']$/g, "")
+  }
+  return { data, body: text.slice(end + 4).trim() }
+}
+
+/** The bodies of the AUTOINVOKE skills, for appending to the `research` system prompt. */
+export function injectedSkillBodies(): string {
+  const out: string[] = []
+  for (const dir of [...AUTOINVOKE_SKILLS].sort()) {
+    const skillFile = join(SKILLS_DIR, dir, "SKILL.md")
+    if (!existsSync(skillFile)) continue
+    const { data, body } = parseFrontmatter(readFileSync(skillFile, "utf8"))
+    out.push(`## Skill: ${data.name ?? dir}\n\n${body}`)
+  }
+  return out.join("\n\n---\n\n")
+}
+
+export async function registerSkills(ctx: any, cfg: any): Promise<void> {
+  if (!existsSync(SKILLS_DIR)) return
+  const includeDomain = cfg.skillPacks ? cfg.skillPacks.includes("srw") : looksLikeSrw(cfg.root)
+  await ctx.skill.transform((editor: any) => {
+    for (const dir of readdirSync(SKILLS_DIR)) {
+      if (DOMAIN_SKILLS.has(dir) && !includeDomain) continue
+      const skillFile = join(SKILLS_DIR, dir, "SKILL.md")
+      if (!existsSync(skillFile)) continue
+      const { data, body } = parseFrontmatter(readFileSync(skillFile, "utf8"))
+      editor.add({
+        id: dir,
+        name: data.name ?? dir,
+        description: data.description ?? "",
+        path: skillFile,
+        content: body,
+        autoinvoke: true, // listed (the AUTOINVOKE set is also injected into `research`)
+      })
+    }
+  })
+}
