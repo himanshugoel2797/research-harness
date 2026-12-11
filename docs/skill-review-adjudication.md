@@ -66,6 +66,14 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 | Domain: `srw-tuning` "physics must appear" aligned with the frame caveat; flat-input mesh `1e10`–`1e19` in the table; mode-1 "or a non-zero stored radius"; "drops the final post-entry". | `srw-tuning`, `srw-propagation` |
 | `skills.test.ts` anchors include `log_path`; `_sources.json` `notes` names the `srw-api` edit. | tests, `_sources.json` |
 
+### Batch 6 (final)
+
+| Item | Where |
+| --- | --- |
+| `execCapture` (and the detach branch) create the log's parent dir, so a caller `log_path` outside `logDir` doesn't lose the run (ENOENT). | `exec.ts`, `tools.ts` |
+| `expectationProblem` validates *any* expectation (not only the last) and matches the **last** run for a reused path. | `tools.ts`, test |
+| Domain cosmetics: `srw-tuning` mirrors the mode-1 stored-radius condition; flat-input band `1e9`–`1e19`. | `srw-tuning`, `srw-propagation` |
+
 ## Settled (inherent)
 
 | Item | Reason |

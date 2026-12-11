@@ -436,17 +436,24 @@ function expectationProblem(recs: any[], cfg: ResearchConfig, cur: string): stri
   const exps = recs.filter((r) => r.kind === "expectation" && ts(r) >= specTs)
   if (!exps.length)
     return "no `expectation` record — predict before you run: record({kind:'expectation', params:{log_path, expected, domain}}) with `expected` a number that appears in that run's log"
-  const ex = exps.at(-1)
-  if (!Number.isFinite(Number(ex.params?.expected))) return "the expectation's `expected` must be a number (predict a value)"
-  const lp = String(ex.params?.log_path ?? "")
-  if (!lp || !existsSync(resolve(cfg.root, lp))) return "the expectation's log_path must be an existing produced run"
-  const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, lp))
-  if (!run) return "the expectation must cite a produced run (its log_path is not a run)"
-  if (ts(ex) > ts(run))
-    return "the expectation must PRECEDE its run — predict before you run: choose a log_path, record the expectation, then run with that log_path"
-  if (run.tree_hash && run.tree_hash !== cur) return "stale expectation: it ran on a different tree"
-  if (!logHasNumber(cfg.root, lp, ex.params?.expected)) return "the expected value must appear as a number in its run log"
-  return null
+  // Any expectation may satisfy the gate; report the last one's problem otherwise.
+  const problem = (ex: any): string | null => {
+    if (!Number.isFinite(Number(ex.params?.expected))) return "the expectation's `expected` must be a number (predict a value)"
+    const lp = String(ex.params?.log_path ?? "")
+    if (!lp || !existsSync(resolve(cfg.root, lp))) return "the expectation's log_path must be an existing produced run"
+    // The LAST run for that path (a reused path may have an older run).
+    const run = recs
+      .filter((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, lp))
+      .at(-1)
+    if (!run) return "the expectation must cite a produced run (its log_path is not a run)"
+    if (ts(ex) > ts(run))
+      return "the expectation must PRECEDE its run — predict before you run: choose a log_path, record the expectation, then run with that log_path"
+    if (run.tree_hash && run.tree_hash !== cur) return "stale expectation: it ran on a different tree"
+    if (!logHasNumber(cfg.root, lp, ex.params?.expected)) return "the expected value must appear as a number in its run log"
+    return null
+  }
+  const probs = exps.map(problem)
+  return probs.some((p) => p === null) ? null : probs.at(-1)!
 }
 
 /** The oracle stage: a fresh, spec-bound, executed oracle with a replicated reference,
@@ -924,6 +931,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         if (input.detach === true) {
           mkdirSync(logDir, { recursive: true })
           const logPath = wantLog ?? join(logDir, randomUUID().replace(/-/g, "").slice(0, 16) + ".log")
+          mkdirSync(dirname(logPath), { recursive: true })
           const fd = openSync(logPath, "w")
           writeSync(fd, "$ " + argv.map(shq).join(" ") + "\n")
           // Run under a thin `sh` wrapper that writes the real exit code to a sidecar

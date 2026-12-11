@@ -126,7 +126,7 @@ directions.
 - **Tilt aliasing (also silent):** if the pitch can't resolve a tilted beam's linear
   phase (`Δx ≳ λ/(2·slope)`), the centroid reads ≈0 instead of the predicted walk.
 - **Flat-input mode 1/2 trap:** with a **zero** stored radius (source at its waist, a
-  thin lens, a flat input) modes 1/2 divide by zero internally and produce a ~`1e10`–`1e19` m
+  thin lens, a flat input) modes 1/2 divide by zero internally and produce a ~`1e9`–`1e19` m
   output mesh and a `nan` FWHM. Use mode 0 there, or seed a finite radius.
 - **`~0` centroid has ≥3 causes** — auto frame, a wrap that lands at 0, or tilt
   aliasing. Disambiguate with a control: rescale the range (an artifact moves with it)

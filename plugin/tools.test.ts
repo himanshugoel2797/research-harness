@@ -215,6 +215,33 @@ test("an expectation recorded after its run is rejected (predict first)", async 
   await expect(tools.verdict.execute(v, c())).rejects.toThrow(/PRECEDE/)
 })
 
+test("a reused expectation log_path matches its latest run", async () => {
+  const root = mkd(join(tmpdir(), "rh-reuse-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  addSignoff(p)
+  writeFileSync(join(root, "ref.py"), "reference")
+  await tools.record.execute({ kind: "spec", outputs: ["specs/x.md"], params: { task_class: "numeric", files: ["x"], reference: join(root, "ref.py"), oracle_cmd: "true", tolerances: "1", min_effect: 0.01, anchor_exempt: { reason: "t" } } }, c("architect"))
+  writeFileSync(join(root, "o.log"), "result 0.1")
+  writeFileSync(join(root, "n.log"), "result 0.2")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "ref.py"), argv: ["python", join(root, "ref.py")], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "o.log"), argv: ["true", "o"], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: join(root, "n.log"), argv: ["true", "n"], exit_code: 0 }) + "\n")
+  addFrame(p, root, "true", 0)
+  addControl(p, root)
+  // the same path used twice: run (early), then the expectation, then a later run.
+  const lp = join(root, "reuse.log")
+  writeFileSync(lp, "expected 1")
+  const t = (ms: number) => new Date(Date.now() + ms).toISOString()
+  appendFileSync(p, JSON.stringify({ ts: t(1000), kind: "run", log_path: lp, argv: ["true", "reuse"], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ ts: t(2000), kind: "expectation", params: { log_path: lp, expected: 1, domain: "t" } }) + "\n")
+  appendFileSync(p, JSON.stringify({ ts: t(3000), kind: "run", log_path: lp, argv: ["true", "reuse"], exit_code: 0 }) + "\n")
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [0.1, 0.2], logs: [join(root, "o.log"), join(root, "n.log")], reference_results: [0.1, 0.2], reference_logs: refRuns(p, root, [0.1, 0.2]) } }, c("checker"))
+  verifierRerun(p, root)
+  const v = { pass: true, claim: "supported", oracle_log: join(root, "o.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }
+  await expect(tools.verdict.execute(v, c())).resolves.toBeDefined()
+})
+
 test("verdict rejects nc===ol and a non-produced log", async () => {
   const root = mkd(join(tmpdir(), "rh-vj-"))
   const { tools } = setup(root)

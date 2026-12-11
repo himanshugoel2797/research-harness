@@ -60,9 +60,9 @@ final entry applied after the last element**. Therefore:
   reliable).** They subtract the quadratic phase before the FFT, so the mesh resolves
   only the **envelope** — a coarse pitch is fine and the grid stays cheap. This is the
   main cost lever. **But mode 2 needs a non-zero stored radius and mode 1 needs
-  non-degenerate moments (also radius-keyed for a collimated beam):** the first drift
-  after a source waist or a thin lens (flat input) divides by a zero radius and blows
-  the output mesh up (~`1e10`–`1e19` m) with a `nan` FWHM — use mode `0` there. And they
+  non-degenerate moments or a non-zero stored radius:** the first drift after a
+  source waist or a thin lens (flat input) divides by a zero radius and blows
+  the output mesh up (~`1e9`–`1e19` m) with a `nan` FWHM — use mode `0` there. And they
   relax only **quadratic** undersampling, not a tilt (a tilted beam still needs
   `Δx ≲ λ/(2·slope)`).
 - Use mode `0` for a flat wavefront or an arbitrary plane; use from-waist (`3`) /
@@ -108,7 +108,7 @@ affordable? Then move on. Report the meshes you chose and why.
 |---|---|
 | centroid ≈ `true − k·mesh_width` | **wrap** — range too small for the walk; enlarge the drifting element's own pp (or upstream) — only the final post-pp entry can't fix it |
 | centroid ≈ 0 ≪ `2δL` | **tilt aliasing** (pitch too coarse, `Δx ≳ λ/(2·slope)`) or **auto frame** — raise resolution, and/or fix the output axis on the deflecting element and re-run |
-| output mesh ~`1e10`–`1e19` m, `nan` FWHM | **flat-input mode 1/2** — radius 0; use mode `0` or seed a finite radius |
+| output mesh ~`1e9`–`1e19` m, `nan` FWHM | **flat-input mode 1/2** — radius 0; use mode `0` or seed a finite radius |
 | mesh edge intensity ratio > 0.01 | beam on the edge — increase range; **never** acceptable for a Gaussian |
 | > 0.05 | critical: flux loss + wavefront corruption |
 | 0.001–0.01 | OK only for hard-edged aperture (sinc/Airy) diffraction |

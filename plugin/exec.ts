@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, existsSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { join, dirname, resolve } from "node:path"
 
 export function shq(s: string): string {
   if (s === "") return "''"
@@ -24,6 +24,7 @@ export async function execCapture(
 ): Promise<ExecResult> {
   mkdirSync(opts.logDir, { recursive: true })
   const logPath = opts.logPath ?? join(opts.logDir, crypto.randomUUID().replace(/-/g, "").slice(0, 16) + ".log")
+  mkdirSync(dirname(logPath), { recursive: true })
   const start = Date.now()
   const timeBin = "/usr/bin/time"
   const wrap = opts.measure === true && process.platform === "linux" && existsSync(timeBin)
