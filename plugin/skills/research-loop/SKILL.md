@@ -49,7 +49,9 @@ agent carries a condensed copy.
   a smarter answer. When the plan is off-base — or the user says so — **stop spawning
   and re-derive by hand**; each spawn is one bounded, well-posed question.
 - **Consolidate; don't flail.** Prefer one principled driver over many ad-hoc probes;
-  retire superseded ones. Many near-duplicate scripts is a symptom.
+  retire superseded ones. Many near-duplicate scripts is a symptom — and a probe you
+  hand-wrote via `shell` is throwaway, not the deliverable (the subagents produce the
+  spec-bound artifacts).
 - **Cautious claims.** Tag each claim with
   `record({kind:"claim", params:{text, basis:"derived"|"assumed"|"measured"}})` — the
   carrier the drafter and verifier read. Don't assert a mechanism you have not tested;
