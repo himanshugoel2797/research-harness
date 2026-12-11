@@ -18,7 +18,7 @@ are answered; no spec until the framing is critiqued and the target confirmed (�
 ## Reasoning discipline — think, don't flail
 
 Gates enforce rigor; this enforces thought. Full version: the `research-loop` skill.
-The `model`/`expectation` records and the `basis` tag below are the durable artifacts.
+The `model`/`expectation` records and the `claim` record's `basis` field are the durable artifacts.
 
 - **Predict before you run** — choose a `log_path` under the state dir, `record({kind:"expectation",
   params:{log_path, expected, domain}})`, then run with that `log_path` (the gate enforces
