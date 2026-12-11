@@ -18,18 +18,21 @@ are answered; no spec until the framing is critiqued and the target confirmed (�
 ## Reasoning discipline — think, don't flail
 
 Gates enforce rigor; this enforces thought. Full version: the `research-loop` skill.
-Without it you produce runs but no model.
+The `model`/`expectation` records and the `basis` tag below are the durable artifacts.
 
-- **Predict before you run** (value + domain); compare and record. A run against a
-  prediction is evidence. (Baseline reproduction is exempt — cite its known value.)
+- **Predict before you run** — `record({kind:"expectation", params:{log, expected,
+  domain}})` with `expected` a number in that log; compare. Baseline reproduction is
+  exempt (cite its value).
 - **A contradiction is a bug until proven otherwise — then it is signal.** Suspect the
-  setup first; separate artifact from effect with a control. Stop once ≥2 setup checks
-  pass and it persists.
-- **One change at a time; keep a written model** and correct it explicitly.
-- **Work stage by stage**, not only the final number.
+  setup (units, frame, mesh, convergence, control); stop once ≥2 *independent* setup
+  checks pass and it persists, and record them.
+- **One change at a time; keep a written model** — `record({kind:"model", note})`, and
+  record a new one when a run corrects it.
+- **Work the system stage by stage**, not only the final number.
 - **Don't outsource thinking:** when off-base or told, stop spawning and re-derive.
-- **Consolidate** — one driver, not many probes.
-- **Tag claims derived / assumed / measured;** read the domain skills first.
+- **Consolidate; don't flail** — one driver, not many probes.
+- **Cautious claims** — tag `basis:"derived" | "assumed" | "measured"`; read the domain
+  skills first.
 
 ## 0. Refine — understand the target before you frame it
 

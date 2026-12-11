@@ -311,11 +311,13 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
   if (!["higher", "lower", "any"].includes(String(dir ?? "").toLowerCase()))
     return `direction must be "higher", "lower", or "any" (got ${JSON.stringify(dir)}) — so the effect is judged the right way`
   const t = ts(frame)
-  const lit = recs.filter((r) => r.kind === "lit" && (!r.agent || r.agent === "scout") && ts(r) >= afterTs && ts(r) <= t)
-  if (!lit.some((r) => Array.isArray(r.params?.sources) && r.params.sources.length))
+  const lits = recs.filter((r) => r.kind === "lit" && (!r.agent || r.agent === "scout") && ts(r) >= afterTs && ts(r) <= t)
+  const hasSources = (r: any) => Array.isArray(r.params?.sources) && r.params.sources.length
+  const hasSummary = (r: any) => typeof r.params?.summary === "string" && r.params.summary.trim()
+  if (!lits.some(hasSources))
     return "no `lit` note (with sources) by `scout` before it — delegate the literature"
-  if (!lit.some((r) => typeof r.params?.summary === "string" && r.params.summary.trim()))
-    return "the `lit` note needs a `summary` (findings + gap), not just citations — have `scout` record({kind:'lit', params:{summary, sources}})"
+  if (!lits.some((r) => hasSources(r) && hasSummary(r)))
+    return "the `lit` note needs a `summary` (findings + gap) on the same record as its `sources` — have `scout` record({kind:'lit', params:{summary, sources}})"
   if (
     !recs.some(
       (r) =>

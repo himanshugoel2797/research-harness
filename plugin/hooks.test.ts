@@ -346,6 +346,12 @@ test("a lit note without a summary does not ground the frame", () => {
   expect(gate()).toBe("deny")
   write({ ts: "t0", kind: "lit", agent: "scout", params: { sources: ["s"], summary: "findings" } })
   expect(gate()).toBeUndefined()
+  // sources and summary split across two records still deny (must be on the same note)
+  writeFileSync(
+    prov,
+    [...base, { ts: "t0a", kind: "lit", agent: "scout", params: { sources: ["s"] } }, { ts: "t0b", kind: "lit", agent: "scout", params: { summary: "findings" } }, { ts: "t1", kind: "run", log_path: "bench.log", argv: ["python", "bench.py"], exit_code: 0 }, frame].map((r) => JSON.stringify(r)).join("\n") + "\n",
+  )
+  expect(gate()).toBe("deny")
 })
 
 test("baseline.result must be numeric and match a number in the log (not a substring)", () => {

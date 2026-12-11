@@ -35,18 +35,29 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 | Test pins the scout step count; `index.ts` step fallback derives from `DEFAULT_STEPS`. | `config.test.ts`, `index.ts` |
 | `srw-api` notes `set_orient`/`get_orient` are upstream at 4.2.1 while `set_orient_ang` is docs/provided. | `srw-api` |
 
+### Batch 3 (re-sweep residue)
+
+| Item | Where |
+| --- | --- |
+| `lit.summary` gate made content-bound: `summary` must be on the **same** `lit` record as `sources` (not a separate record); test added. | `hooks.ts`, `hooks.test.ts` |
+| The three durable artifacts are now **documented** (not merely deferred): `record({kind:"model", note})`, `record({kind:"expectation", params:{log,expected,domain}})`, `basis:"derived"\|"assumed"\|"measured"`. | `research-loop`, `research` |
+| "Setup check" defined; the stopping rule requires **independent** checks and recording them (two sharing a frame are not independent). | `research-loop` |
+| Discipline sync enforced by a test (both copies must carry every rule + record syntax). | `plugin/skills.test.ts` |
+| `index.ts` fallback de-duplicated (dropped the dead `DEFAULT_STEPS[id]` term). | `index.ts` |
+
 ## Settled (inherent)
 
 | Item | Reason |
 | --- | --- |
 | `set_optics(v, names, True)` "invented" (reviewer called it a BLOCKER) | It is real — defined in the task's own `PlanarMirror_GaussianSrc.py:17` — but *script-local*, so the skill now says so. Not a fabricated SRW API. |
-| Discipline is partly prompt-only (reviewer 1's core objection) | The gates are a separate subsystem; the two high-value artifacts (`lit.summary`; the model note) are now gated/documented. A full `model`/`expectation` gate is deferred, not rejected. |
-| Duplication between the agent prompt and the auto-invoked skill | Both are always in context; one canonical + one condensed copy, kept in sync. |
+| The discipline is partly prompt-only (reviewer 1's core objection) | `lit.summary` is gated; `model`/`expectation`/`basis` are documented records. Only their *gates* are deferred (touching many `frameProblem` tests). |
+| Duplication between the agent prompt and the auto-invoked skill | Both are always in context; one canonical + one condensed copy, now kept in sync by `plugin/skills.test.ts`. |
 
 ## Open
 
 | Item | Plan |
 | --- | --- |
-| Per-run `record({kind:"expectation"})` compared to the run log (reviewer 1 §3) | document now; gate in a later batch |
-| `record({kind:"model"})` required before framing + after a contradiction (reviewer 1 §2) | document now; gate later (touches many `frameProblem` tests) |
-| `basis: derived/assumed/measured` as a schema field on claim records | document now; schema later |
+| Gate the `expectation` record (require one, and that `expected` appears in its log) | documented now; gate later (reviewer 1's load-bearing deferral) |
+| Gate `record({kind:"model"})` before framing / after a contradiction | documented now; gate later (touches many `frameProblem` tests) |
+| `basis` as a schema field the verifier/drafter require | documented now; schema later |
+| In-flight frames whose `lit` predates the summary gate | re-record the `lit` (or frame); no auto-migration |

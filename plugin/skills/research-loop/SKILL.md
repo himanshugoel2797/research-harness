@@ -25,19 +25,20 @@ loop "flails": lots of runs, no model. This section is canonical; the `research`
 agent carries a condensed copy.
 
 - **Predict before you run.** Before a run that tests the hypothesis, write the
-  expected value from first principles **and the domain where it holds**. A run with
-  no prediction is exploration; a run *against* a prediction is evidence. Compare, and
-  record both. (The baseline reproduction is exempt — it reproduces a known value — but
-  cite that value.)
+  expected value from first principles **and the domain where it holds**; record it
+  (`record({kind:"expectation", params:{log, expected, domain}})`, where `expected` is a
+  number that will appear in the run's `log`). A run with no prediction is exploration;
+  a run *against* a prediction is evidence. Compare, and record both. (The baseline
+  reproduction is exempt — it reproduces a known value — but cite that value.)
 - **A contradiction is a bug until proven otherwise — then it is signal.** When the
-  system disagrees with the prediction, suspect the setup first (units, frames,
-  discretisation, resolution, convergence, fixture) and separate artifact from effect
-  with a convergence/control test. **Stopping rule:** once ≥2 independent setup checks
-  pass and the disagreement persists, accept it as physics and record it — don't debug
-  forever.
+  system disagrees with the prediction, suspect the setup first and separate artifact
+  from effect with **setup checks** — units, frame/coordinate convention, mesh &
+  resolution, convergence, a control. **Stopping rule:** once ≥2 *independent* setup
+  checks pass and the disagreement persists, accept it as physics and record it. Record
+  the checks (in the model note); two checks that share a frame are not independent.
 - **One change at a time; keep a written model.** Maintain a short running model of how
-  the system behaves. When a run corrects it, **state the correction** and update the
-  model. Blind knob-tuning hides the cause.
+  the system behaves as `record({kind:"model", note})`; when a run corrects it, **state
+  the correction** and record a new model. Blind knob-tuning hides the cause.
 - **Work the system stage by stage.** For a pipeline, verify each stage's inputs and
   outputs and what it does to the state — not only the final number.
 - **Don't outsource thinking.** A subagent is isolation / fresh eyes / parallelism, not
@@ -45,9 +46,12 @@ agent carries a condensed copy.
   and re-derive by hand**; each spawn is one bounded, well-posed question.
 - **Consolidate; don't flail.** Prefer one principled driver over many ad-hoc probes;
   retire superseded ones. Many near-duplicate scripts is a symptom.
-- **Cautious claims.** Tag each claim **derived / assumed / measured**. Don't assert a
-  mechanism you have not tested; when two explanations fit, design the run that
-  separates them. State the domain of validity and test its boundary.
+- **Cautious claims.** Tag each claim **`basis:"derived" | "assumed" | "measured"`**.
+  Don't assert a mechanism you have not tested; when two explanations fit, design the
+  run that separates them. State the domain of validity and test its boundary.
+
+The three records above (`model`, `expectation`, and the `basis` tag) are the durable
+artifacts that keep this discipline checkable rather than in-context.
 
 Read the domain skills *before* designing — they carry the model (units, invariants,
 failure modes); apply them, don't rediscover them.
