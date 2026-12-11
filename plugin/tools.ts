@@ -427,6 +427,25 @@ function predictionProblem(recs: any[], spec: any, cfg: ResearchConfig, cur: str
   return null
 }
 
+/** Predict before you run: at least one per-run `expectation` (a value + domain, grounded
+ *  in a produced run log) must exist after the spec. Distinct from the held-out
+ *  `prediction` (which freezes a fit); this is the ordinary hypothesis-test prediction. */
+function expectationProblem(recs: any[], cfg: ResearchConfig, cur: string): string | null {
+  const ts = (r: any) => String(r.ts ?? "")
+  const specTs = lastTs(recs, (r) => r.kind === "spec")
+  const exps = recs.filter((r) => r.kind === "expectation" && ts(r) >= specTs)
+  if (!exps.length)
+    return "no `expectation` record — predict before you run: record({kind:'expectation', params:{log_path, expected, domain}}) with `expected` a number that appears in that run's log"
+  const ex = exps.at(-1)
+  const lp = String(ex.params?.log_path ?? "")
+  if (!lp || !existsSync(resolve(cfg.root, lp))) return "the expectation's log_path must be an existing produced run"
+  const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, lp))
+  if (!run) return "the expectation must cite a produced run (its log_path is not a run)"
+  if (run.tree_hash && run.tree_hash !== cur) return "stale expectation: it ran on a different tree"
+  if (!logHasNumber(cfg.root, lp, ex.params?.expected)) return "the expected value must appear as a number in its run log"
+  return null
+}
+
 /** The oracle stage: a fresh, spec-bound, executed oracle with a replicated reference,
  *  a failing control, and an independent cross-check — plus the numbers the effect
  *  stage needs. Returns a problem, or the context. */
@@ -813,6 +832,9 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
     // The held-out prediction: a quantity NOT fit, with the fit parameters frozen.
     const pp = predictionProblem(recs, spec, cfg, cur)
     if (pp) return pp
+    // Predict before you run: a per-run expectation must exist (the discipline's artifact).
+    const xp = expectationProblem(recs, cfg, cur)
+    if (xp) return xp
 
     // ---- The frame, the baseline, the effect table. ----
     const ep = effectProblem(recs, spec, cfg, input, claim, parity, { cand, nums, mean, refMean, spread, stol, minSeeds, ncText, hasAnchor, anchorMean, atol, anchorVals })

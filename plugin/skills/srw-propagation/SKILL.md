@@ -77,12 +77,14 @@ only with its non-zero radius.
   then yaw about the updated normal, then roll about the updated tangent).
 - **Output wavefront frame:** entries 12–14 give the output axis; 15–16 the
   horizontal base; the third basis is derived by cross product. **Put the frame on
-  the deflecting element's own pp**, keep the entries mutually perpendicular (a
-  non-perpendicular frame fails `FAILED_DETERMINE_OPTICAL_AXIS`), and **verify it took
-  effect** by checking the beam now moves off-centre.
+  the deflecting element's own pp** and keep the entries mutually perpendicular (a
+  non-perpendicular frame fails `FAILED_DETERMINE_OPTICAL_AXIS`).
 - **Frame vs lab:** with a **zero** output axis (12–14) the element chooses the frame
   *automatically*, so a deflected beam can stay centred and the measured centroid
-  reads ~0. To measure a **lab-frame** displacement, set a **fixed** output axis/base.
+  reads ~0. To measure a **lab-frame** displacement, set a **fixed** output axis/base —
+  but confirm it **end-to-end**: in a minimal low-level `PropagateElecField` run the
+  centroid can read ~0 for both auto and fixed (the frame still sets the basis and can
+  raise on a bad frame), so don't judge the frame by the centroid alone.
 
 ## Drift modes (entry 3) and what each does to the output mesh
 
@@ -90,14 +92,15 @@ Propagation changes **both** the field and the grid; the mode chooses how the gr
 maps (`Δx_out ≈ λ|L| / (N Δx_in)` in the single-FFT form):
 
 - **0** — standard Fourier/angle propagation; truncated Taylor phase. General
-  purpose; output returns to the input coordinate mesh. Use it for a flat wavefront
-  near a converging waist, and for the **first drift after a source waist or a thin
-  lens** (see the flat-input trap). `_treat=1` includes the on-axis `kL` phase.
+  purpose; output returns to the input coordinate mesh (unless entry 0/1 resizes). Use
+  it for a flat wavefront near a converging waist, and for the **first drift after a
+  source waist or a thin lens** (see the flat-input trap). `_treat=1` includes the
+  on-axis `kL` phase.
 - **1** — factors out the leading quadratic phase; radii from wavefront **moments**.
-  Output spacing/range scale by `m ≈ (R_eff+L)/R_eff` (N retained). **Requires a
-  non-zero stored radius.**
-- **2** — same factoring; radii from **stored curvature + uncertainty**. Same
-  requirement and scaling.
+  Output spacing/range scale by `m ≈ (R_eff+L)/R_eff` (N retained). Needs non-degenerate
+  moments (for a collimated beam, the stored radius).
+- **2** — same factoring; radii from **stored curvature + uncertainty**. Needs a
+  non-zero stored radius; same scaling.
 - **3** — from the waist (single FFT + input/output quadratic phases).
 - **4** — to the waist (curvature cancels the input phase factor).
 - **5** — to the waist beyond paraxial; waist assumption retained; no evanescent.
@@ -122,11 +125,16 @@ directions.
 - **Tilt aliasing (also silent):** if the pitch can't resolve a tilted beam's linear
   phase (`Δx ≳ λ/(2·slope)`), the centroid reads ≈0 instead of the predicted walk.
 - **Flat-input mode 1/2 trap:** with a **zero** stored radius (source at its waist, a
-  thin lens, a flat input) modes 1/2 divide by zero internally and produce a ~`1e19` m
+  thin lens, a flat input) modes 1/2 divide by zero internally and produce a ~`1e10`–`1e19` m
   output mesh and a `nan` FWHM. Use mode 0 there, or seed a finite radius.
 - **`~0` centroid has ≥3 causes** — auto frame, a wrap that lands at 0, or tilt
-  aliasing. Disambiguate with a control: fix the deflecting element's output axis and
-  re-run (physics must appear), and rescale the range (an artifact moves with it).
+  aliasing. Disambiguate with a control: rescale the range (an artifact moves with it)
+  and, in a full beamline run, set a fixed output axis on the deflecting element and
+  confirm the displacement **end-to-end** — note a minimal low-level `PropagateElecField`
+  run can read ~0 for both auto and fixed, so don't rely on the centroid alone.
+- **The parameter list is positional and one entry longer than the element count**
+  (the final post-entry): a short list silently drops the last entry; a wrong order
+  silently misassigns.
 - **SRW requires a non-zero longitudinal normal component** (`nvz ≠ 0`) — it
   reconstructs `tvz = −(nvx·tvx + nvy·tvy)/nvz`. A mirror parallel to the beam
   (`nvz = 0`) is degenerate; give it a small pitch.

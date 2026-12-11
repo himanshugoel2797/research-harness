@@ -45,19 +45,29 @@ Reviewers: domain `ses_d9959f62effe…`, process `ses_d9959f62dffe…`, consiste
 | Discipline sync enforced by a test (both copies must carry every rule + record syntax). | `plugin/skills.test.ts` |
 | `index.ts` fallback de-duplicated (dropped the dead `DEFAULT_STEPS[id]` term). | `index.ts` |
 
+### Batch 4 (re-sweep residue)
+
+| Item | Where |
+| --- | --- |
+| **Gate the `expectation` record** (reviewer 1's load-bearing item): a positive/any verdict now requires a fresh `expectation` whose `expected` number appears in a produced run log. | `tools.ts` (`expectationProblem`), tests, `scripts/eval/e2e.ts` |
+| `expectation` param named `log_path` (matches `prediction`/`anchor`/`fit`), distinguished from the held-out `prediction`. | `research-loop`, `research` |
+| Domain: the wrap pitfall says "at the drifting element (or upstream)", not "upstream"; mode 1 (moments) vs mode 2 (stored radius); the flat-input mesh is `1e10`–`1e19`. | `srw-tuning`, `srw-propagation` |
+| Domain D1: the frame "fixed axis ⇒ lab displacement" is softened — confirm **end-to-end**, a minimal low-level run can read ~0 for both. | `srw-propagation` |
+| `srw-api` added to `hand_edited`/`notes`/must-keep. | `_sources.json`, `skill-maintenance` |
+| Minor: mode-0 caveat, positional-list pitfall restored, `srw-scripting` example shows a subset, "Three things", diagnostics order, "records + tag". | skills |
+
 ## Settled (inherent)
 
 | Item | Reason |
 | --- | --- |
 | `set_optics(v, names, True)` "invented" (reviewer called it a BLOCKER) | It is real — defined in the task's own `PlanarMirror_GaussianSrc.py:17` — but *script-local*, so the skill now says so. Not a fabricated SRW API. |
-| The discipline is partly prompt-only (reviewer 1's core objection) | `lit.summary` is gated; `model`/`expectation`/`basis` are documented records. Only their *gates* are deferred (touching many `frameProblem` tests). |
+| The discipline is partly prompt-only (reviewer 1's core objection) | `lit.summary` **and** the `expectation` record are now gated; `model`/`basis` are documented records (only their gates remain deferred). |
 | Duplication between the agent prompt and the auto-invoked skill | Both are always in context; one canonical + one condensed copy, now kept in sync by `plugin/skills.test.ts`. |
 
 ## Open
 
 | Item | Plan |
 | --- | --- |
-| Gate the `expectation` record (require one, and that `expected` appears in its log) | documented now; gate later (reviewer 1's load-bearing deferral) |
 | Gate `record({kind:"model"})` before framing / after a contradiction | documented now; gate later (touches many `frameProblem` tests) |
 | `basis` as a schema field the verifier/drafter require | documented now; schema later |
-| In-flight frames whose `lit` predates the summary gate | re-record the `lit` (or frame); no auto-migration |
+| In-flight frames whose `lit`/`expectation` predates the gates | re-record the `lit`/`expectation` (or frame); no auto-migration |

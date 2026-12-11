@@ -20,7 +20,7 @@ are answered; no spec until the framing is critiqued and the target confirmed (�
 Gates enforce rigor; this enforces thought. Full version: the `research-loop` skill.
 The `model`/`expectation` records and the `basis` tag below are the durable artifacts.
 
-- **Predict before you run** — `record({kind:"expectation", params:{log, expected,
+- **Predict before you run** — `record({kind:"expectation", params:{log_path, expected,
   domain}})` with `expected` a number in that log; compare. Baseline reproduction is
   exempt (cite its value).
 - **A contradiction is a bug until proven otherwise — then it is signal.** Suspect the

@@ -72,15 +72,17 @@ Two ways to read the field before the end of the line — the element-by-element
   API (which is `SRWLBeamline.set_optics(self, _op, _v)`). A generated example usually
   has `set_optics(v, names=None, want_final_propagation=True)`; passing a subset of
   `names` builds only those elements and `want_final_propagation=False` omits the final
-  propagation, so you can read `v.w_res` (mesh `v.w_res.mesh`, intensity `v.ws_res`)
-  there. Don't call the SRW examples' `set_optics(v=None)` with extra args.
+  post-propagation **resize** entry (`op_fin_pp`), so you can read `v.w_res` (mesh
+  `v.w_res.mesh`, intensity `v.ws_res`) at that plane. Don't call the SRW examples'
+  `set_optics(v=None)` with extra args.
 - **The SRW-native way:** set `v.op_rv = [i, j]` (1-based indices) before `calc_all`,
   or `calc_wfr_prop(..., _rad_view=[...])`; it writes `*_intermed_<idx>.dat`.
 
 ```python
 import numpy as np
 import srwpy.srwl_bl as bl
-op = P.set_optics(v, ["Circular_Cylinder", "After_Mirror_Watchpoint"], False)  # P = the example module
+# subset the names to STOP at an intermediate plane (here, right after the mirror)
+op = P.set_optics(v, ["Circular_Cylinder"], False)     # P = the example module
 bl.SRWLBeamline(_name=v.name).calc_all(v, op)          # requires v.ws on
 m = v.w_res.mesh                                       # .nx .ny .xStart .xFin .yStart .yFin
 I = np.array(v.ws_res).reshape(m.ny, m.nx)             # ne>1: reshape(ne, m.ny, m.nx) or [0]

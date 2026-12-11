@@ -26,7 +26,7 @@ agent carries a condensed copy.
 
 - **Predict before you run.** Before a run that tests the hypothesis, write the
   expected value from first principles **and the domain where it holds**; record it
-  (`record({kind:"expectation", params:{log, expected, domain}})`, where `expected` is a
+  (`record({kind:"expectation", params:{log_path, expected, domain}})`, where `expected` is a
   number that will appear in the run's `log`). A run with no prediction is exploration;
   a run *against* a prediction is evidence. Compare, and record both. (The baseline
   reproduction is exempt — it reproduces a known value — but cite that value.)
@@ -50,8 +50,8 @@ agent carries a condensed copy.
   Don't assert a mechanism you have not tested; when two explanations fit, design the
   run that separates them. State the domain of validity and test its boundary.
 
-The three records above (`model`, `expectation`, and the `basis` tag) are the durable
-artifacts that keep this discipline checkable rather than in-context.
+The `model`/`expectation` records and the `basis` tag are the durable artifacts that
+keep this discipline checkable rather than in-context.
 
 Read the domain skills *before* designing — they carry the model (units, invariants,
 failure modes); apply them, don't rediscover them.

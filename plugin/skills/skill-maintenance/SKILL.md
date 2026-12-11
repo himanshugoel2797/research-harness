@@ -54,17 +54,19 @@ written from memory. When SRW changes, re-derive them. Provenance lives in
 `srw_pp_agent` repo's tuning resources. Re-derive if those move. The simplified
 beamline **JSON** in `srw_pp_agent` is its own convention (not covered here).
 
-Two things the first derivation missed and every re-derivation **must** keep:
+Several things the first derivation missed and every re-derivation **must** keep:
 
 - **`srw-propagation`:** the "Input and output mesh" section of the drift docs —
   resize is pre-element (the mesh rides the wavefront; the list has one entry per
   element plus a final post-entry), what each drift mode does to the output mesh, and
   the silent traps: FFT wrap (fix at the drifting element, not the final post-entry),
   tilt aliasing (modes 1/2 relax only the quadratic phase), and the flat-input mode 1/2
-  `1e19`-mesh failure. A summary that drops this regresses.
+  mesh blow-up. A summary that drops this regresses.
 - **`srw-tuning`:** mode-before-mesh, element-by-element mesh choice, the wrap/aliasing
   diagnostics, and "if you change the source size re-derive every downstream mesh".
 - **`srw-scripting`:** intermediate-plane inspection and modify-in-the-class.
+- **`srw-api`:** mirror orientation — `set_orient`/`get_orient` are upstream, the
+  `*_ang` variants are task-added (not derivable from `srwlib.py`).
 
 The `_sources.json` `hand_edited` fields name the hand edits; keep them in sync.
 

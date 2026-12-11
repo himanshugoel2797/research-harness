@@ -1,6 +1,6 @@
 {
   "generated": "2026-12-11",
-  "notes": "srw-propagation, srw-tuning, srw-scripting were hand-edited 2026-12-11 (mesh model + scientific discipline, see docs/srw-study-postmortem.md); a re-derivation must keep the 'must keep' bullets in skill-maintenance.",
+  "notes": "srw-propagation, srw-tuning, srw-scripting, srw-api were hand-edited 2026-12-11 (mesh model + scientific discipline, see docs/srw-study-postmortem.md); a re-derivation must keep the 'must keep' bullets in skill-maintenance.",
   "source": {
     "repo": "https://github.com/ochubar/SRW",
     "tag": "4.2.1",
@@ -11,7 +11,8 @@
     {
       "id": "srw-api",
       "files": ["srw-api/SKILL.md", "srw-api/reference.md"],
-      "derived_from": ["env/python/srwpy/srwlib.py", "env/python/srwpy/srwl_bl.py", "env/python/srwpy/srwl_uti_*.py"]
+      "derived_from": ["env/python/srwpy/srwlib.py", "env/python/srwpy/srwl_bl.py", "env/python/srwpy/srwl_uti_*.py"],
+      "hand_edited": "2026-12-11 (mirror orientation: set_orient upstream vs set_orient_ang provided)"
     },
     {
       "id": "srw-scripting",
