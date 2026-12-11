@@ -228,9 +228,9 @@ attempt at the same task: reading it leaks the method.)*
 ## Agents
 
 **Primary**: `research` — the agent you select; it orchestrates the loop and
-delegates the edits. It has no `edit` tool: the durable, spec-bound artifacts are written
-by the subagents. Its own `run`/`shell` probe writes are unconfined and not spec-gated —
-so it can drop throwaway probes, but a probe it hand-wrote is not the deliverable.
+delegates the edits. It has no `edit` **and no `shell`**: it runs existing programs with
+`run` (argv only) and delegates every file write to a subagent (`run sh -c …` is denied).
+So the durable artifacts are always attributable to a role.
 
 **Subagents** (the only ones `research` may spawn; `explore` is OpenCode's
 built-in, the rest ship here). Each denies all tools then allows a few, with a cap

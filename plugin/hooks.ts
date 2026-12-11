@@ -485,6 +485,18 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       return
     }
 
+    // `research` has no `shell`; running a shell through `run` reintroduces shell
+    // semantics (chaining, redirection, heredocs), so steer it to argv of the program.
+    if (event.action === "run" && agent === "research" && resources.length) {
+      const prog = resources[0].split("/").pop() ?? resources[0]
+      if (["sh", "bash", "zsh", "dash", "ash"].includes(prog)) {
+        event.effect = "deny"
+        event.message =
+          "`research` runs programs directly (no `shell`): `run sh -c …` reintroduces a shell — run the program itself with argv, or have a subagent write a script"
+        return
+      }
+    }
+
     // Frame before *any* work too: a frame-first agent may not `run`/`shell`
     // before the frame exists (the edit branch checks it; this closes the bypass).
     if (

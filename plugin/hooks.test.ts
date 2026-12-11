@@ -174,6 +174,20 @@ test("compound shell is asked; destructive run is asked", () => {
   expect(rm.effect).toBe("ask")
 })
 
+test("research may not run a shell (no shell tool); a direct program is fine", () => {
+  const hooks = harness("/proj", { requireFrame: false, requireConfirm: false, requireSpec: false })
+  const deny = ev({ agent: "research", action: "run", resources: ["sh", "-c", "echo 1"] })
+  hooks.evaluate(deny)
+  expect(deny.effect).toBe("deny")
+  expect(String(deny.message)).toContain("shell")
+  const ok = ev({ agent: "research", action: "run", resources: ["python3", "x.py"] })
+  hooks.evaluate(ok)
+  expect(ok.effect).toBeUndefined()
+  const impl = ev({ agent: "implementer", action: "run", resources: ["bash", "-lc", "true"] })
+  hooks.evaluate(impl)
+  expect(impl.effect).toBeUndefined() // subagents keep shell (via run)
+})
+
 test("frame gate needs a *valid* frame (fields + a captured baseline run); confirm gate blocks the implementer", () => {
   const root = mkd(join(tmpdir(), "rh-frame-"))
   const hooks = harness(root, { requireFrame: true, requireConfirm: true })

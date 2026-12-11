@@ -22,11 +22,14 @@ test("permissions deny by default, allow external_directory, and scope subagent"
   expect(rules.some((r) => r.action === "subagent" && r.resource === "*")).toBe(false)
 })
 
-test("verifier has no edit; research has no edit", () => {
+test("verifier has no edit; research has no edit and no shell", () => {
   const actions = (id: string) => new Set(permissionsFor(id).map((r) => r.action))
   expect(actions("verifier").has("edit")).toBe(false)
   expect(actions("research").has("edit")).toBe(false)
+  expect(actions("research").has("shell")).toBe(false)
+  expect(actions("research").has("run")).toBe(true)
   expect(actions("implementer").has("edit")).toBe(true)
+  expect(actions("implementer").has("shell")).toBe(true)
 })
 
 test("SRW pack is domain; detection finds a srwpy dir", () => {
