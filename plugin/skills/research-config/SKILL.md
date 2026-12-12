@@ -16,7 +16,7 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
         "test_command": ["python", "-m", "pytest", "-q"], // else auto-detected
         "models": { "verifier": "provider/strong-model" },
         "write_roots": [],                     // [] = any path in the project
-        "role_write_roots": { "implementer": ["src"], "oracle": ["tests"] },
+        "role_write_roots": { "implementer": ["src"], "checker": ["tests"] },
         "skill_packs": ["srw"],
         "state_dir": ".research",
         "max_test_runs_per_task": 12,
@@ -47,11 +47,14 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
   prefix like `packages/app` works; `.` allows root-level files), or add an
   absolute external tree.
 - `role_write_roots` — per-role override of `write_roots` (e.g. hold the oracle to
-  `tests/`). Empty (default) = every role shares the global scope.
+  `tests/`). Defaults to `{ "recon": ["repro"] }` (recon may only author the
+  reproduction); set another key to extend.
 - `skill_packs` — skill packs to register (e.g. `["srw"]`). Unset = auto-detect
   (SRW pack on when the project looks SRW); `[]` = core only.
 - `state_dir` — logs, cache, provenance (git-ignored). Default `.research`.
-- `max_test_runs_per_task` — `run_tests` executions per session before throttling
+- `tree_skip` — globs (root-relative) excluded from the tree hash, so a run that writes
+  transient outputs does not invalidate the tree it just proved.
+- `max_test_runs_per_task` — `run_tests` executions per task before throttling
   (`0` = unlimited).
 - `run_gate_seconds` — default `run`/`run_tests` timeout (`0` = none).
 - `compound_shell` — `allow` | `ask` | `deny` for `a && b`, `a | b`.
@@ -59,6 +62,16 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
   `build`/`plan` are left to you.
 - `require_spec` — deny `implementer`/`checker`/`drafter` writes until a spec exists
   (the spec-before-code gate).
+- `require_frame` — no spec or code until a *grounded* `frame` exists (literature +
+  `recon` map + `model` note + a predicted, replicated baseline). Default true.
+- `require_confirm` — the `implementer` cannot write until the plan is `confirmed`.
+- `require_replication` — a PASS `oracle` needs >=`min_seeds` distinct seeds with
+  per-seed produced logs. Default true.
+- `min_seeds` — distinct seeds a PASS oracle needs (default 3).
+- `require_anchor` — the external anchor must be run, by a non-oracle role, before the
+  oracle. Default true.
+- `vacuous_factor` — a tolerance this many times the data is treated as vacuous
+  (default 1e7).
 - `require_target_confirm` — no spec until the frame has a `critique` (by `critic`) and
   a user `target_confirmed` after it. (A `brief` and an answered `question` are always
   required before the frame.)

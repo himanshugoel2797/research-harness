@@ -103,7 +103,7 @@ say what and why — reads outside are permission-gated, and a task's "don't rea
 
 First check the ground: is the project a git repo? The harness never `git init`s on
 its own — if it isn't one, ask the user whether to init (attributable/diffable runs;
-the state dir gets git-excluded). Init only on a yes.
+the state dir gets git-excluded). Init only on a yes; if you cannot ask, init is the safe default.
 
 Then, if the task is open-ended ("improve X"), ask the user 2–4 concrete questions
 (`question`) before speccing: what kind of improvement? what must not change? the

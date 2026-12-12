@@ -154,7 +154,7 @@ independent implement → oracle → falsify → verify → write up**:
   git-excludes the state dir. `treeHash` falls back to an fs walk outside a repo
   (else the test cache would never invalidate).
 - **Test throttle**: `run_tests` keys on `git tree hash + argv`; reruns only on
-  change/failure; hard per-session cap; `force` bypass.
+  change/failure; hard per-task cap; `force` bypass.
 - **Destructive/long ops**: `permission.evaluate` sets `ask`.
 - **Verifier integrity**: no edit permission, and edit tools are removed from its
   context; the `research-loop` skill has the main agent stop on `VERDICT: PASS`.

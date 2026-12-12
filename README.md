@@ -176,7 +176,8 @@ the loop and delegates to subagents.
 Subagents run as **visible child sessions** (nested agent runs) and report back. The
 `verifier` cannot edit files (no `edit` tool) but *can* `run`/`run_tests`: it
 re-runs the oracle itself, records a `verdict`, and ends with `VERDICT: PASS/FAIL`.
-Only a recorded PASS is the completion signal (a gate nudges a session that goes
+Only a recorded PASS — or a *sound* refutation (a `refuted` verdict with `pass: true`) — is
+the completion signal (a gate nudges a session that goes
 idle without one).
 
 *(The "small task" prompt below runs against the real sample in `examples/quad` —
@@ -317,7 +318,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "skill_packs": ["srw"],                // else auto-detected
         "state_dir": ".research",              // harness state (git-ignored)
         "tree_skip": ["**/__logs__"],          // glob patterns excluded from the tree hash — output a run writes into the tree
-        "max_test_runs_per_task": 12,          // run_tests cap per session
+        "max_test_runs_per_task": 12,          // run_tests cap per task
         "run_gate_seconds": 600,               // run/run_tests timeout
         "compound_shell": "ask",               // allow|ask|deny for `a && b`
         "auto_approve": true,                  // answer permission asks for research
