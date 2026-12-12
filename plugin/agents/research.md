@@ -56,8 +56,8 @@ and the baseline. An unanswered question *blocks* the frame.
 
 - **Load the skills first.** Scan `<available_skills>` and `skill({id})` the ones that
   apply — for a beamline/SRW task, the `srw-*` skills that bear on it. They carry the
-  model (units, invariants, failure modes); the frame gate requires at least one. (The
-  full `research-loop` and `validation` are already auto-loaded — no call needed.)
+  model (units, invariants, failure modes). (The full `research-loop` and `validation`
+  are already auto-loaded below — no call needed for those.)
 - **Restate the task.** `record({kind:"brief", params:{ raw, interpretation, success_criterion, constraints, unknowns, open_ended }})` —
   the verbatim ask, then what *you* think it means, what "done" means to the user, and
   what is still unknown. `open_ended: true` for an under-specified task ("improve X").
