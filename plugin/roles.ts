@@ -51,7 +51,7 @@ export const ALLOW: Record<string, string[]> = {
   // and no Code-Mode `execute` — so when it has nothing to do it emits a *no-tool*
   // message and actually yields, instead of looping `execute{return "end"}`).
   research: [
-    "read", "glob", "grep", "run", "run_tests", "poll", "log", "anchor", "record", "verdict",
+    "read", "glob", "grep", "run", "run_tests", "poll", "yield", "log", "anchor", "record", "verdict",
     "skill", "question", "subagent", "webfetch", "websearch",
   ],
   architect: ["read", "glob", "grep", "edit", "shell", "run", "poll", "log", "anchor", "record", "skill", "execute", "question"],

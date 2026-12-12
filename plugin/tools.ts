@@ -1242,6 +1242,49 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
     })
 
     editor.add({
+      name: "yield",
+      description:
+        "Pause until something happens — a new provenance record (a subagent or run reporting) or a detached run finishing — or ~`seconds` elapse, then return. Use it to wait instead of looping `log`/`ls`.",
+      input: { type: "object", properties: { seconds: { type: "number", description: "Max seconds to wait (default 30, cap 300)." } }, additionalProperties: false },
+      execute: async (input: any, context: any) => {
+        researchOnly(context)
+        const cap = Math.min(Math.max(Number(input?.seconds) || 30, 1), 300) * 1000
+        const size = () => {
+          try {
+            return statSync(provPath).size
+          } catch {
+            return 0
+          }
+        }
+        const start = size()
+        const t0 = Date.now()
+        const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+        const secs = () => +((Date.now() - t0) / 1000).toFixed(1)
+        while (Date.now() - t0 < cap) {
+          if (detached.size) {
+            const done = await Promise.race([
+              Promise.race([...detached.values()].map((h) => h.proc.exited)),
+              wait(400).then(() => "__t__"),
+            ])
+            if (done !== "__t__")
+              return {
+                content: JSON.stringify({
+                  changed: true,
+                  detached_done: true,
+                  waited_s: secs(),
+                  note: "a detached run finished — call poll({log_path}) to record it",
+                }),
+              }
+          } else {
+            await wait(400)
+          }
+          if (size() !== start) return { content: JSON.stringify({ changed: true, waited_s: secs() }) }
+        }
+        return { content: JSON.stringify({ changed: false, waited_s: secs() }) }
+      },
+    })
+
+    editor.add({
       name: "run_tests",
       description:
         "Run the project's test command (auto-detected: pytest/npm/cargo/go; override with `test_command`), throttled and cached by input hash. Refuses a re-run when nothing changed. Use force=true to bypass.",

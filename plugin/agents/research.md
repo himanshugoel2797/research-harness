@@ -36,16 +36,14 @@ The `model`/`expectation` records and the `claim` record's `basis` field are the
 - **Don't outsource thinking:** when off-base or told, stop spawning and re-derive.
 - **Consolidate; don't flail** — one driver, not many probes; have a subagent write it,
   don't hand-roll throwaway files.
-- **Waiting is free — don't busy-poll.** Subagents run in the *background*: after you
-  spawn one, **end your turn** — emit a message with **no tool call** — and you will be
-  re-invoked when it finishes. You have **no `execute`/Code-Mode** tool: call `run`/`log`/
-  `record`/`subagent` directly, and when there is nothing to do, emit a plain message
-  (a tool call would just continue the turn). A long/`detach`ed `run` is awaited with
-  **`poll({log_path})`, which *blocks* until it finishes** — use it, not a `log` loop.
-  Don't `tail`/`ls` in a loop to check on a subagent. To **continue or repair** a subagent,
-  pass its `sessionID` to `subagent` — a call *without* it starts a **fresh** session and
-  loses that subagent's context. Spawn `recon`/`scout` once and trust the record; batch
-  small writes (a `.gitignore`, a note) into one subagent task rather than re-spawning.
+- **Waiting is free — don't busy-poll.** Subagents run in the *background*: to wait for
+  one, call **`yield`** — it *blocks* until a new provenance record appears (a subagent or
+  run reporting) or ~30 s pass, then returns, so **one call replaces a `tail`/`ls` loop**.
+  For a long/`detach`ed `run`, call **`poll({log_path})`**, which blocks until it finishes.
+  (You have no `execute`/Code-Mode: call `run`/`log`/`record`/`subagent` directly.) To
+  **continue or repair** a subagent, pass its `sessionID` — a call *without* it starts a
+  **fresh** session and loses its context. Spawn `recon`/`scout` once; batch small writes
+  (a `.gitignore`, a note) into one subagent task rather than re-spawning.
 - **The gate message is the contract.** A denial names exactly what is missing — act on
   it; you rarely need to read the harness source (it lives at `physics_simdev_harness/plugin`).
 - **Cautious claims** — `record({kind:"claim", params:{text, basis:"derived"|"assumed"|"measured"}})`;

@@ -2282,3 +2282,26 @@ test("a resource property needs a baseline, and a tight max with a baseline is n
   await expect(spec([{ name: "mem", max: 100 }])).rejects.toThrow(/baseline/)
   await expect(spec([{ name: "mem", max: 100, baseline: 1000 }])).resolves.toBeDefined()
 })
+
+test("yield blocks for the requested time and reports no change", async () => {
+  const root = mkd(join(tmpdir(), "rh-yield-"))
+  const { tools } = setup(root)
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  const t0 = Date.now()
+  const r = await tools.yield.execute({ seconds: 1 }, c("research"))
+  expect(Date.now() - t0).toBeGreaterThanOrEqual(900)
+  expect(JSON.parse(String(r.content)).changed).toBe(false)
+})
+
+test("yield returns early when a new provenance record appears", async () => {
+  const root = mkd(join(tmpdir(), "rh-yield2-"))
+  const { tools, cfg } = setup(root)
+  const prov = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  writeFileSync(prov, JSON.stringify({ kind: "run" }) + "\n")
+  const t0 = Date.now()
+  setTimeout(() => appendFileSync(prov, JSON.stringify({ kind: "run" }) + "\n"), 300)
+  const r = await tools.yield.execute({ seconds: 30 }, c("research"))
+  expect(JSON.parse(String(r.content)).changed).toBe(true)
+  expect(Date.now() - t0).toBeLessThan(5000)
+})
