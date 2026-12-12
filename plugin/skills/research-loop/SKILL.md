@@ -178,7 +178,7 @@ anchor** (a pre-existing program the harness runs and machine-reads) on held-out
 Have `verifier` attack the result and demand the **independent cross-check**: an
 analytic limit, or a *second* implementation (a same-code reference inherits shared
 bugs) — and a comparison against the **baseline and the obvious alternatives**, not
-just correctness. A claim that survives an adversary is the only claim worth keeping.
+just correctness. A claim that survives an adversarial check is the only one worth keeping.
 
 ## 7. Verify — independent judgement
 

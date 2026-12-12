@@ -53,7 +53,7 @@ function baselineRecs(root: string, cmd: string, results: number[], log = "x"): 
   return out
 }
 
-test("denies an edit outside the project; allows inside (architect = spec-exempt)", () => {
+test("denies an edit outside the project; allows inside (research is unconfined)", () => {
   const hooks = harness("/proj")
   const out = ev({ agent: "implementer", action: "edit", resources: ["../elsewhere/x.py"] })
   hooks.evaluate(out)
@@ -70,7 +70,7 @@ test("research is unconfined", () => {
   expect(out.effect).toBeUndefined()
 })
 
-test("spec gate: blocked before a spec exists, allowed after (architect exempt)", () => {
+test("spec gate: blocked before a spec exists, allowed after (research exempt)", () => {
   const root = mkd(join(tmpdir(), "rh-hook-"))
   const hooks = harness(root)
 
@@ -126,20 +126,20 @@ test("spec gate: a docs/design-notes.md does not open it; a recorded spec does",
   expect(after.effect).toBeUndefined()
 })
 
-test("spec gate: a recorded spec freezes it against non-architect edits", () => {
+test("spec gate: a recorded spec freezes it against non-research edits", () => {
   const root = mkd(join(tmpdir(), "rh-frz-"))
   mkdirSync(join(root, "specs"))
   writeFileSync(join(root, "specs", "t.md"), "# spec")
   const hooks = harness(root)
   const impl = ev({ agent: "implementer", action: "edit", resources: ["specs/t.md"] })
   hooks.evaluate(impl)
-  expect(impl.effect).toBe("deny") // frozen — only the architect may revise
+  expect(impl.effect).toBe("deny") // frozen — only `research` may revise
   const arch = ev({ agent: "research", action: "edit", resources: ["specs/t.md"] })
   hooks.evaluate(arch)
   expect(arch.effect).toBeUndefined()
 })
 
-test("drafter may write after a PASS; implementer is re-gated by a stale spec", () => {
+test("research may write after a PASS; implementer is re-gated by a stale spec", () => {
   const root = mkd(join(tmpdir(), "rh-draft-"))
   mkdirSync(join(root, "specs"))
   writeFileSync(join(root, "specs", "t.md"), "# spec")
@@ -577,7 +577,7 @@ test("the answer must be tool-origin (the tool records the user's reply)", () =>
   expect(gate()).toBeUndefined()
 })
 
-test("the literature must be authored by scout, not self-recorded", () => {
+test("the literature must be authored by recon, not self-recorded", () => {
   const root = mkd(join(tmpdir(), "rh-litby-"))
   const hooks = harness(root, { requireFrame: true })
   const prov = join(root, ".research", "prov", "runs.jsonl")
@@ -699,7 +699,7 @@ test("a frame must carry alternatives (the search)", () => {
   expect(gate()).toBeUndefined()
 })
 
-test("drafter may write after a PASS (frame gate carve-out, no deadlock)", () => {
+test("research may write after a PASS (frame gate carve-out, no deadlock)", () => {
   const root = mkd(join(tmpdir(), "rh-draftframe-"))
   const hooks = harness(root, { requireFrame: true })
   const prov = join(root, ".research", "prov", "runs.jsonl")
@@ -711,7 +711,7 @@ test("drafter may write after a PASS (frame gate carve-out, no deadlock)", () =>
   appendFileSync(prov, JSON.stringify({ ts: "t0", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t1", kind: "frame", params: frame }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t2", kind: "spec", agent: "research" }) + "\n")
-  // PASS after the frame -> the frame is now "not current", but the drafter must still write
+  // PASS after the frame -> the frame is now "not current", but `research` may still write
   appendFileSync(prov, JSON.stringify({ ts: "t3", kind: "verdict", pass: true, agent: "verifier" }) + "\n")
   const d = ev({ agent: "research", action: "edit", resources: ["docs/writeup.md"] })
   hooks.evaluate(d)
@@ -792,7 +792,7 @@ test("logHasNumberWithin accepts any number within tolerance", () => {
   expect(logHasNumberWithin(root, lp, 5.5, 0.1)).toBe(false)
 })
 
-test("the drafter may write with a spec *file* (it runs after verify)", () => {
+test("research may write with a spec *file* (after verify)", () => {
   const root = mkd(join(tmpdir(), "rh-drafter-"))
   mkdirSync(join(root, "specs"))
   writeFileSync(join(root, "specs", "t.md"), "# spec")

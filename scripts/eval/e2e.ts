@@ -104,7 +104,7 @@ async function world(root: string, cand: { a: number; b: number; dir?: string })
   const exLog = join(root, ".research", "logs", "expect.log")
   raw(p, { ts: new Date().toISOString(), kind: "expectation", params: { log_path: exLog, expected: 1.0, domain: "eval", tol: 0.5 } })
   await tools.run.execute({ command: "python3", args: ["bench.py", "1.0", "expect"], log_path: ".research/logs/expect.log" }, c())
-  // the anchor via the real tool, by a role other than the checker's oracle
+  // the anchor via the real tool, by a role other than the oracle's author
   await tools.anchor.execute({}, c("research"))
   // candidate seed runs via `run` (distinct argv per seed)
   const seedLogs: string[] = []

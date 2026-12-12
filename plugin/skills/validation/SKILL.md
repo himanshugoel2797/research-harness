@@ -30,5 +30,5 @@ numbers. State the tolerance and why it is acceptable.
   may share the bug, so parity is not enough.
 - **ui** — rendered/DOM assertions against a mock or snapshot, not just unit tests.
 - **data** — schema invariants, reconciliation, determinism, fixture hashes.
-- **proof** — a checker exit code; exact, no tolerance.
+- **proof** — a verifier exit code; exact, no tolerance.
 - **literature** — resolve every citation (DOI/arXiv/URL); a survey has no numeric oracle.

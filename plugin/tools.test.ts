@@ -1226,7 +1226,7 @@ test("a reference that imports the candidate is flagged, unless declared indepen
   // the verifier reads it and clears the heuristic (attest true) -> the override
   const attested = await mk()
   await expect(attested.tools.verdict.execute(v(attested.root), c())).resolves.toBeDefined()
-  // the architect declaring it also clears the heuristic
+  // `research` declaring it also clears the heuristic
   const declared = await mk(true)
   await expect(declared.tools.verdict.execute(v(declared.root), c())).resolves.toBeDefined()
 })
@@ -1405,7 +1405,7 @@ test("require_anchor: the bound anchor must be recorded by a different role than
   verifierRerun(p, root)
     return { tools, root, oracle }
   }
-  // same role (checker) ran the anchor and would run the oracle -> the oracle record is rejected
+  // same role (implementer) ran the anchor and would run the oracle -> the oracle record is rejected
   const same = await mk("implementer")
   await expect(same.oracle).rejects.toThrow(/different role/)
   // a different role ran the anchor before the oracle -> accepted
