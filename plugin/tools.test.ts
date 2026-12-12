@@ -54,7 +54,6 @@ function addBaseline(p: string, root: string, cmd: string, results: number[]) {
   appendFileSync(p, JSON.stringify({ kind: "question", agent: "research", text: "which target?" }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "answer", via: "tool", agent: "research", text: "this one" }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "recon", agent: "recon", params: { problem: "p", components: ["c"], entry_points: ["e"], repro_cmd: cmd, quantities: ["q"], unknowns: [] } }) + "\n")
-  appendFileSync(p, JSON.stringify({ kind: "skill", agent: "research", id: "srw-api" }) + "\n")
   appendFileSync(p, JSON.stringify({ kind: "expectation", agent: "research", params: { log_path: join(root, "f.log"), expected: results[0], domain: "d", tol: 0.5 } }) + "\n")
   const logs = results.map((r, i) => {
     const lp = join(root, `base${i}.log`)
@@ -2137,7 +2136,6 @@ test("record(answer) without `assumed` is a usable reply (headless escape)", asy
   const baseLogs = [1.0, 1.0].map((r, i) => { const lp = join(root, `base${i}.log`); writeFileSync(lp, `baseline ${r}`); w({ ts: `0r${i}`, kind: "run", log_path: lp, argv: ["true"], exit_code: 0 }); return lp })
   w({ ts: "0b", kind: "baseline", params: { cmd: "true", seeds: [0, 1], results: [1.0, 1.0], logs: baseLogs } })
   w({ kind: "recon", agent: "recon", params: { problem: "p", components: ["c"], entry_points: ["e"], repro_cmd: "true", quantities: ["q"], unknowns: [] } })
-  w({ kind: "skill", agent: "research", id: "srw-api" })
   w({ kind: "expectation", agent: "research", params: { log_path: join(root, "f.log"), expected: 1.0, domain: "d", tol: 0.5 } })
   writeFileSync(join(root, "f.log"), "1.0")
   w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })

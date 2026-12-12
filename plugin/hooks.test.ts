@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { ResearchConfig } from "./config"
-import { argvMatches, frameProblem, isDoneVerdict, logConfirms, logHasNumber, logHasNumberWithin, registerHooks, targetProblem } from "./hooks"
+import { argvMatches, isDoneVerdict, logConfirms, logHasNumber, logHasNumberWithin, registerHooks, targetProblem } from "./hooks"
 
 const dirs: string[] = []
 const mkd = (p: string) => {
@@ -45,7 +45,6 @@ function baselineRecs(root: string, cmd: string, results: number[], log = "x"): 
   })
   out.push({ ts: "aB", kind: "baseline", params: { cmd, seeds: results.map((_, i) => i), results, logs } })
   out.push({ ts: "aR", kind: "recon", agent: "recon", params: { problem: "p", components: ["c"], entry_points: ["e"], repro_cmd: cmd, quantities: ["q"], unknowns: [] } })
-  out.push({ ts: "aS", kind: "skill", agent: "research", id: "srw-api" })
   out.push({ ts: "aE", kind: "expectation", agent: "research", params: { log_path: log, expected: results[0], domain: "d", tol: 0.5 } })
   out.push({ ts: "aM", kind: "model", agent: "research", note: "the mechanism" })
   out.push({ ts: "aA", kind: "brief", agent: "research", params: { raw: "task", interpretation: "restate", success_criterion: "done", open_ended: false } })
@@ -281,7 +280,6 @@ test("a refuted verdict spends the frame — a new frame is required", () => {
   appendFileSync(prov, JSON.stringify({ ts: "t4e", kind: "answer", via: "tool", agent: "research", text: "a" }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t5a", kind: "lit", agent: "recon", params: { sources: ["s"], summary: "s" } }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t5m", kind: "model", agent: "research", note: "revised mechanism" }) + "\n")
-  appendFileSync(prov, JSON.stringify({ ts: "t5s", kind: "skill", agent: "research", id: "srw-api" }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t5r", kind: "recon", agent: "recon", params: { problem: "p", components: ["c"], entry_points: ["e"], repro_cmd: "c", quantities: ["q"], unknowns: [] } }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t5a2", kind: "expectation", agent: "research", params: { log_path: "x", expected: 1, domain: "d", tol: 0.5 } }) + "\n")
   appendFileSync(prov, JSON.stringify({ ts: "t5b", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }) + "\n")
@@ -886,16 +884,4 @@ test("the framing critique must be independent (not authored by research)", () =
   const withCrit = (agent: string) => [...base, { ts: "t1", kind: "critique", agent, note: "x" }]
   expect(targetProblem(withCrit("research"), "t0")).toMatch(/independent critique/)
   expect(targetProblem(withCrit("verifier"), "t0")).toBeNull()
-})
-
-test("the frame requires a skill to have been loaded (domain skills pulled in)", () => {
-  const root = mkd(join(tmpdir(), "rh-skillgate-"))
-  writeFileSync(join(root, "x"), "1")
-  const base = baselineRecs(root, "c", [1, 1], "x").filter((r) => r.kind !== "skill")
-  const frame = { ts: "t9", kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "c", result: "1", expected: "1", log: "x" }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } }
-  const recs = [...base, { ts: "t1", kind: "lit", agent: "recon", params: { sources: ["s"], summary: "s" } }, { ts: "t3", kind: "run", log_path: "x", argv: ["c"], exit_code: 0 }, frame]
-  expect(frameProblem(recs, frame, "", root)).toMatch(/no skill loaded/)
-  expect(frameProblem([...recs, { ts: "t4", kind: "skill", agent: "research", id: "srw-api" }], frame, "", root)).toBeNull()
-  // an injected skill (research-loop) does not count
-  expect(frameProblem([...recs, { ts: "t4", kind: "skill", agent: "research", id: "research-loop" }], frame, "", root)).toMatch(/no skill loaded/)
 })
