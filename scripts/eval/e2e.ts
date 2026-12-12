@@ -115,7 +115,7 @@ async function world(root: string, cand: { a: number; b: number; dir?: string })
   // failing negative control (same command, wrong solution) + an independent cross-check on a *different* command
   const nc = await tools.run.execute({ command: "python3", args: ["bench.py", "fail"] }, c())
   const ncLog = JSON.parse(String(nc.content)).log_path
-  const xr = await tools.run.execute({ command: "python3", args: [crossPy] }, c())
+  const xr = await tools.run.execute({ command: "python3", args: [crossPy] }, c("adversary"))
   const xLog = JSON.parse(String(xr.content)).log_path
   return { tools, cfg, p, ref, repro, seedLogs, ncLog, xLog, results: [cand.a, cand.b] }
 }

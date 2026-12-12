@@ -21,6 +21,7 @@ export const INJECT_BY_AGENT: Record<string, string[]> = {
   architect: ["validation"],
   recon: ["validation"],
   checker: ["validation"],
+  adversary: ["validation"],
   verifier: ["validation"],
   critic: ["validation"],
   drafter: ["validation"],

@@ -186,9 +186,15 @@ test("research may not run an inline shell (no shell tool); a program or script 
   const denyLc = ev({ agent: "research", action: "run", resources: ["bash", "-lc", "true"] })
   hooks.evaluate(denyLc)
   expect(denyLc.effect).toBe("deny")
+  const denyPy = ev({ agent: "research", action: "run", resources: ["python3", "-c", "print(1)"] })
+  hooks.evaluate(denyPy)
+  expect(denyPy.effect).toBe("deny") // an interpreter inline command is denied too
   const ok = ev({ agent: "research", action: "run", resources: ["python3", "x.py"] })
   hooks.evaluate(ok)
   expect(ok.effect).toBeUndefined()
+  const mod = ev({ agent: "research", action: "run", resources: ["python3", "-m", "pytest"] })
+  hooks.evaluate(mod)
+  expect(mod.effect).toBeUndefined() // `-m <module>` is fine (not inline code)
   const script = ev({ agent: "research", action: "run", resources: ["bash", "ref.sh"] })
   hooks.evaluate(script)
   expect(script.effect).toBeUndefined() // a script file (a trusted baseline) is fine

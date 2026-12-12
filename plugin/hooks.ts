@@ -9,7 +9,9 @@ import { isWithinWriteRoots, writeScopeHint } from "./paths"
 export const RESEARCH_AGENTS = new Set([
   "research",
   "architect",
+  "recon",
   "checker",
+  "adversary",
   "scout",
   "recon",
   "implementer",
@@ -491,6 +493,12 @@ const DESTRUCTIVE = [
   /\b(apt|apt-get|dnf|pacman|brew|gem)\s+(install|update|upgrade)\b/i,
 ]
 
+// A `research` agent has no `shell`; running one of these *inline* (`sh -c …`,
+// `python -c …`, `node -e …`) reintroduces agent-authored code, so it is denied —
+// a script file (a subagent writes it) or `python -m <module>` is the sanctioned route.
+const SHELL_PROGRAMS = ["sh", "bash", "zsh", "dash", "ash", "ksh", "fish"]
+const INTERPRETERS = ["python", "python2", "python3", "node", "nodejs", "deno", "bun", "ruby", "perl", "php", "lua", "Rscript"]
+
 export function registerHooks(ctx: any, cfg: ResearchConfig) {
   // Deny/ask path. Runs for allow/ask decisions (an explicit deny is final).
   ctx.permission.hook("evaluate", (event: any) => {
@@ -527,7 +535,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       if (cfg.limits.requireFrame && FRAME_FIRST_AGENTS.has(agent) && !frameOk(agent, cfg.root, cfg.paths.stateDir, cfg.limits.vacuousFactor)) {
         event.effect = "deny"
         event.message =
-          "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline:{cmd,result,log},milestones,direction}}); the frame must carry those fields, with a `lit` note, a successful run whose argv matches `baseline.cmd` and whose log reports that number (numeric baseline.result), and a replicated `baseline` record (>=2 seeds) predating it (require_frame=false to skip)"
+          "no valid frame — read the literature (`scout` records a `lit` note), have `recon` record a `recon` map (its repro_cmd is baseline.cmd), predict the baseline (record an `expectation` before the run), record a `model` note, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline:{cmd,result,expected,log},milestones,alternatives,direction}}); the frame must carry those fields, with a `lit` note, a `recon` map, a `model` note, a pre-run `expectation` matching the log, a successful run whose argv matches `baseline.cmd` and whose log reports that number (numeric baseline.result), and a replicated `baseline` record (>=2 seeds) predating it (require_frame=false to skip)"
         return
       }
       // Target signed off: a critique of the framing and a user target-confirm
@@ -562,17 +570,17 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       return
     }
 
-    // `research` has no `shell`; a shell *inline* command (`run sh -c …`) reintroduces
-    // shell semantics (chaining, redirection, heredocs), so steer it to argv of the
-    // program. Running a shell *script file* (`run bash ref.sh`) is fine — and is often
-    // the task's trusted baseline — so only deny when a `-c`-style flag is present.
+    // `research` has no `shell`; an inline command (`run sh -c …`, `run python -c …`)
+    // reintroduces agent-authored code, so steer it to argv of the program or a script
+    // file. Running a shell *script file* (`run bash ref.sh`) and `python -m <module>`
+    // are fine, so only deny when a `-c`/`-e` inline flag is present.
     if (event.action === "run" && agent === "research" && resources.length) {
       const prog = resources[0].split("/").pop() ?? resources[0]
-      const inline = resources.slice(1).some((a) => /^-[A-Za-z]*c$/.test(a))
-      if (["sh", "bash", "zsh", "dash", "ash"].includes(prog) && inline) {
+      const inline = resources.slice(1).some((a) => /^-[A-Za-z]*[ce]$/.test(a))
+      if ((SHELL_PROGRAMS.includes(prog) || INTERPRETERS.includes(prog)) && inline) {
         event.effect = "deny"
         event.message =
-          "`research` runs programs directly (no `shell`): `run sh -c …` is an inline shell — run the program with argv, or `run bash <script>.sh` (a script file)"
+          "`research` runs programs directly (no `shell`): an inline `-c`/`-e` command reintroduces agent-authored code — run a script file (a subagent writes it), or `python -m <module>`; a plain `run bash <script>.sh` is fine"
         return
       }
     }

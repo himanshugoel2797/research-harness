@@ -540,6 +540,8 @@ function oracleGate(
   if (!producedLogs.has(resolve(cfg.root, cc))) return { problem: "cross_check_log must be a produced run log", ctx: null }
   const ccRun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, cc))
   if (!ccRun) return { problem: "cross_check_log must be produced by a run/run_tests record (so the independent-check checks fire)", ctx: null }
+  if (ccRun.agent && ["implementer", "checker", "verifier"].includes(ccRun.agent))
+    return { problem: "the independent cross-check must be produced by a *different* role (`adversary`) — not the implementer/checker/verifier", ctx: null }
   if (ccRun.tree_hash && ccRun.tree_hash !== cur) return { problem: "stale cross-check: it ran on a different tree", ctx: null }
   if (argvMatches(cand.params.cmd, ccRun.argv)) return { problem: "cross_check_log must be a *different* command than the oracle (an independent method)", ctx: null }
   if (!spec.params.allow_relay && cmdRelaysValue(ccRun.argv.join(" "), [mean]))

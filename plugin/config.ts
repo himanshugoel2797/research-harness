@@ -50,6 +50,7 @@ export const DEFAULT_STEPS: Record<string, number> = {
   architect: 30,
   recon: 40,
   checker: 50,
+  adversary: 40,
   scout: 30,
   implementer: 50,
   verifier: 60,

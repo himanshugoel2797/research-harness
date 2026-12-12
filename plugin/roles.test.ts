@@ -34,6 +34,9 @@ test("verifier has no edit; research has no edit and no shell", () => {
   expect(actions("recon").has("edit")).toBe(true)
   expect(actions("recon").has("run")).toBe(false)
   expect(actions("recon").has("shell")).toBe(false)
+  // the adversary is an independent writer (the cross-check)
+  expect(actions("adversary").has("edit")).toBe(true)
+  expect(actions("adversary").has("run")).toBe(true)
 })
 
 test("SRW pack is domain; detection finds a srwpy dir", () => {
