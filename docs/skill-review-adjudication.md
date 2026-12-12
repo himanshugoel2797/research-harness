@@ -189,3 +189,28 @@ then iterated the fix to agreement. Landed:
 
 `validate` OK, 194 tests, eval 4/4. The re-run of the study is the field test.
 
+
+**Later still: R12 — strip the harness (the mirror-task run exposed the plumbing as the cost).**
+After a full field run of the mirror task, the defects were overwhelmingly *plumbing* (not
+science): the treeHash whole-tree staleness made the checker re-run the entire oracle three
+times for adding a test script; the property model was one-sided so an exponent of −0.6 "passed"
+a spec that said "≈2"; the orchestrator had to re-task the implementer to emit the oracle's
+required property lines; env setup was frame-gated (a bootstrap circularity); the record schema
+was undiscoverable. The method held up; the plumbing was the tax. Landed (commit `d658394`):
+
+- **10 agents → 4.** `research` (primary) frames, specs, orchestrates, writes the report;
+  `recon` merges scout+explore (literature **and** system map, one shot); `implementer` writes
+  the solution **and the oracle**; `verifier` merges checker+adversary+critic (independent
+  re-run + different-method cross-check + falsify + verdict). Deleted architect/scout/checker/
+  adversary/critic/drafter.
+- **`research` gets `edit`/`write`/`shell`.** No more "every write is a subagent"; the
+  env-setup circularity is gone (it was the *implementer* being frame-gated). The frame/spec/
+  confirm write-gate now applies to subagents only; `recon` is exempt (authors the reproduction).
+- **treeHash staleness → containment.** A run is stale only if a file it recorded changed or
+  vanished; **adding** a file is free (`exec.treeManifest`/`treeStale`, a `tree_files` manifest
+  on records). Kills the re-run cascade.
+- **Inline `-c`/`-e` allowed again** (drop the run-shell deny).
+- **Two-sided properties** `{name,target,tol}` so a target property can fail; `record` kind
+  whitelist; the implementer self-checks the spec's Definition of done before finishing.
+
+`validate` OK, 199 tests, build OK, eval 4/4.
