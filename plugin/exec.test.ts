@@ -211,6 +211,22 @@ test("treeManifest keeps a symlinked subtree and does not loop on a self-referen
   expect(Object.keys(m)).toContain("sl/f.txt")
 })
 
+test("treeStale: adding a symlink to an existing dir is not stale (no key move)", () => {
+  const root = mkd(join(tmpdir(), "rh-symstale-"))
+  const g = (a: string) => Bun.spawnSync(["git", "-C", root, ...a.split(" ")])
+  g("init -q")
+  g("config user.email a@b")
+  g("config user.name t")
+  writeFileSync(join(root, "a.txt"), "1")
+  g("add -A")
+  g("commit -qm x")
+  mkdirSync(join(root, "sub"))
+  writeFileSync(join(root, "sub", "f.txt"), "1")
+  const rec = { tree_files: treeManifest(root) }
+  symlinkSync(join(root, "sub"), join(root, "sl")) // a NEW symlink to an existing dir
+  expect(treeStale(rec, root)).toBe(false) // keys must not move
+})
+
 test("execCapture timeout kills the process group (grandchild holding pipes)", async () => {
   const dir = mkd(join(tmpdir(), "rh-to-"))
   const t = Date.now()

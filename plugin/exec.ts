@@ -322,7 +322,11 @@ export function treeManifest(root: string, opts: { stateDir?: string; treeSkip?:
   const treeSkip = opts.treeSkip ?? []
   const patterns = [...TREE_SKIP, opts.stateDir ?? ".research", ...treeSkip]
   const out: Record<string, string> = {}
-  const seen = new Set<string>() // realpath guard: symlink cycles / repeated dirs
+  // A *recursion-stack* realpath guard (descend/leave), not a global set: a directory
+  // reachable by two paths (e.g. a real dir and a symlink to it) must emit keys under
+  // BOTH prefixes — otherwise adding a symlink moves the keys and reads as stale — while
+  // an ancestor cycle (a symlink to a parent) is still cut.
+  const stack = new Set<string>()
   const real = (dir: string) => {
     try {
       return realpathSync(dir)
@@ -343,12 +347,13 @@ export function treeManifest(root: string, opts: { stateDir?: string; treeSkip?:
   }
   const walkFs = (dir: string, base: string) => {
     const rp = real(dir)
-    if (seen.has(rp)) return
-    seen.add(rp)
+    if (stack.has(rp)) return
+    stack.add(rp)
     let entries
     try {
       entries = readdirSync(dir, { withFileTypes: true })
     } catch {
+      stack.delete(rp)
       return
     }
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
@@ -363,17 +368,18 @@ export function treeManifest(root: string, opts: { stateDir?: string; treeSkip?:
         } catch {}
       }
     }
+    stack.delete(rp)
   }
   // In a repo, git lists tracked + untracked-but-not-ignored files (so a gitignored
-  // env/ or run-output dir stays out), and shows a nested repo as one directory entry
-  // — which we recurse into, so edits inside a clone still register. A symlinked dir
-  // that is not itself a repo falls back to a filesystem walk.
+  // env/ or run-output dir stays out), and shows a nested repo (or symlinked dir) as one
+  // directory entry — which we recurse into, so edits inside a clone still register.
   const walkRepo = (dir: string, base: string) => {
     const rp = real(dir)
-    if (seen.has(rp)) return
-    seen.add(rp)
+    if (stack.has(rp)) return
+    stack.add(rp)
     const list = git(dir, ["ls-files", "-co", "--exclude-standard", "-z"]).out.split("\0").filter(Boolean)
-    for (const relp of list) {
+    for (const raw of list) {
+      const relp = raw.replace(/\/+$/, "") // git lists untracked dirs with a trailing "/"
       const child = base ? base + "/" + relp : relp
       if (isSkipped(child, patterns)) continue
       const full = join(dir, relp)
@@ -392,6 +398,7 @@ export function treeManifest(root: string, opts: { stateDir?: string; treeSkip?:
         } catch {}
       }
     }
+    stack.delete(rp)
   }
   if (isGitRepo(root)) walkRepo(root, "")
   else walkFs(root, "")

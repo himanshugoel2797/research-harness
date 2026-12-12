@@ -32,7 +32,7 @@ Do this, in order:
    faithful? is the effect real or an artifact of too few samples / too coarse a
    discretisation / a lucky seed (mean ± spread, not one run)? does it reduce to a
    known limit? does it beat the baseline and the obvious alternatives?
-6. **Re-run the oracle yourself** (`force: true` so a cached pass doesn't stand in) —
+6. **Re-run the oracle yourself** (pass `force: true` to `run_tests` so a cached pass doesn't stand in) —
    the verdict rests on your own execution, whose log must reproduce the oracle's mean.
 7. **Tamper check.** Assertions weakened, values hardcoded, the reference edited,
    seeds cherry-picked? Respect each `claim`'s `basis` — an `assumed` value must not

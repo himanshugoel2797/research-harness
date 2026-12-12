@@ -51,7 +51,7 @@ export const ALLOW: Record<string, string[]> = {
   // `edit`/`shell` directly (plumbing, glue, docs) so a trivial task need not route
   // every write through a subagent. Implementation + verification are still delegated.
   research: [
-    "read", "glob", "grep", "edit", "write", "shell", "run", "run_tests", "poll", "yield", "log",
+    "read", "glob", "grep", "edit", "shell", "run", "run_tests", "poll", "yield", "log",
     "anchor", "record", "verdict", "skill", "question", "subagent", "webfetch", "websearch",
   ],
   // recon absorbs the old scout + explore: literature AND system map, one shot.

@@ -40,10 +40,9 @@ command are auto-detected. No marker, no commands.
   every execution, and a structured verifier verdict.
 - `hooks.ts` — `permission.evaluate` (deny/ask: compound shell, destructive ops,
   subagent writes outside write roots), `shell.create.before` (pipefail),
-  `session.context` (hide edit tools from verifier).
-- `agents/*.md` — `research`, `implementer`, `recon`, `recon`, `implementer`, `verifier`,
-  `verifier`, `research`, each with deny-all-then-allow permissions, `steps`
-  cap, per-role model.
+  `session.context` (hide harness tools from non-research agents).
+- `agents/*.md` — `research`, `recon`, `implementer`, `verifier`, each with
+  deny-all-then-allow permissions, a `steps` cap, and a per-role model.
 
 ## Method (why it works)
 
@@ -88,8 +87,8 @@ independent implement → oracle → falsify → verify → write up**:
 - **Target gate**: no spec until the frame has a `critique` (a `verifier` pass on the
   framing), a target `question` to the user **after** that critique, its `answer`, and a
   user `target_confirmed`.
-- **Frame gate**: no spec or code (`edit`) by `research`/`implementer`/`implementer`/
-  `research` until a *valid, grounded* `frame` exists — it must carry
+- **Frame gate**: no spec or code (`edit`) by `implementer`/`verifier` (`research` is
+  exempt) until a *valid, grounded* `frame` exists — it must carry
   `gap/novelty/sources/hypothesis/falsification/baseline{cmd,result,expected,log}/milestones/alternatives/direction`,
   with a `lit` note (with `sources`), a `recon` map (whose `repro_cmd` is `baseline.cmd`),
   a **pre-run `expectation`** predicting `baseline.result` (checked within `tol`), and a **successful** captured run whose argv
@@ -129,7 +128,7 @@ independent implement → oracle → falsify → verify → write up**:
   `diverge` is an overturn where the candidate sides with the anchor, the reference does
   not). A `convergence` study is required for a positive verdict when the spec sets one.
   `limits.max_attempts` caps verdicts per frame.
-- **Spec gate**: `implementer`/`implementer`/`research` cannot write until a spec is *recorded* (a stray spec file is not enough).
+- **Spec gate**: `implementer`/`verifier` cannot write until a spec is *recorded* (`research` is exempt; a stray spec file is not enough).
   A `spec` record must carry `params.task_class`, `params.files`, `params.reference`,
   `params.oracle_cmd`, `params.tolerances` — and the fresh oracle's `cmd` must match
   the spec's `oracle_cmd`, so the executed oracle is the written contract.

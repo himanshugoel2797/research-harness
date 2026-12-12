@@ -126,9 +126,8 @@ The oracle has two parts — a reference comparison and property checks:
 - **bias** — a randomized method must converge to truth under repetition and buy
   accuracy at equal cost.
 
-`research` writes the spec; `implementer` derives the method from it; `implementer`
-builds the oracle; `verifier` falsifies and demands an independent cross-check;
-`verifier` judges. (Roles are a convention, not enforced — see Agents.)
+`research` writes the spec; `implementer` derives the method from it **and** builds the
+oracle; `verifier` independently re-runs, cross-checks, falsifies, and judges.
 
 ### Side effects
 
@@ -191,7 +190,7 @@ idle without one).
 ```
 
 Same loop, inside `examples/quad/`: a spec with a style anchor (`scripts/fib.py`);
-`implementer` writes the oracle (`pytest tests/test_quad.py`); `implementer` implements;
+`implementer` implements **and** writes the oracle (`pytest tests/test_quad.py`);
 `verifier` ends `VERDICT: PASS`. *(The sample is three files: `scripts/fib.py` the
 anchor, `scripts/quad.py` the target, `tests/test_quad.py` the oracle.)*
 
@@ -220,7 +219,7 @@ attempt at the same task: reading it leaks the method.)*
 ```
 > Use the recon subagent to survey the prior art and cite sources.
 > Use the verifier subagent to attack this claim: "<claim>".
-> Use the research subagent to write docs/writeup.md from the recorded runs.
+> Use `research` (the primary) to write docs/writeup.md from the recorded runs.
 ```
 
 ### Steering

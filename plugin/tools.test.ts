@@ -66,13 +66,13 @@ function addBaseline(p: string, root: string, cmd: string, results: number[]) {
 }
 
 /** A failing control run + an independent cross-check run (a different command). */
-function addControl(p: string, root: string) {
+function addControl(p: string, root: string, ccAgent?: string) {
   const lp = join(root, "control.log")
   writeFileSync(lp, "ORACLE: FAIL")
   appendFileSync(p, JSON.stringify({ kind: "run", log_path: lp, argv: ["true"], exit_code: 1 }) + "\n")
   const xp = join(root, "cross.log")
   writeFileSync(xp, "cross 1.0")
-  appendFileSync(p, JSON.stringify({ kind: "run", log_path: xp, argv: ["cross.py"], exit_code: 0 }) + "\n")
+  appendFileSync(p, JSON.stringify({ kind: "run", log_path: xp, argv: ["cross.py"], exit_code: 0, agent: ccAgent }) + "\n")
   return lp
 }
 
@@ -618,6 +618,29 @@ test("adding a NEW file does not make the oracle stale (containment)", async () 
   await expect(
     tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }, c()),
   ).resolves.toBeDefined()
+})
+
+test("the cross-check must come from a different role than the oracle author", async () => {
+  const root = mkd(join(tmpdir(), "rh-ccrole-"))
+  const { tools, cfg } = setup(root)
+  const p = statePaths(cfg).provPath
+  mkdirSync(join(root, ".research", "prov"), { recursive: true })
+  addSpec(p, root)
+  writeFileSync(join(root, "f.log"), "1.0")
+  writeFileSync(join(root, "a.log"), "2.0")
+  writeFileSync(join(root, "b.log"), "2.0")
+  const w = (rec: any) => appendFileSync(p, JSON.stringify(rec) + "\n")
+  w({ kind: "lit", agent: "recon", params: { sources: ["s"], summary: "s" } })
+  addBaseline(p, root, "true", [1.0, 1.0])
+  w({ kind: "run", log_path: join(root, "f.log"), argv: ["true"], exit_code: 0 })
+  w({ kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: "true", result: "1.0", expected: "1.0", log: join(root, "f.log") }, milestones: ["m"], alternatives: ["a", "b"], direction: "higher" } })
+  for (const f of ["a", "b"]) w({ kind: "run", log_path: join(root, `${f}.log`), argv: ["true", f], exit_code: 0 })
+  addControl(p, root, "implementer") // cross-check authored by the same role as the oracle
+  await tools.record.execute({ kind: "oracle", params: { cmd: "true", reference: join(root, "ref.py"), seeds: [1, 2], results: [2.0, 2.0], logs: [join(root, "a.log"), join(root, "b.log")], reference_results: [2.0, 2.0], reference_logs: refRuns(statePaths(cfg).provPath, root, [2.0, 2.0]), tolerance: 0.01 } }, c("implementer"))
+  verifierRerun(p, root)
+  await expect(
+    tools.verdict.execute({ pass: true, claim: "supported", oracle_log: join(root, "a.log"), negative_control_log: join(root, "control.log"), cross_check_log: join(root, "cross.log"), attest: ATT }, c()),
+  ).rejects.toThrow(/different.*role/)
 })
 
 test("record({kind:'verdict'}) clears the same gate (no bypass)", async () => {

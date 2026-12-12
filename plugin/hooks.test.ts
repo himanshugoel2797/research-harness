@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { ResearchConfig } from "./config"
-import { argvMatches, isDoneVerdict, logConfirms, logHasNumber, logHasNumberWithin, registerHooks } from "./hooks"
+import { argvMatches, isDoneVerdict, logConfirms, logHasNumber, logHasNumberWithin, registerHooks, targetProblem } from "./hooks"
 
 const dirs: string[] = []
 const mkd = (p: string) => {
@@ -872,4 +872,16 @@ test("the frame needs a recon map and a pre-run baseline prediction", () => {
   expect(gate()).toBe("deny") // no recon map
   write([lit, ...recs.filter((r) => r.kind !== "expectation"), run, frame])
   expect(gate()).toBe("deny") // baseline not predicted
+})
+
+test("the framing critique must be independent (not authored by research)", () => {
+  const base = [
+    { ts: "t0", kind: "frame" },
+    { ts: "t2", kind: "question", agent: "research", text: "target?" },
+    { ts: "t3", kind: "answer", via: "tool", agent: "research", text: "yes" },
+    { ts: "t4", kind: "target_confirmed", agent: "research" },
+  ]
+  const withCrit = (agent: string) => [...base, { ts: "t1", kind: "critique", agent, note: "x" }]
+  expect(targetProblem(withCrit("research"), "t0")).toMatch(/independent critique/)
+  expect(targetProblem(withCrit("verifier"), "t0")).toBeNull()
 })
