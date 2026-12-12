@@ -66,6 +66,14 @@ test("registerSkills lists every skill for an SRW project (autoinvoke true)", as
   expect(added.map((s) => s.id)).toContain("srw-propagation")
 })
 
+test("with no skill_packs, domain skills are listed even for a not-yet-SRW root (clone-later)", async () => {
+  const added: any[] = []
+  const ctx = { skill: { transform: (f: Function) => f({ add: (s: any) => added.push(s) }) } }
+  await registerSkills(ctx, { root: "/tmp" })
+  // detection at load would miss srwpy the agent clones during the session, so list them
+  expect(added.map((s) => s.id)).toContain("srw-propagation")
+})
+
 test("a non-SRW project registers only the core skills", async () => {
   const added: any[] = []
   const ctx = { skill: { transform: (f: Function) => f({ add: (s: any) => added.push(s) }) } }

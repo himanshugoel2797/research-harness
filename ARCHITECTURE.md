@@ -75,7 +75,8 @@ independent implement → oracle → falsify → verify → write up**:
   attempt's diagnosis feeds the next attempt.
 - `skills/*/SKILL.md` — **core** (`research-loop`, `validation`, `paper-drafting`,
   `literature`, `research-config`) always; the **SRW pack** (`srw-*`, `run-diff`,
-  `skill-maintenance`) only when the project looks SRW or `skill_packs:["srw"]`.
+  `skill-maintenance`) listed by default (a repo cloned mid-session still gets them);
+  `skill_packs: []` hides them.
 
 ## Enforcement details
 

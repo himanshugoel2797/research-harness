@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 
-import { DOMAIN_SKILLS, looksLikeSrw } from "./roles"
+import { DOMAIN_SKILLS } from "./roles"
 
 const HERE = import.meta.dir
 const SKILLS_DIR = join(HERE, "skills")
@@ -53,7 +53,11 @@ export function injectedSkillBodies(agentID = "research"): string {
 
 export async function registerSkills(ctx: any, cfg: any): Promise<void> {
   if (!existsSync(SKILLS_DIR)) return
-  const includeDomain = cfg.skillPacks ? cfg.skillPacks.includes("srw") : looksLikeSrw(cfg.root)
+  // List domain skills by default: registration is list-only (the body loads on a
+  // `skill` call), so it is cheap — and detection at plugin load misses a repo the
+  // agent clones *during* the session (srwpy does not exist yet). `skill_packs:[]`
+  // hides them; `["srw"]` forces them.
+  const includeDomain = cfg.skillPacks ? cfg.skillPacks.includes("srw") : true
   await ctx.skill.transform((editor: any) => {
     for (const dir of readdirSync(SKILLS_DIR)) {
       if (DOMAIN_SKILLS.has(dir) && !includeDomain) continue

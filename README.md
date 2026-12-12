@@ -261,8 +261,8 @@ excepted, and `run`/`shell` can still write anywhere).
 
 **Core** (always): `research-loop` (the loop), `validation` (how to validate),
 `paper-drafting` (the write-up), `literature` (sourcing), `research-config` (the
-options). **SRW pack** (registered only when the project looks SRW —
-`srwpy` in the files or dependencies — or `skill_packs: ["srw"]`): `srw-api`, `srw-scripting`,
+options). **SRW pack** (listed by default — registration is list-only and cheap, so a repo
+the agent *clones* mid-session still gets them; `skill_packs: []` hides them): `srw-api`, `srw-scripting`,
 `srw-conventions`, `srw-build`, `srw-propagation`, `srw-tuning`, `srw-analysis`,
 `run-diff`, `skill-maintenance`. Skills are advertised and load on demand
 (`research-loop` and `validation` load automatically).
@@ -315,7 +315,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "subagent_steps": { "implementer": 40 }, // per-role step cap
         "write_roots": [],                     // extra writable paths outside the project
         "role_write_roots": { "checker": ["tests"] }, // pin a role's writes (recon defaults to ["repro"])
-        "skill_packs": ["srw"],                // else auto-detected
+        "skill_packs": ["srw"],                // else all packs listed
         "state_dir": ".research",              // harness state (git-ignored)
         "tree_skip": ["**/__logs__"],          // glob patterns excluded from the tree hash — output a run writes into the tree
         "max_test_runs_per_task": 12,          // run_tests cap per task

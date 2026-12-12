@@ -52,6 +52,10 @@ agent carries a condensed copy.
 - **Consolidate; don't flail.** Prefer one principled driver over many ad-hoc probes;
   retire superseded ones. Many near-duplicate scripts is a symptom — have a subagent write
   the driver; don't hand-roll throwaway files.
+- **Waiting is free — don't busy-poll.** Subagents run in the background; after spawning
+  one, **end your turn with a message that has no tool call** — you will be re-invoked when
+  it finishes. Don't `tail`/`ls` in a loop, and don't re-spawn a subagent that is still
+  running. Trust the `record`ed artifact; re-run only if the plan changed.
 - **Cautious claims.** Tag each claim with
   `record({kind:"claim", params:{text, basis:"derived"|"assumed"|"measured"}})` — the
   carrier the drafter and verifier read. Don't assert a mechanism you have not tested;

@@ -49,8 +49,8 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
 - `role_write_roots` — per-role override of `write_roots` (e.g. hold the oracle to
   `tests/`). Defaults to `{ "recon": ["repro"] }` (recon may only author the
   reproduction); set another key to extend.
-- `skill_packs` — skill packs to register (e.g. `["srw"]`). Unset = auto-detect
-  (SRW pack on when the project looks SRW); `[]` = core only.
+- `skill_packs` — skill packs to register (e.g. `["srw"]`). Unset = list all packs
+  (cheap, and a repo the agent clones mid-session still gets them); `[]` = core only.
 - `state_dir` — logs, cache, provenance (git-ignored). Default `.research`.
 - `tree_skip` — globs (root-relative) excluded from the tree hash, so a run that writes
   transient outputs does not invalidate the tree it just proved.
