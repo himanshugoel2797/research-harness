@@ -1,7 +1,7 @@
 // Process execution with guaranteed full-log capture. argv only; never a pipe.
 
 import { createHash } from "node:crypto"
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, existsSync } from "node:fs"
+import { mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync, existsSync } from "node:fs"
 import { join, dirname, resolve } from "node:path"
 
 export function shq(s: string): string {
@@ -322,11 +322,29 @@ export function treeManifest(root: string, opts: { stateDir?: string; treeSkip?:
   const treeSkip = opts.treeSkip ?? []
   const patterns = [...TREE_SKIP, opts.stateDir ?? ".research", ...treeSkip]
   const out: Record<string, string> = {}
+  const seen = new Set<string>() // realpath guard: symlink cycles / repeated dirs
+  const real = (dir: string) => {
+    try {
+      return realpathSync(dir)
+    } catch {
+      return dir
+    }
+  }
+  // Content hash for small files (so a same-size/same-mtime edit is caught); a
+  // size:mtime stamp for large ones (cheap, and mtime is fine at that scale).
   const dig = (full: string) => {
     const st = statSync(full)
-    return `${st.size}:${st.mtimeMs}`
+    if (st.size <= 65536) {
+      try {
+        return "c:" + createHash("sha1").update(readFileSync(full)).digest("hex").slice(0, 16)
+      } catch {}
+    }
+    return `m:${st.size}:${st.mtimeMs}`
   }
   const walkFs = (dir: string, base: string) => {
+    const rp = real(dir)
+    if (seen.has(rp)) return
+    seen.add(rp)
     let entries
     try {
       entries = readdirSync(dir, { withFileTypes: true })
@@ -348,8 +366,12 @@ export function treeManifest(root: string, opts: { stateDir?: string; treeSkip?:
   }
   // In a repo, git lists tracked + untracked-but-not-ignored files (so a gitignored
   // env/ or run-output dir stays out), and shows a nested repo as one directory entry
-  // — which we recurse into, so edits inside a clone still register.
+  // — which we recurse into, so edits inside a clone still register. A symlinked dir
+  // that is not itself a repo falls back to a filesystem walk.
   const walkRepo = (dir: string, base: string) => {
+    const rp = real(dir)
+    if (seen.has(rp)) return
+    seen.add(rp)
     const list = git(dir, ["ls-files", "-co", "--exclude-standard", "-z"]).out.split("\0").filter(Boolean)
     for (const relp of list) {
       const child = base ? base + "/" + relp : relp
@@ -361,8 +383,10 @@ export function treeManifest(root: string, opts: { stateDir?: string; treeSkip?:
       } catch {
         continue
       }
-      if (st.isDirectory()) walkRepo(full, child)
-      else if (st.isFile()) {
+      if (st.isDirectory()) {
+        if (isGitRepo(full)) walkRepo(full, child)
+        else walkFs(full, child)
+      } else if (st.isFile()) {
         try {
           out[child] = dig(full)
         } catch {}
@@ -374,12 +398,16 @@ export function treeManifest(root: string, opts: { stateDir?: string; treeSkip?:
   return out
 }
 
-/** Is `rec` stale against the current tree? True when any file listed in the
- *  record's `tree_files` manifest has changed or been removed. Additions are free. */
+/** Is `rec` stale against the current tree? Containment: true when any file the
+ *  record's `tree_files` manifest lists has changed or been removed. Additions are
+ *  free. A record with no manifest falls back to the whole-tree hash (never fail-open). */
 export function treeStale(rec: any, root: string, opts: { stateDir?: string; treeSkip?: string[] } = {}): boolean {
   const recorded = rec?.tree_files
-  if (!recorded || typeof recorded !== "object") return false
-  const cur = treeManifest(root, opts)
-  for (const k of Object.keys(recorded)) if (cur[k] !== recorded[k]) return true
+  if (recorded && typeof recorded === "object") {
+    const cur = treeManifest(root, opts)
+    for (const k of Object.keys(recorded)) if (cur[k] !== recorded[k]) return true
+    return false
+  }
+  if (rec?.tree_hash) return rec.tree_hash !== treeHash(root, opts)
   return false
 }

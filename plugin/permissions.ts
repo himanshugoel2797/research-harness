@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs"
 import { isAbsolute, relative, resolve, sep } from "node:path"
 
 import type { ResearchConfig } from "./config"
-import { treeHash } from "./exec"
+import { treeStale } from "./exec"
 import { hasOpenQuery, isDoneVerdict, RESEARCH_AGENTS } from "./hooks"
 import { SPAWNABLE } from "./roles"
 import { statePaths } from "./tools"
@@ -135,7 +135,6 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
           .map((r) => String(r.ts ?? ""))
           .sort()
         const worked = workTs.length > 0
-        const current = worked ? treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip }) : ""
         // Task-scoped: only a done verdict after the last spec counts, so a prior
         // task's verdict doesn't silence this one.
         const lastSpec = recs
@@ -145,7 +144,11 @@ export function registerCompletionGate(ctx: any, cfg: ResearchConfig) {
           .at(-1) ?? ""
         const lastPass = passTs.at(-1) ?? ""
         const treeMatch = recs.some(
-          (r) => isDoneVerdict(r) && r.tree_hash === current && String(r.ts ?? "") >= lastSpec,
+          (r) =>
+            isDoneVerdict(r) &&
+            (r.tree_files || r.tree_hash) &&
+            !treeStale(r, cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip }) &&
+            String(r.ts ?? "") >= lastSpec,
         )
         const passed =
           treeMatch ||

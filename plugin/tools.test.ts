@@ -2307,6 +2307,16 @@ test("a resource property needs a baseline, and a tight max with a baseline is n
   await expect(spec([{ name: "mem", max: 100, baseline: 1000 }])).resolves.toBeDefined()
 })
 
+test("a two-sided property {name,target,tol} is accepted (numeric and resource)", async () => {
+  const root = mkd(join(tmpdir(), "rh-prop2-"))
+  const { tools, cfg } = setup(root)
+  addSignoff(statePaths(cfg).provPath)
+  const spec = (task: string, props: any) => tools.record.execute({ kind: "spec", params: { task_class: task, files: ["x"], reference: "r", oracle_cmd: "true", tolerances: 1, min_effect: 0.1, anchor_exempt: { reason: "t" }, properties: props } }, c("research"))
+  await expect(spec("numeric", [{ name: "exponent", target: 2, tol: 0.5 }])).resolves.toBeDefined()
+  await expect(spec("resource", [{ name: "exponent", target: 2, tol: 0.5 }])).resolves.toBeDefined()
+  await expect(spec("numeric", [{ name: "bad", target: 2 }])).rejects.toThrow(/properties/)
+})
+
 test("yield blocks for the requested time and reports no change", async () => {
   const root = mkd(join(tmpdir(), "rh-yield-"))
   const { tools } = setup(root)

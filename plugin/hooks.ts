@@ -44,8 +44,7 @@ export const lastTs = (recs: any[], pred: (r: any) => boolean) =>
 
 /**
  * Is there a spec *recorded* for the current task? A spec file alone (e.g. a stray
- * `specs/notes.md`) does not open the code gate for other roles — the architect must
- * `record({kind:"spec"})`. (The drafter, which runs after verify, may use `hasSpec`.)
+ * `specs/notes.md`) does not open the code gate — `research` must `record({kind:"spec"})`.
  */
 function hasCurrentSpec(root: string, stateDir: string): boolean {
   const recs = readProv(root, stateDir)
@@ -346,9 +345,9 @@ function briefProblem(recs: any[], frame: any, afterTs: string): string | null {
  *  to the user after it, the user's `target_confirmed`, and an answer to that question. */
 export function targetProblem(recs: any[], frameTs: string): string | null {
   const ts = (r: any) => String(r.ts ?? "")
-  const crit = recs.filter((r) => r.kind === "critique" && ts(r) >= frameTs && (r.note || (r.params && Object.keys(r.params).length)))
+  const crit = recs.filter((r) => r.kind === "critique" && (!r.agent || r.agent !== "research") && ts(r) >= frameTs && (r.note || (r.params && Object.keys(r.params).length)))
   if (!crit.length)
-    return "no critique of the framing — have a subagent attack the target (right problem? right baseline? best alternative?) and record({kind:'critique', note})"
+    return "no independent critique of the framing — have a subagent (`verifier`) attack the target (right problem? right baseline? best alternative?) and record({kind:'critique', note})"
   const critTs = crit.map(ts).sort().at(-1)!
   const tq = recs.filter((r) => questionOk(r) && ts(r) >= critTs).map(ts).sort()[0]
   if (tq === undefined) return "the target was never put to the user — ask (`question`) after the critique"
@@ -411,12 +410,6 @@ function frameAfter(recs: any[], afterTs: string, root: string, vacFactor = 1e7)
   return recs.some((r) => r.kind === "frame" && ts(r) >= afterTs && frameProblem(recs, r, afterTs, root, vacFactor) === null)
 }
 
-/** Any grounded frame (even one spent by a refutation — the drafter may write up a
- *  negative result). */
-function hasFrame(root: string, stateDir: string, vacFactor = 1e7): boolean {
-  const recs = readProv(root, stateDir)
-  return recs.some((r) => r.kind === "frame" && frameProblem(recs, r, "", root, vacFactor) === null)
-}
 function hasCurrentFrame(root: string, stateDir: string, vacFactor = 1e7): boolean {
   const recs = readProv(root, stateDir)
   return frameAfter(recs, lastDone(recs), root, vacFactor)
@@ -431,38 +424,6 @@ function hasConfirmed(root: string, stateDir: string): boolean {
   const lastSpec = lastTs(recs, (r) => r.kind === "spec")
   if (!lastSpec) return false
   return lastTs(recs, (r) => r.kind === "confirmed") >= lastSpec
-}
-
-/**
- * Is there a task spec? True when the architect *recorded* one (`kind:"spec"`), or
- * there is a `*.md|txt|rst|adoc` file named `*spec*` / under a `spec(s)/` dir.
- * Deliberately NOT any `design.md`/`plan.md` (so e.g. `docs/design-notes.md`
- * doesn't silently open the gate).
- */
-function hasSpec(root: string, stateDir: string, maxDepth = 3): boolean {
-  for (const r of readProv(root, stateDir)) {
-    if (r.kind === "spec") return true // trusted
-  }
-  const skip = new Set([stateDir, ".git", "node_modules", "__pycache__", ".pytest_cache", ".venv", ".env", "venv"])
-  const walk = (dir: string, depth: number, inSpecDir: boolean): boolean => {
-    let entries
-    try {
-      entries = readdirSync(dir, { withFileTypes: true })
-    } catch {
-      return false
-    }
-    for (const e of entries) {
-      if (e.isDirectory()) {
-        if (skip.has(e.name)) continue
-        const spec = inSpecDir || /^specs?$/i.test(e.name)
-        if (depth < maxDepth && walk(join(dir, e.name), depth + 1, spec)) return true
-      } else if (e.isFile() && /\.(md|txt|rst|adoc)$/i.test(e.name) && (inSpecDir || SPEC_NAME.test(e.name))) {
-        return true
-      }
-    }
-    return false
-  }
-  return walk(root, 0, false)
 }
 
 /** Does a path look like a spec file (so it may be written before a spec exists)? */

@@ -20,7 +20,11 @@ const RECORD_KINDS = new Set([
   "brief", "recon", "model", "expectation", "baseline", "frame", "critique", "spec",
   "anchor", "ref_source", "oracle", "prediction", "fit", "convergence", "verdict",
   "confirmed", "target_confirmed", "lit", "claim", "note",
+  "run", "run_tests", "shell", // normally written by the tools, but allowed here too
 ])
+
+/** Kinds whose records are compared for staleness → they carry a `tree_files` manifest. */
+const STAMPED_KINDS = new Set(["run", "run_tests", "oracle", "anchor", "ref_source", "verdict"])
 
 /** The working-tree options (state dir + skips) for hashing/manifest. */
 const treeOpts = (cfg: ResearchConfig) => ({ stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip })
@@ -28,12 +32,6 @@ const treeOpts = (cfg: ResearchConfig) => ({ stateDir: cfg.paths.stateDir, treeS
 /** Is `rec` stale against the *current* tree? Containment: a recorded file changed
  *  or vanished. Adding a new file does NOT invalidate (see `exec.treeStale`). */
 const stale = (rec: any, cfg: ResearchConfig) => treeStale(rec, cfg.root, treeOpts(cfg))
-
-/** Stamp a record with the current tree hash + containment manifest. */
-const treeStamp = (cfg: ResearchConfig) => ({
-  tree_hash: treeHash(cfg.root, treeOpts(cfg)),
-  tree_files: treeManifest(cfg.root, treeOpts(cfg)),
-})
 
 export function statePaths(cfg: ResearchConfig) {
   const state = join(cfg.root, cfg.paths.stateDir)
@@ -560,10 +558,8 @@ function oracleGate(
   if (!producedLogs.has(resolve(cfg.root, cc))) return { problem: "cross_check_log must be a produced run log", ctx: null }
   const ccRun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, cc))
   if (!ccRun) return { problem: "cross_check_log must be produced by a run/run_tests record (so the independent-check checks fire)", ctx: null }
-  if (ccRun.agent && ["implementer", "verifier"].includes(ccRun.agent)) {
-    // The oracle and the cross-check are now both the verifier's; independence is
-    // enforced by the *different command* check below, not by the role name.
-  }
+  if (ccRun.agent && cand.agent && ccRun.agent === cand.agent)
+    return { problem: "the independent cross-check must be produced by a *different* role than the oracle's author", ctx: null }
   if (stale(ccRun, cfg)) return { problem: "stale cross-check: it ran on a different tree", ctx: null }
   if (argvMatches(cand.params.cmd, ccRun.argv)) return { problem: "cross_check_log must be a *different* command than the oracle (an independent method)", ctx: null }
   if (!spec.params.allow_relay && cmdRelaysValue(ccRun.argv.join(" "), [mean]))
@@ -898,7 +894,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
   const { logDir, cachePath, provPath } = statePaths(cfg)
   // Handles for detached runs, resolved by `poll` (so the run record is written once,
   // with a real exit code — a detached submit must not skip the exit check).
-  const detached = new Map<string, { proc: any; logPath: string; argv: string[]; tree: string; started: number; cwd: string; env: any }>()
+  const detached = new Map<string, { proc: any; logPath: string; exitPath: string; argv: string[]; tree: string; tree_files: Record<string, string>; started: number; cwd: string; env: any; timedOut: boolean }>()
   const defaultTimeoutS = cfg.limits.runGateSeconds > 0 ? cfg.limits.runGateSeconds : undefined
   // Set up git state inside an *existing* repo on first harness tool use. Never
   // `git init` here: the research agent checks and asks the user, so running from
@@ -1572,9 +1568,13 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (!TASK_CLASSES.includes(String(p.task_class)))
             throw new Error(`params.task_class must be one of ${TASK_CLASSES.join("|")} (got "${p.task_class}")`)
           if (String(p.task_class) === "resource" && !(Array.isArray(p.properties) && p.properties.length))
-            throw new Error("a `resource` task must declare params.properties:[{name, baseline}] — the resource bound is the point")
-          if (String(p.task_class) === "resource" && Array.isArray(p.properties) && p.properties.some((x: any) => !Number.isFinite(Number(x?.baseline))))
-            throw new Error("a `resource` property needs params.baseline (the unchanged value) — a ceiling alone isn't a cut")
+            throw new Error("a `resource` task must declare params.properties:[{name, baseline|target,tol}] — the resource bound is the point")
+          if (
+            String(p.task_class) === "resource" &&
+            Array.isArray(p.properties) &&
+            p.properties.some((x: any) => !(Number.isFinite(Number(x?.baseline)) || (Number.isFinite(Number(x?.target)) && Number(x?.tol) > 0)))
+          )
+            throw new Error("a `resource` property needs params.baseline (the unchanged value) or {target,tol} — a ceiling alone isn't a cut")
           if (!Number.isFinite(tolScaled(p.tolerances, 1)))
             throw new Error("spec params.tolerances must be a number or an object with a numeric `rel`/`abs`")
           // The external anchor: correctness is bound outside the repo (unless exempted).
@@ -1769,7 +1769,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           session: context.sessionID,
           agent: context.agent,
           tree_hash: treeHash(cfg.root, treeOpts(cfg)),
-          tree_files: treeManifest(cfg.root, treeOpts(cfg)),
+          ...(STAMPED_KINDS.has(kind) ? { tree_files: treeManifest(cfg.root, treeOpts(cfg)) } : {}),
           // A spec pins the base commit so diff-scope works after later commits.
           base_ref:
             kind === "spec"

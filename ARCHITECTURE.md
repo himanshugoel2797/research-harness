@@ -12,7 +12,7 @@ record.
 2. **The harness owns test invocation, log capture, and process exec**, so
    throttling, log preservation, and no-chaining are unavoidable.
 3. **No claim without an executed artifact**; the evaluator is frozen and the
-   verifier cannot edit.
+   verifier is independent of the implementer.
 4. **Everything is reproducible**: code hash, params, seeds, raw logs, outputs.
 5. **Global mode, not a hijack**: a `research` primary agent you select like
    `build`/`plan`. No marker file, no per-project setup; `build`/`plan` untouched.
@@ -41,8 +41,8 @@ command are auto-detected. No marker, no commands.
 - `hooks.ts` — `permission.evaluate` (deny/ask: compound shell, destructive ops,
   subagent writes outside write roots), `shell.create.before` (pipefail),
   `session.context` (hide edit tools from verifier).
-- `agents/*.md` — `architect`, `checker`, `scout`, `recon`, `implementer`, `verifier`,
-  `critic`, `drafter`, each with deny-all-then-allow permissions, `steps`
+- `agents/*.md` — `research`, `implementer`, `recon`, `recon`, `implementer`, `verifier`,
+  `verifier`, `research`, each with deny-all-then-allow permissions, `steps`
   cap, per-role model.
 
 ## Method (why it works)
@@ -54,24 +54,24 @@ autonomous work land is the *task interface*: a **frame**, a **contract**, and a
 independent implement → oracle → falsify → verify → write up**:
 
 - The **frame** is the front half of research and is **gated before the spec**:
-  `scout` surveys the literature to find the **gap**; `recon` maps the problem and names
+  `recon` surveys the literature to find the **gap**; `recon` maps the problem and names
   the reproduction command; the agent **predicts** the baseline (a pre-run `expectation`)
   and then reproduces it, and states a falsifiable hypothesis; the task is decomposed into
   milestones. A pure spec→oracle pipeline is a correctness machine that skips this.
-- `architect` writes the spec, grounded in the frame: goal, the gap, the
+- `research` writes the spec, grounded in the frame: goal, the gap, the
   hypothesis + falsification criterion, the reproduced baseline, the milestone
   decomposition, exact interfaces, a **style anchor** (`follow <file>`),
   constraints, definition of done, and the **oracle**.
 - The oracle is ground truth and the solver must not be able to fake it — prefer
   something the solver did not write (the existing implementation, the real tool,
-  an analytic limit). The checker reproduces the baseline first, then compares.
+  an analytic limit). The implementer reproduces the baseline first, then compares.
 - The agent **checks in** (presents the plan) before implementing; `record`s a
   `confirmed`.
 - `implementer` works from the spec, not the solution, one milestone at a time.
-- `critic` demands the **independent cross-check** *and* a comparison against the
-  baseline/alternatives before the verifier (a same-code reference inherits shared bugs).
-- `verifier` is read-only and runs the **oracle**, not the implementer's tests; it
-  checks the baseline was reproduced, and ends `VERDICT: PASS/FAIL`. A failed
+- `verifier` demands the **independent cross-check** *and* a comparison against the
+  baseline/alternatives (a same-code reference inherits shared bugs).
+- `verifier` runs the **oracle** independently of the implementer; it checks the baseline
+  was reproduced, writes the cross-check, and ends `VERDICT: PASS/FAIL`. A failed
   attempt's diagnosis feeds the next attempt.
 - `skills/*/SKILL.md` — **core** (`research-loop`, `validation`, `paper-drafting`,
   `literature`, `research-config`) always; the **SRW pack** (`srw-*`, `run-diff`,
@@ -85,11 +85,11 @@ independent implement → oracle → falsify → verify → write up**:
   both the question and the user's reply (an `answer`), one-to-one, so the researcher
   must actually consult the user. `record` cannot write `kind:"question"`, and the
   `answer` must be tool-origin. An open-ended brief needs ≥2 asked questions.
-- **Target gate**: no spec until the frame has a `critique` (a `critic` pass on the
+- **Target gate**: no spec until the frame has a `critique` (a `verifier` pass on the
   framing), a target `question` to the user **after** that critique, its `answer`, and a
   user `target_confirmed`.
-- **Frame gate**: no spec or code (`edit`) by `architect`/`implementer`/`checker`/
-  `drafter` until a *valid, grounded* `frame` exists — it must carry
+- **Frame gate**: no spec or code (`edit`) by `research`/`implementer`/`implementer`/
+  `research` until a *valid, grounded* `frame` exists — it must carry
   `gap/novelty/sources/hypothesis/falsification/baseline{cmd,result,expected,log}/milestones/alternatives/direction`,
   with a `lit` note (with `sources`), a `recon` map (whose `repro_cmd` is `baseline.cmd`),
   a **pre-run `expectation`** predicting `baseline.result` (checked within `tol`), and a **successful** captured run whose argv
@@ -97,14 +97,14 @@ independent implement → oracle → falsify → verify → write up**:
   `baseline.result`), plus a replicated **`baseline` record** (>=2 seeds) whose mean
   equals it, all predating it (`limits.require_frame`). `record` rejects an ungrounded
   frame at write time. A `refuted` verdict spends the frame (re-frame); `undetermined`
-  keeps it (replicate). The drafter is carved out.
+  keeps it (replicate). The research is carved out.
 - **Replication gate**: a PASS verdict requires a *fresh* `oracle` record (after the
   last spec/verdict) with >=`limits.min_seeds` distinct `params.seeds`, a **numeric**
   `params.results`, a **distinct produced run log per seed** in `params.logs` that
   actually **contains that number**, and the **trusted reference executed per seed**
   (`params.reference_results` + `params.reference_logs`, each a produced run of the
   reference containing its number) — so parity is an executed artifact, not prose
-  (`limits.require_replication`). The checker reports mean ± spread; the verifier
+  (`limits.require_replication`). The implementer reports mean ± spread; the verifier
   checks the per-seed results and logs.
 - **Anchor gate**: correctness is bound *outside the repo*. `spec.params.external_reference`
   names a **pre-existing program** (+ a `parse` regex + `tol`); the `anchor` tool runs it
@@ -129,7 +129,7 @@ independent implement → oracle → falsify → verify → write up**:
   `diverge` is an overturn where the candidate sides with the anchor, the reference does
   not). A `convergence` study is required for a positive verdict when the spec sets one.
   `limits.max_attempts` caps verdicts per frame.
-- **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec is *recorded* (a stray spec file is not enough).
+- **Spec gate**: `implementer`/`implementer`/`research` cannot write until a spec is *recorded* (a stray spec file is not enough).
   A `spec` record must carry `params.task_class`, `params.files`, `params.reference`,
   `params.oracle_cmd`, `params.tolerances` — and the fresh oracle's `cmd` must match
   the spec's `oracle_cmd`, so the executed oracle is the written contract.
@@ -157,8 +157,9 @@ independent implement → oracle → falsify → verify → write up**:
 - **Test throttle**: `run_tests` keys on `git tree hash + argv`; reruns only on
   change/failure; hard per-task cap; `force` bypass.
 - **Destructive/long ops**: `permission.evaluate` sets `ask`.
-- **Verifier integrity**: no edit permission, and edit tools are removed from its
-  context; the `research-loop` skill has the main agent stop on `VERDICT: PASS`.
+- **Verifier integrity**: a role separate from the implementer, which re-runs the oracle
+  and writes a different-method cross-check; the `research-loop` skill has the main agent
+  stop on `VERDICT: PASS`.
 - **Completion gate**: a research-agent session that goes idle with work recorded
   but no PASS verdict is nudged once (`limits.require_verdict`).
 

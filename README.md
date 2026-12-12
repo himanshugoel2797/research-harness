@@ -40,10 +40,10 @@ bundle of skills (the SRW one); **style anchor** = an existing file to mirror fo
 style; **withheld reference** = a reference the agent is *asked* not to open until it
 passes, so it derives independently (a request, not enforced).
 
-**Roles** (subagents the agent delegates to): `architect` (writes the spec),
-`checker` (builds the oracle), `implementer` (writes the code), `critic` (attacks
-it), `verifier` (judges), `scout` (literature), `recon` (maps the problem and the
-reproduction command), `drafter` (write-up).
+**Roles** (subagents the agent delegates to): `recon` (literature **and** the problem
+map + reproduction command), `implementer` (writes the code **and** the oracle),
+`verifier` (independent re-run + cross-check + falsification + verdict). `research`
+itself frames, writes the spec, orchestrates, and writes the report.
 
 **Read this to use the plugin**; the design lives in `ARCHITECTURE.md`, and the
 Repository layout / Extending sections are for maintainers.
@@ -62,7 +62,7 @@ sandbox (see Honest scope):
   (default `ask`); but `auto_approve` answers the prompt by default, so it runs —
   set `auto_approve: false` to be prompted.
 - **Subagents are allowlisted and budgeted** (the per-role write split is opt-in —
-  see Agents), and a **verifier that cannot edit** decides "done".
+  see Agents), and an **independent verifier** decides "done".
 - **Git is opt-in** (the `research` agent only): the harness never `git init`s on
   its own — the agent checks and asks you first (so running from `$HOME` doesn't
   repo-ify your whole home dir). In an existing repo it adds a local identity
@@ -88,9 +88,9 @@ and describe the task; it delegates to subagents.
 
 **The front half is gated.** No `frame` until the agent has restated the task in a
 `brief` and **every question it asked you has an answer** (an open question blocks the
-frame); no spec until a `critic` has attacked the framing and **you confirm the target**.
+frame); no spec until a `verifier` has attacked the framing and **you confirm the target**.
 Then no spec or code until the agent has read the literature
-(`scout`, which records a `lit` note), mapped the problem (`recon`, which names the
+(`recon`, which records a `lit` note), mapped the problem (`recon`, which names the
 reproduction command), found the gap, **predicted and then reproduced the baseline**,
 stated a falsifiable hypothesis, and decomposed the task into milestones —
 `record`ed as a `frame` that must carry those fields, with a `lit` note (with
@@ -126,8 +126,8 @@ The oracle has two parts — a reference comparison and property checks:
 - **bias** — a randomized method must converge to truth under repetition and buy
   accuracy at equal cost.
 
-`architect` writes the spec; `implementer` derives the method from it; `checker`
-builds the oracle; `critic` falsifies and demands an independent cross-check;
+`research` writes the spec; `implementer` derives the method from it; `implementer`
+builds the oracle; `verifier` falsifies and demands an independent cross-check;
 `verifier` judges. (Roles are a convention, not enforced — see Agents.)
 
 ### Side effects
@@ -174,8 +174,8 @@ questions are auto-cancelled and it states its assumptions instead.) Then it run
 the loop and delegates to subagents.
 
 Subagents run as **visible child sessions** (nested agent runs) and report back. The
-`verifier` cannot edit files (no `edit` tool) but *can* `run`/`run_tests`: it
-re-runs the oracle itself, records a `verdict`, and ends with `VERDICT: PASS/FAIL`.
+`verifier` runs independently of the `implementer`: it re-runs the oracle itself,
+writes a different-method cross-check, records a `verdict`, and ends with `VERDICT: PASS/FAIL`.
 Only a recorded PASS — or a *sound* refutation (a `refuted` verdict with `pass: true`) — is
 the completion signal (a gate nudges a session that goes
 idle without one).
@@ -191,7 +191,7 @@ idle without one).
 ```
 
 Same loop, inside `examples/quad/`: a spec with a style anchor (`scripts/fib.py`);
-`checker` writes the oracle (`pytest tests/test_quad.py`); `implementer` implements;
+`implementer` writes the oracle (`pytest tests/test_quad.py`); `implementer` implements;
 `verifier` ends `VERDICT: PASS`. *(The sample is three files: `scripts/fib.py` the
 anchor, `scripts/quad.py` the target, `tests/test_quad.py` the oracle.)*
 
@@ -218,9 +218,9 @@ attempt at the same task: reading it leaks the method.)*
 ### Example — use one subagent
 
 ```
-> Use the scout subagent to survey the prior art and cite sources.
-> Use the critic subagent to attack this claim: "<claim>".
-> Use the drafter subagent to write docs/writeup.md from the recorded runs.
+> Use the recon subagent to survey the prior art and cite sources.
+> Use the verifier subagent to attack this claim: "<claim>".
+> Use the research subagent to write docs/writeup.md from the recorded runs.
 ```
 
 ### Steering
@@ -248,15 +248,10 @@ excepted, and `run`/`shell` can still write anywhere).
 
 | Agent | Purpose |
 |---|---|
-| `explore` | built-in: fast read-only codebase exploration (recon) |
-| `architect` | writes the spec: goal, interfaces, definition of done, the oracle it demands |
-| `checker` | writes and runs the oracle the spec demands (fixture → reference → comparison + properties) |
-| `scout` | literature/web, cited summary (no writes) |
-| `recon` | maps the problem + the reproduction command; writes `repro/` only, no `run` (so the researcher predicts first) |
-| `implementer` | implements the spec faithfully, proves it |
-| `verifier` | read-only, separate from the implementer; judges the oracle and the solution |
-| `critic` | adversarial falsification; demands an independent cross-check |
-| `drafter` | writes the internal write-up (LaTeX or Markdown) |
+| `explore` | built-in: fast read-only codebase exploration |
+| `recon` | literature/web (cited) **and** the problem map + reproduction command; writes `repro/` only, no `run` (so the researcher predicts first) |
+| `implementer` | implements the spec faithfully **and** writes the oracle; proves it |
+| `verifier` | independent: re-runs the oracle, writes a different-method cross-check, falsifies, judges; owns the verdict |
 
 ## Skills
 
@@ -277,9 +272,8 @@ structured PASS/FAIL, recorded).
 
 **Hooks**: compound `shell` → `ask` (`compound_shell`); destructive ops → ask; a confined subagent
 writing outside the project → deny; spec-before-code gate for
-`implementer`/`checker`/`drafter`; a completion gate that nudges a research session
-idling without a recorded PASS; `pipefail` injection; edit tools hidden from the
-verifier. An auto-approver for permission prompts keeps **research** sessions unblocked
+`implementer`/`verifier` (`research` is exempt); a completion gate that nudges a research
+session idling without a recorded PASS; `pipefail` injection. An auto-approver for permission prompts keeps **research** sessions unblocked
 (`auto_approve`, default on) — any non-research primary (`build`/`plan` or a
 custom agent) is left to you.
 `run`/`run_tests` are capped by `run_gate_seconds` (override with
@@ -315,7 +309,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "models": { "verifier": "provider/model" }, // per-role model; by default every role uses `main` — set a *different* model for `verifier` so its read isn't the same model
         "subagent_steps": { "implementer": 40 }, // per-role step cap
         "write_roots": [],                     // extra writable paths outside the project
-        "role_write_roots": { "checker": ["tests"] }, // pin a role's writes (recon defaults to ["repro"])
+        "role_write_roots": { "implementer": ["tests"] }, // pin a role's writes (recon defaults to ["repro"])
         "skill_packs": ["srw"],                // else all packs listed
         "state_dir": ".research",              // harness state (git-ignored)
         "tree_skip": ["**/__logs__"],          // glob patterns excluded from the tree hash — output a run writes into the tree
@@ -333,7 +327,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "max_attempts": 5,                     // verdicts per frame before a forced re-frame (0 = unlimited)
         "vacuous_factor": 1e7,                 // a tolerance > factor×scale is "vacuous" — tune to your problem
         "require_verdict": true,               // nudge if idle with no PASS
-        "freeze_spec": true                    // only the architect may revise a spec
+        "freeze_spec": true                    // only `research` may revise a spec
       } }
   ]
 }

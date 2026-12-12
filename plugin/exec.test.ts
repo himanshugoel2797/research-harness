@@ -1,9 +1,9 @@
 import { afterAll, expect, test } from "bun:test"
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { ensureGitIgnored, changedPaths, execCapture, git, readLog, treeHash } from "./exec"
+import { ensureGitIgnored, changedPaths, execCapture, git, readLog, treeHash, treeManifest, treeStale } from "./exec"
 
 const dirs: string[] = []
 const mkd = (p: string) => {
@@ -154,6 +154,61 @@ test("changedPaths is root-relative, handles spaces, strips a nested prefix", ()
   mkdirSync(sub)
   writeFileSync(join(sub, "x.py"), "1")
   expect(changedPaths(sub)).toContain("x.py")
+})
+
+test("treeStale: adding a file is free; editing/removing a recorded file is stale (content-aware)", () => {
+  const root = mkd(join(tmpdir(), "rh-stale-"))
+  const g = (a: string) => Bun.spawnSync(["git", "-C", root, ...a.split(" ")])
+  g("init -q")
+  g("config user.email a@b")
+  g("config user.name t")
+  writeFileSync(join(root, "a.txt"), "1")
+  g("add -A")
+  g("commit -qm x")
+  const rec = { tree_files: treeManifest(root) }
+  expect(treeStale(rec, root)).toBe(false)
+  writeFileSync(join(root, "new.py"), "x") // ADD
+  expect(treeStale(rec, root)).toBe(false) // additions are free
+  writeFileSync(join(root, "a.txt"), "1") // same content
+  expect(treeStale(rec, root)).toBe(false)
+  // a same-size, same-mtime edit is still caught (content hash)
+  const rec2 = { tree_files: treeManifest(root) }
+  const st = statSync(join(root, "a.txt"))
+  writeFileSync(join(root, "a.txt"), "2")
+  utimesSync(join(root, "a.txt"), st.atime, st.mtime)
+  expect(treeStale(rec2, root)).toBe(true)
+})
+
+test("treeStale falls back to the whole-tree hash when a record has no manifest", () => {
+  const root = mkd(join(tmpdir(), "rh-stalefb-"))
+  const g = (a: string) => Bun.spawnSync(["git", "-C", root, ...a.split(" ")])
+  g("init -q")
+  g("config user.email a@b")
+  g("config user.name t")
+  writeFileSync(join(root, "a.txt"), "1")
+  g("add -A")
+  g("commit -qm x")
+  const rec = { tree_hash: treeHash(root) } // no tree_files
+  expect(treeStale(rec, root)).toBe(false)
+  writeFileSync(join(root, "a.txt"), "2")
+  expect(treeStale(rec, root)).toBe(true)
+})
+
+test("treeManifest keeps a symlinked subtree and does not loop on a self-reference", () => {
+  const root = mkd(join(tmpdir(), "rh-sym-"))
+  const g = (a: string) => Bun.spawnSync(["git", "-C", root, ...a.split(" ")])
+  g("init -q")
+  g("config user.email a@b")
+  g("config user.name t")
+  writeFileSync(join(root, "a.txt"), "1")
+  g("add -A")
+  g("commit -qm x")
+  mkdirSync(join(root, "sub"))
+  writeFileSync(join(root, "sub", "f.txt"), "1")
+  symlinkSync(join(root, "sub"), join(root, "sl")) // symlink to a dir
+  const m = treeManifest(root)
+  expect(Object.keys(m)).toContain("sub/f.txt")
+  expect(Object.keys(m)).toContain("sl/f.txt")
 })
 
 test("execCapture timeout kills the process group (grandchild holding pipes)", async () => {

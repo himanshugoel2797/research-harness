@@ -16,7 +16,7 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
         "test_command": ["python", "-m", "pytest", "-q"], // else auto-detected
         "models": { "verifier": "provider/strong-model" },
         "write_roots": [],                     // [] = any path in the project
-        "role_write_roots": { "implementer": ["src"], "implementer": ["tests"] },
+        "role_write_roots": { "implementer": ["src"], "verifier": ["tests"] },
         "skill_packs": ["srw"],
         "state_dir": ".research",
         "max_test_runs_per_task": 12,
@@ -60,8 +60,8 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
 - `compound_shell` — `allow` | `ask` | `deny` for `a && b`, `a | b`.
 - `auto_approve` — auto-answer permission asks for **research** sessions (any mode);
   `build`/`plan` are left to you.
-- `require_spec` — deny `implementer`/`implementer`/`research` writes until a spec exists
-  (the spec-before-code gate).
+- `require_spec` — deny `implementer`/`verifier` writes until a spec exists
+  (the spec-before-code gate; `research` is exempt).
 - `require_frame` — no spec or code until a *grounded* `frame` exists (literature +
   `recon` map + `model` note + a predicted, replicated baseline). Default true.
 - `require_confirm` — the `implementer` cannot write until the plan is `confirmed`.
@@ -75,7 +75,7 @@ in `~/.config/opencode/opencode.jsonc` under the plugin's `options`.
 - `require_target_confirm` — no spec until the frame has a `critique` (by `verifier`) and
   a user `target_confirmed` after it. (A `brief` and an answered `question` are always
   required before the frame.)
-- `freeze_spec` — once a spec exists, only the research may revise it.
+- `freeze_spec` — once a spec exists, only `research` may revise it.
 - `require_verdict` — nudge a research session that goes idle with work done but no
   recorded PASS `verdict`.
 - `max_attempts` — `undetermined` verdicts allowed per frame before one is refused
