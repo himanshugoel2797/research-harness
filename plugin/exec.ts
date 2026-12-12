@@ -408,11 +408,11 @@ export function treeManifest(root: string, opts: { stateDir?: string; treeSkip?:
 /** Is `rec` stale against the current tree? Containment: true when any file the
  *  record's `tree_files` manifest lists has changed or been removed. Additions are
  *  free. A record with no manifest falls back to the whole-tree hash (never fail-open). */
-export function treeStale(rec: any, root: string, opts: { stateDir?: string; treeSkip?: string[] } = {}): boolean {
+export function treeStale(rec: any, root: string, opts: { stateDir?: string; treeSkip?: string[] } = {}, cur?: Record<string, string>): boolean {
   const recorded = rec?.tree_files
   if (recorded && typeof recorded === "object") {
-    const cur = treeManifest(root, opts)
-    for (const k of Object.keys(recorded)) if (cur[k] !== recorded[k]) return true
+    const m = cur ?? treeManifest(root, opts)
+    for (const k of Object.keys(recorded)) if (m[k] !== recorded[k]) return true
     return false
   }
   if (rec?.tree_hash) return rec.tree_hash !== treeHash(root, opts)

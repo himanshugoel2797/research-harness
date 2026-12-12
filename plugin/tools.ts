@@ -31,7 +31,7 @@ const treeOpts = (cfg: ResearchConfig) => ({ stateDir: cfg.paths.stateDir, treeS
 
 /** Is `rec` stale against the *current* tree? Containment: a recorded file changed
  *  or vanished. Adding a new file does NOT invalidate (see `exec.treeStale`). */
-const stale = (rec: any, cfg: ResearchConfig) => treeStale(rec, cfg.root, treeOpts(cfg))
+const stale = (rec: any, cfg: ResearchConfig, cur?: Record<string, string>) => treeStale(rec, cfg.root, treeOpts(cfg), cur)
 
 export function statePaths(cfg: ResearchConfig) {
   const state = join(cfg.root, cfg.paths.stateDir)
@@ -490,6 +490,7 @@ function oracleGate(
   const cand = recs.filter((r) => r.kind === "oracle" && ts(r) >= minTs).at(-1)
   if (!cand) return { problem: "no `oracle` record — a verdict needs an executed oracle", ctx: null }
   const minSeeds = cfg.limits.requireReplication ? cfg.limits.minSeeds : 1
+  const curFiles = treeManifest(cfg.root, treeOpts(cfg)) // build once; the tree can't change mid-check
   const prob = oracleProblem(cand, recs, cfg.root, producedLogs, minSeeds, cfg.limits.vacuousFactor)
   if (prob) return { problem: `verdict requires a fresh \`oracle\` record (after the last spec/verdict): ${prob}`, ctx: null }
   const candLogs = (cand.params.logs as any[]).map((l) => resolve(cfg.root, String(l)))
@@ -560,7 +561,7 @@ function oracleGate(
   if (!ccRun) return { problem: "cross_check_log must be produced by a run/run_tests record (so the independent-check checks fire)", ctx: null }
   if (ccRun.agent && cand.agent && ccRun.agent === cand.agent)
     return { problem: "the independent cross-check must be produced by a *different* role than the oracle's author", ctx: null }
-  if (stale(ccRun, cfg)) return { problem: "stale cross-check: it ran on a different tree", ctx: null }
+  if (stale(ccRun, cfg, curFiles)) return { problem: "stale cross-check: it ran on a different tree", ctx: null }
   if (argvMatches(cand.params.cmd, ccRun.argv)) return { problem: "cross_check_log must be a *different* command than the oracle (an independent method)", ctx: null }
   if (!spec.params.allow_relay && cmdRelaysValue(ccRun.argv.join(" "), [mean]))
     return { problem: "the cross_check command relays its argument (e.g. `echo <mean>`) — it is not an independent computation; use a program that computes the number", ctx: null }
@@ -581,7 +582,7 @@ function oracleGate(
     .filter((r) => (r.exit_code == null || r.exit_code === 0) && r.log_path && logConfirms(cfg.root, String(r.log_path), mean, vtol))
     .at(-1)
   if (!vrun) return { problem: "the verifier must successfully re-run the oracle itself (a `run` of the spec's oracle_cmd) whose own log reproduces the mean — not a cached re-use", ctx: null }
-  if (stale(vrun, cfg)) return { problem: "stale verifier re-run: it ran on a different tree — re-run the oracle", ctx: null }
+  if (stale(vrun, cfg, curFiles)) return { problem: "stale verifier re-run: it ran on a different tree — re-run the oracle", ctx: null }
   const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
   if (refLogs.includes(resolve(cfg.root, cc))) return { problem: "cross_check_log must differ from the reference logs (the cross-check must not be the reference)", ctx: null }
   const cstol = Number.isFinite(Number(spec.params.cross_check_tolerance)) ? Number(spec.params.cross_check_tolerance) : (Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6))
@@ -591,15 +592,15 @@ function oracleGate(
   // The oracle's seed runs must have executed on the current tree.
   for (const l of cand.params.logs as any[]) {
     const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
-    if (run && stale(run, cfg)) return { problem: "stale oracle: a seed run executed on a different tree — re-run the oracle", ctx: null }
+    if (run && stale(run, cfg, curFiles)) return { problem: "stale oracle: a seed run executed on a different tree — re-run the oracle", ctx: null }
   }
   if (Array.isArray(cand.params.reference_logs)) {
     for (const l of cand.params.reference_logs as any[]) {
       const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
-      if (run && stale(run, cfg)) return { problem: "stale reference: a reference run executed on a different tree — re-run it", ctx: null }
+      if (run && stale(run, cfg, curFiles)) return { problem: "stale reference: a reference run executed on a different tree — re-run it", ctx: null }
     }
   }
-  if (stale(cand, cfg)) return { problem: `stale oracle: recorded on tree ${String(cand.tree_hash ?? "").slice(0, 8)}, working tree is ${cur.slice(0, 8)} — re-run the oracle`, ctx: null }
+  if (stale(cand, cfg, curFiles)) return { problem: `stale oracle: recorded on tree ${String(cand.tree_hash ?? "").slice(0, 8)}, working tree is ${cur.slice(0, 8)} — re-run the oracle`, ctx: null }
   return { problem: null, ctx: { cand, spec, nums, mean, refMean, spread, stol, minSeeds } }
 }
 
