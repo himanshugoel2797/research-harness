@@ -211,19 +211,29 @@ test("treeManifest keeps a symlinked subtree and does not loop on a self-referen
   expect(Object.keys(m)).toContain("sl/f.txt")
 })
 
-test("treeStale: adding a symlink to an existing dir is not stale (no key move)", () => {
+test("treeStale: adding a symlink to an existing nested repo is not stale (no key move)", () => {
   const root = mkd(join(tmpdir(), "rh-symstale-"))
-  const g = (a: string) => Bun.spawnSync(["git", "-C", root, ...a.split(" ")])
-  g("init -q")
-  g("config user.email a@b")
-  g("config user.name t")
+  const g = (d: string, a: string) => Bun.spawnSync(["git", "-C", d, ...a.split(" ")])
+  g(root, "init -q")
+  g(root, "config user.email a@b")
+  g(root, "config user.name t")
   writeFileSync(join(root, "a.txt"), "1")
-  g("add -A")
-  g("commit -qm x")
-  mkdirSync(join(root, "sub"))
-  writeFileSync(join(root, "sub", "f.txt"), "1")
+  g(root, "add -A")
+  g(root, "commit -qm x")
+  // `sub` is a NESTED REPO, so `git ls-files -o` lists it as a directory entry — the
+  // case the global-`seen` guard mishandled (a plain dir is listed file-by-file and
+  // never exercises the guard).
+  const sub = join(root, "sub")
+  mkdirSync(sub)
+  g(sub, "init -q")
+  g(sub, "config user.email a@b")
+  g(sub, "config user.name t")
+  writeFileSync(join(sub, "f.txt"), "1")
+  g(sub, "add -A")
+  g(sub, "commit -qm init")
   const rec = { tree_files: treeManifest(root) }
-  symlinkSync(join(root, "sub"), join(root, "sl")) // a NEW symlink to an existing dir
+  expect(Object.keys(rec.tree_files)).toContain("sub/f.txt")
+  symlinkSync(sub, join(root, "sl")) // a NEW symlink to the existing nested repo
   expect(treeStale(rec, root)).toBe(false) // keys must not move
 })
 
