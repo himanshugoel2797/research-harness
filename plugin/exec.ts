@@ -325,8 +325,11 @@ export function treeManifest(root: string, opts: { stateDir?: string; treeSkip?:
   // A *recursion-stack* realpath guard (descend/leave), not a global set: a directory
   // reachable by two paths (e.g. a real dir and a symlink to it) must emit keys under
   // BOTH prefixes — otherwise adding a symlink moves the keys and reads as stale — while
-  // an ancestor cycle (a symlink to a parent) is still cut.
+  // an ancestor cycle (a symlink to a parent) is still cut. That means a dir reachable by
+  // K simple paths is walked K times, so its *listing* is memoized by realpath (else a
+  // densely cross-linked tree re-spawns `git ls-files` per path and blows up).
   const stack = new Set<string>()
+  const listCache = new Map<string, { name: string; dir: boolean; digest?: string }[]>()
   const real = (dir: string) => {
     try {
       return realpathSync(dir)
@@ -345,63 +348,57 @@ export function treeManifest(root: string, opts: { stateDir?: string; treeSkip?:
     }
     return `m:${st.size}:${st.mtimeMs}`
   }
-  const walkFs = (dir: string, base: string) => {
+  // List a directory's immediate entries (files with a digest, dirs as `dir`). In a repo
+  // git lists tracked + untracked-but-not-ignored entries (so a gitignored env/ or
+  // run-output dir stays out) and shows a nested repo/symlinked dir as one entry.
+  const list = (dir: string): { name: string; dir: boolean; digest?: string }[] => {
+    const rp = real(dir)
+    const cached = listCache.get(rp)
+    if (cached) return cached
+    const entries: { name: string; dir: boolean; digest?: string }[] = []
+    if (isGitRepo(dir)) {
+      for (const raw of git(dir, ["ls-files", "-co", "--exclude-standard", "-z"]).out.split("\0").filter(Boolean)) {
+        const name = raw.replace(/\/+$/, "") // git lists untracked dirs with a trailing "/"
+        const full = join(dir, name)
+        let st
+        try {
+          st = statSync(full)
+        } catch {
+          continue
+        }
+        if (st.isDirectory()) entries.push({ name, dir: true })
+        else if (st.isFile()) entries.push({ name, dir: false, digest: dig(full) })
+      }
+    } else {
+      let es
+      try {
+        es = readdirSync(dir, { withFileTypes: true })
+      } catch {
+        es = []
+      }
+      es.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      for (const e of es) {
+        const full = join(dir, e.name)
+        if (e.isDirectory()) entries.push({ name: e.name, dir: true })
+        else if (e.isFile()) entries.push({ name: e.name, dir: false, digest: dig(full) })
+      }
+    }
+    listCache.set(rp, entries)
+    return entries
+  }
+  const walk = (dir: string, base: string) => {
     const rp = real(dir)
     if (stack.has(rp)) return
     stack.add(rp)
-    let entries
-    try {
-      entries = readdirSync(dir, { withFileTypes: true })
-    } catch {
-      stack.delete(rp)
-      return
-    }
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-    for (const e of entries) {
+    for (const e of list(dir)) {
       const child = base ? base + "/" + e.name : e.name
       if (isSkipped(child, patterns)) continue
-      const full = join(dir, e.name)
-      if (e.isDirectory()) walkFs(full, child)
-      else if (e.isFile()) {
-        try {
-          out[child] = dig(full)
-        } catch {}
-      }
+      if (e.dir) walk(join(dir, e.name), child)
+      else out[child] = e.digest!
     }
     stack.delete(rp)
   }
-  // In a repo, git lists tracked + untracked-but-not-ignored files (so a gitignored
-  // env/ or run-output dir stays out), and shows a nested repo (or symlinked dir) as one
-  // directory entry — which we recurse into, so edits inside a clone still register.
-  const walkRepo = (dir: string, base: string) => {
-    const rp = real(dir)
-    if (stack.has(rp)) return
-    stack.add(rp)
-    const list = git(dir, ["ls-files", "-co", "--exclude-standard", "-z"]).out.split("\0").filter(Boolean)
-    for (const raw of list) {
-      const relp = raw.replace(/\/+$/, "") // git lists untracked dirs with a trailing "/"
-      const child = base ? base + "/" + relp : relp
-      if (isSkipped(child, patterns)) continue
-      const full = join(dir, relp)
-      let st
-      try {
-        st = statSync(full)
-      } catch {
-        continue
-      }
-      if (st.isDirectory()) {
-        if (isGitRepo(full)) walkRepo(full, child)
-        else walkFs(full, child)
-      } else if (st.isFile()) {
-        try {
-          out[child] = dig(full)
-        } catch {}
-      }
-    }
-    stack.delete(rp)
-  }
-  if (isGitRepo(root)) walkRepo(root, "")
-  else walkFs(root, "")
+  walk(root, "")
   return out
 }
 

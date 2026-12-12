@@ -237,6 +237,25 @@ test("treeStale: adding a symlink to an existing nested repo is not stale (no ke
   expect(treeStale(rec, root)).toBe(false) // keys must not move
 })
 
+test("treeManifest handles a densely cross-linked tree (listing memoized per realpath)", () => {
+  const root = mkd(join(tmpdir(), "rh-dense-"))
+  const g = (a: string) => Bun.spawnSync(["git", "-C", root, ...a.split(" ")])
+  g("init -q")
+  g("config user.email a@b")
+  g("config user.name t")
+  const N = 4
+  for (let i = 0; i < N; i++) {
+    mkdirSync(join(root, "D" + i))
+    writeFileSync(join(root, "D" + i, "f" + i), "1")
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (i !== j) symlinkSync(join(root, "D" + j), join(root, "D" + i, "toD" + j))
+  const t0 = Date.now()
+  const m = treeManifest(root)
+  expect(Object.keys(m).length).toBeGreaterThan(0)
+  // without per-realpath memoization this is factorial in walks and takes seconds
+  expect(Date.now() - t0).toBeLessThan(4000)
+})
+
 test("execCapture timeout kills the process group (grandchild holding pipes)", async () => {
   const dir = mkd(join(tmpdir(), "rh-to-"))
   const t = Date.now()
