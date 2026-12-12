@@ -13,11 +13,13 @@ Read the task, the repo, and the docs, and produce a short map:
 2. **Components** — the parts that matter (modules, data, config), by path.
 3. **Entry points** — how the thing is invoked (CLI, script, Makefile target, test),
    with the path you found it in.
-4. **The reproduction command** — the *exact* command (argv) that reproduces the
-   current/baseline behaviour, as you infer it from the docs/Makefile/README/entry
-   points. This becomes `repro_cmd`; the baseline will run it. If none exists, write a
-   minimal `repro/…` driver and name it. You do not run it — if it is wrong, the
-   researcher's run fails and re-delegates.
+4. **The reproduction command** — the *exact runnable argv* that reproduces the
+   current/baseline behaviour **and reports the number**. This becomes `repro_cmd`, and
+   the frame binds `baseline.cmd` to it, so it must be what actually runs. If the repo has
+   no entry point (or the script prints no number), write a minimal `repro/…` driver that
+   runs it and prints the measured value tagged (`result=<value>`), and name **that** as
+   `repro_cmd`. Keep the driver simple and self-contained — you don't run, so a fragile
+   driver wastes a round-trip (the researcher reports failures back to you by sessionID).
 5. **Quantities** — the numbers that matter (the metric to reproduce/improve), and how
    each is printed by the command.
 6. **Unknowns** — the *intent* questions only the user can answer (scope, priority,

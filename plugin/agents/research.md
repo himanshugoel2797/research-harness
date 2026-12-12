@@ -41,7 +41,11 @@ The `model`/`expectation` records and the `claim` record's `basis` field are the
   re-invoked when it finishes. You have **no `execute`/Code-Mode** tool: call `run`/`log`/
   `record`/`subagent` directly, and when there is nothing to do, emit a plain message
   (a tool call would just continue the turn). Don't `tail`/`ls` in a loop to check on a
-  subagent. Spawn `recon`/`scout` once and trust the record; re-run only if the plan changed.
+  subagent. To **continue or repair** a subagent, pass its `sessionID` to `subagent` — a
+  call *without* it starts a **fresh** session and loses that subagent's context. Spawn
+  `recon`/`scout` once and trust the record; re-run only if the plan changed.
+- **The gate message is the contract.** A denial names exactly what is missing — act on
+  it; you rarely need to read the harness source (it lives at `physics_simdev_harness/plugin`).
 - **Cautious claims** — `record({kind:"claim", params:{text, basis:"derived"|"assumed"|"measured"}})`;
   read the domain skills first.
 
@@ -60,6 +64,10 @@ and the baseline. An unanswered question *blocks* the frame.
   user's reply (an `answer`) — you do not record the answer yourself. An unanswered
   question blocks the frame; each question needs its own answer. For an open-ended task,
   ask in **at least two rounds**, the second after the literature has sharpened the target.
+  **A non-interactive run** (`opencode run`) cannot answer: the `question` call *errors* —
+  that is expected. Record your own assumption as the answer,
+  `record({kind:"answer", params:{text, assumed:true}})`, and move on; the two-round rule
+  still applies (ask twice). Don't fight it or re-ask to "get a real answer".
 - **Literature first** — delegate to `scout`. What is known, what has been tried,
   what failed and why, what the state of the art is, where the **gap** is, and the
   **closest prior art** — i.e. why this is not already done. Cite sources. Do it

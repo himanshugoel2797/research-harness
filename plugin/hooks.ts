@@ -349,7 +349,8 @@ function briefProblem(recs: any[], frame: any, afterTs: string): string | null {
   if (!p.success_criterion || !String(p.success_criterion).trim()) return "brief must carry params.success_criterion (what 'done' means to the user)"
   const q = recs.filter((r) => questionOk(r) && inWin(r)).length
   if (q < 1) return "no question was asked — use `question` (it records a `question`) before the frame"
-  if (!recs.some((r) => answerOk(r) && inWin(r))) return "no usable reply — the question errored/was empty; ask the user again"
+  if (!recs.some((r) => answerOk(r) && inWin(r)))
+    return "no usable reply — a non-interactive `question` errors, so record your assumption: record({kind:'answer', params:{text, assumed:true}})"
   if (p.open_ended && q < 2) return "an open-ended task needs >=2 asked questions before the frame — refine the target"
   return null
 }
@@ -413,7 +414,7 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = "", v
   if (pp) return pp
   const brp = briefProblem(recs, frame, afterTs)
   if (brp) return brp
-  if (hasOpenQuery(recs, ts(frame), afterTs)) return "an asked question is unanswered — record({kind:'answer', params:{text}}) before framing"
+  if (hasOpenQuery(recs, ts(frame), afterTs)) return "an asked question is unanswered — record({kind:'answer', params:{text, assumed:true}}) before framing"
   return null
 }
 
