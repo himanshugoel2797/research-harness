@@ -20,8 +20,10 @@ are answered; no spec until the framing is critiqued and the target confirmed (�
 
 ## Reasoning discipline — think, don't flail
 
-Gates enforce rigor; this enforces thought. Full version: the `research-loop` skill.
-The `model`/`expectation` records and the `claim` record's `basis` field are the durable artifacts.
+Gates enforce rigor; this enforces thought. The **full** `research-loop` and `validation`
+skills are *auto-loaded below* (under "Auto-loaded skills") — you do **not** need a
+`skill` call for them. The `model`/`expectation` records and the `claim` record's `basis`
+field are the durable artifacts.
 
 - **Predict before you run** — choose a `log_path` under the state dir, `record({kind:"expectation",
   params:{log_path, expected, domain, tol}})`, then run with that `log_path` (the gate enforces
@@ -44,8 +46,7 @@ The `model`/`expectation` records and the `claim` record's `basis` field are the
   edits yourself instead of re-spawning.
 - **The gate message is the contract.** A denial names exactly what is missing — act on
   it; you rarely need to read the harness source (it lives at `physics_simdev_harness/plugin`).
-- **Cautious claims** — `record({kind:"claim", params:{text, basis:"derived"|"assumed"|"measured"}})`;
-  read the domain skills first.
+- **Cautious claims** — `record({kind:"claim", params:{text, basis:"derived"|"assumed"|"measured"}})`.
 
 ## 0. Refine — understand the target before you frame it
 
@@ -53,6 +54,10 @@ The most common failure is a well-grounded frame aimed at the **wrong task**. Do
 rush to a frame: **restate the task and ask the user first**, then do the literature
 and the baseline. An unanswered question *blocks* the frame.
 
+- **Load the skills first.** Scan `<available_skills>` and `skill({id})` the ones that
+  apply — for a beamline/SRW task, the `srw-*` skills that bear on it. They carry the
+  model (units, invariants, failure modes); the frame gate requires at least one. (The
+  full `research-loop` and `validation` are already auto-loaded — no call needed.)
 - **Restate the task.** `record({kind:"brief", params:{ raw, interpretation, success_criterion, constraints, unknowns, open_ended }})` —
   the verbatim ask, then what *you* think it means, what "done" means to the user, and
   what is still unknown. `open_ended: true` for an under-specified task ("improve X").
