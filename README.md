@@ -42,7 +42,8 @@ passes, so it derives independently (a request, not enforced).
 
 **Roles** (subagents the agent delegates to): `architect` (writes the spec),
 `checker` (builds the oracle), `implementer` (writes the code), `critic` (attacks
-it), `verifier` (judges), `scout` (literature), `drafter` (write-up).
+it), `verifier` (judges), `scout` (literature), `recon` (maps the problem and the
+reproduction command), `drafter` (write-up).
 
 **Read this to use the plugin**; the design lives in `ARCHITECTURE.md`, and the
 Repository layout / Extending sections are for maintainers.
@@ -79,7 +80,8 @@ tools/hooks. The harness tools are research-only and `build`/`plan` are otherwis
 untouched.
 
 The agent runs one loop: **refine** (restate the task → ask you → literature → gap →
-hypothesis → reproduce the baseline → decompose → critique the framing → confirm the
+map the problem (`recon`) → predict the baseline → reproduce it → decompose → critique
+the framing → confirm the
 target) → spec + oracle → **check in** → implement → falsify → verify → write up. There
 are **no slash-commands** to learn (OpenCode's `/` commands): you switch to the agent
 and describe the task; it delegates to subagents.
@@ -88,10 +90,12 @@ and describe the task; it delegates to subagents.
 `brief` and **every question it asked you has an answer** (an open question blocks the
 frame); no spec until a `critic` has attacked the framing and **you confirm the target**.
 Then no spec or code until the agent has read the literature
-(`scout`, which records a `lit` note), found the gap, reproduced the baseline,
+(`scout`, which records a `lit` note), mapped the problem (`recon`, which names the
+reproduction command), found the gap, **predicted and then reproduced the baseline**,
 stated a falsifiable hypothesis, and decomposed the task into milestones —
 `record`ed as a `frame` that must carry those fields, with a `lit` note (with
-`sources`), a **successful** captured `run` whose argv matches `baseline.cmd` and whose
+`sources`), a `recon` map whose `repro_cmd` is `baseline.cmd`, a **pre-run
+`expectation`** predicting `baseline.result`, a **successful** captured `run` whose argv matches `baseline.cmd` and whose
 log reports that number (numeric `baseline.result`), and a replicated **`baseline`
 record** (≥2 seeds) whose mean equals it — all predating the frame. And no
 implementation until you confirm the plan. A **refuted** (sound) verdict spends the
@@ -246,6 +250,7 @@ excepted, and `run`/`shell` can still write anywhere).
 | `architect` | writes the spec: goal, interfaces, definition of done, the oracle it demands |
 | `checker` | writes and runs the oracle the spec demands (fixture → reference → comparison + properties) |
 | `scout` | literature/web, cited summary (no writes) |
+| `recon` | maps the problem + the reproduction command; writes `repro/` only, no `run` (so the researcher predicts first) |
 | `implementer` | implements the spec faithfully, proves it |
 | `verifier` | read-only, separate from the implementer; judges the oracle and the solution |
 | `critic` | adversarial falsification; demands an independent cross-check |
@@ -308,7 +313,7 @@ Every setting has a built-in default. Override any of them via plugin `options` 
         "models": { "verifier": "provider/model" }, // per-role model; by default every role uses `main` — set a *different* model for `verifier` so its read isn't the same model
         "subagent_steps": { "implementer": 40 }, // per-role step cap
         "write_roots": [],                     // extra writable paths outside the project
-        "role_write_roots": { "checker": ["tests"] }, // pin a role's writes
+        "role_write_roots": { "checker": ["tests"] }, // pin a role's writes (recon defaults to ["repro"])
         "skill_packs": ["srw"],                // else auto-detected
         "state_dir": ".research",              // harness state (git-ignored)
         "tree_skip": ["**/__logs__"],          // glob patterns excluded from the tree hash — output a run writes into the tree

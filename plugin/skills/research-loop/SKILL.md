@@ -30,8 +30,9 @@ agent carries a condensed copy.
   so the log is not a tree change), `record({kind:"expectation",
   params:{log_path, expected, domain}})`, and pass that same `log_path` to `run` — the
   gate enforces `ts(expectation) ≤ ts(run)`. A run with no prediction is exploration; a
-  run *against* a prediction is evidence. Compare, and record both. (The baseline
-  reproduction is exempt — it reproduces a known value — but cite that value.)
+  run *against* a prediction is evidence. Compare, and record both. (The **baseline is not
+  exempt**: predict it too — `tol` on the expectation and `baseline.expected` in the frame;
+  a baseline that surprises you is a comprehension bug, not a discovery.)
 - **A contradiction is a bug until proven otherwise — then it is signal.** When the
   system disagrees with the prediction, suspect the setup first and separate artifact
   from effect with **setup checks** — units, frame/coordinate convention, mesh &
@@ -74,11 +75,17 @@ the tool didn't — an open question blocks the frame). Then:
 - **Literature first** (`scout`): what is known, tried, failed, the SOTA, the
   **gap**. Cite it. It is the map of the method space — do it *before* the
   hypothesis, and return to it when stuck. A quick check counts; skipping does not.
-- **Reproduce the baseline**: run the existing thing and reproduce its known
-  number/behaviour on the real fixture, and **cite the run's `log_path` and the
-  result** — the harness checks the log actually contains that number. **Replicate it**
-  (≥2 seeds, `record({kind:"baseline",...})`) — you cannot improve what you have not
-  reproduced; the baseline is the comparison anchor.
+- **Map the problem** (`recon`): before the baseline, have `recon` record the parts, entry
+  points, the exact reproduction command (`repro_cmd`), the quantities, and the intent
+  `unknowns` (ask the user). `recon` does not run — so your baseline prediction precedes
+  the first execution. The frame must carry the `recon` map, and `baseline.cmd` must be
+  its `repro_cmd`.
+- **Reproduce the baseline — and predict it first**: choose a `log_path`, record the
+  `expectation` (and set `baseline.expected`), *then* run the existing thing and reproduce
+  its known number/behaviour on the real fixture, and **cite the run's `log_path` and the
+  result** — the harness checks the log actually contains that number and that your
+  prediction matched it within `tol`. **Replicate it** (≥2 seeds, `record({kind:"baseline",...})`)
+  — you cannot improve what you have not reproduced; the baseline is the comparison anchor.
 - **Hypothesis + falsification criterion**: a claim a run can kill, and what would
   refute it.
 - **Decompose**: ordered milestones, smallest first, one method per axis.
@@ -191,7 +198,8 @@ produce a short artifact whose claims link to the runs that produced them.
   no spec until the framing has a `critique` and a user `target_confirmed` after the
   frame; **no implementation until the plan is `confirmed`**. The frame itself must be
   grounded (literature + gap + hypothesis + direction + baseline + decomposition, a
-  `lit` note, a `model` note by `research`, a run whose argv matches `baseline.cmd` and
+  `lit` note, a `recon` map, a `model` note by `research`, a **pre-run `expectation`**
+  predicting the baseline, a run whose argv matches `baseline.cmd` and
   whose log reports that number, and a replicated `baseline` record).
 - `run` is argv-only; `run_tests` is cached; full logs are kept; provenance is
   appended.

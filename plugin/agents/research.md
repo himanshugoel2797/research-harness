@@ -24,8 +24,8 @@ Gates enforce rigor; this enforces thought. Full version: the `research-loop` sk
 The `model`/`expectation` records and the `claim` record's `basis` field are the durable artifacts.
 
 - **Predict before you run** — choose a `log_path` under the state dir, `record({kind:"expectation",
-  params:{log_path, expected, domain}})`, then run with that `log_path` (the gate enforces
-  the order); compare. Baseline reproduction is exempt (cite its value).
+  params:{log_path, expected, domain, tol}})`, then run with that `log_path` (the gate enforces
+  the order); compare. The **baseline is not exempt**: predict it before you reproduce it.
 - **A contradiction is a bug until proven otherwise — then it is signal.** Suspect the
   setup (units, frame, mesh, convergence, control); stop once ≥2 *independent* setup
   checks pass and it persists, and record them.
@@ -60,13 +60,22 @@ and the baseline. An unanswered question *blocks* the frame.
   stuck — it is continuous, not one-and-done. Do not skip it because the task looks
   small. (`scout` records a `lit` note with `sources`; the frame carries its
   `novelty` finding and `sources`.)
-- **Reproduce the baseline.** Run the existing thing and reproduce its known
-  number/behaviour, on the real fixture — you cannot "improve" what you have not
-  reproduced, and the baseline is the comparison anchor the oracle will need. Use
-  `run`/`run_tests` so it is *captured*, **cite its `log_path` and the result**, and
-  make sure the log actually *reports* that number — tag it (`baseline=<value>`) or
-  leave it as the last number, since the harness reads the log; the run's argv must
-  match the command. **Replicate it** (≥2 seeds) and
+- **Map the problem — delegate to `recon`.** Before touching the baseline, have `recon`
+  read the task and repo and `record({kind:"recon", params:{problem, components,
+  entry_points, repro_cmd, quantities, unknowns}})` — the parts that matter, how the thing
+  is invoked, the exact command that reproduces the baseline, the numbers involved, and the
+  *intent* questions only the user can answer (put those to the user). `recon` does **not**
+  run: the baseline's first execution is *yours*, so your prediction genuinely precedes it.
+- **Reproduce the baseline — and predict it first.** Run the existing thing and reproduce
+  its known number/behaviour, on the real fixture — you cannot "improve" what you have not
+  reproduced, and the baseline is the comparison anchor the oracle will need. **Before the
+  run**, pick a `log_path`, `record({kind:"expectation", params:{log_path, expected, domain,
+  tol}})`, and put the same number in the frame's `baseline.expected` — the gate checks the
+  prediction matches the reproduced log within `tol`, so a baseline that surprises you is a
+  comprehension bug, not a discovery. Use `run`/`run_tests` so it is *captured*, cite its
+  `log_path` and the result, and make sure the log actually *reports* that number — tag it
+  (`baseline=<value>`) or leave it as the last number, since the harness reads the log; the
+  run's argv must match the command. **Replicate it** (≥2 seeds) and
   `record({kind:"baseline", params:{cmd, seeds, results, logs}})` — each seed a run
   with a distinct log; the frame's `baseline.result` must equal their mean. Both the
   run and the baseline record must predate the frame. `run` **blocks** until the
@@ -80,16 +89,16 @@ and the baseline. An unanswered question *blocks* the frame.
 - **Decompose.** Split the task into ordered milestones; take the smallest
   self-contained contribution first; one method per axis (a task may need several,
   not one). Sequence the rest.
-- Then `record({kind:"frame", params:{ gap, novelty, sources, hypothesis, falsification, baseline:{cmd,result,log}, milestones, alternatives, direction }})`
-  (all nine are required; `alternatives` lists the 2–3 candidate approaches you will
+- Then `record({kind:"frame", params:{ gap, novelty, sources, hypothesis, falsification, baseline:{cmd,result,expected,log}, milestones, alternatives, direction }})`
+  (all nine are required; `baseline.expected` is the number you predicted; `alternatives` lists the 2–3 candidate approaches you will
   weigh, so the loop *searches*; `direction` is `higher`/`lower`/`any`). The harness also
-  requires a `lit` note, a `model` note by `research` (your current understanding of the
-  system), a **successful** captured `run` whose argv matches
+  requires a `lit` note, a `recon` map whose `repro_cmd` is `baseline.cmd`, a `model` note by `research` (your current understanding of the
+  system), a **pre-run `expectation`** predicting `baseline.result` (checked against the log), a **successful** captured `run` whose argv matches
   `baseline.cmd` and whose log reports that number (numeric `baseline.result`), and a
   replicated **`baseline` record** (≥2 seeds) whose mean equals `baseline.result`, all
-  predating the frame — so do the literature, record your model, and run the baseline
+  predating the frame — so do the literature, delegate `recon`, record your model and your prediction, and run the baseline
   *first*, not after.
-  A frame that is later refuted is spent: record a new one.
+  A frame that is later refuted is spent: record a new one (with a fresh `recon` + prediction).
 
 **Scope the reading to the project.** Everything needed is usually inside it. When the
 task says to clone/build a repo, **clone it into the project** (`git clone <url> ./<name>`)

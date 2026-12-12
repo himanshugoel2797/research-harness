@@ -41,7 +41,7 @@ command are auto-detected. No marker, no commands.
 - `hooks.ts` — `permission.evaluate` (deny/ask: compound shell, destructive ops,
   subagent writes outside write roots), `shell.create.before` (pipefail),
   `session.context` (hide edit tools from verifier).
-- `agents/*.md` — `architect`, `checker`, `scout`, `implementer`, `verifier`,
+- `agents/*.md` — `architect`, `checker`, `scout`, `recon`, `implementer`, `verifier`,
   `critic`, `drafter`, each with deny-all-then-allow permissions, `steps`
   cap, per-role model.
 
@@ -50,12 +50,13 @@ command are auto-detected. No marker, no commands.
 Hygiene (logs, caching, permissions) is necessary but not sufficient. What makes
 autonomous work land is the *task interface*: a **frame**, a **contract**, and a
 **machine-checkable oracle**. The `research-loop` skill encodes this — **frame
-(literature → gap → hypothesis → baseline → decompose) → spec → check in →
+(literature → map the problem → predict the baseline → reproduce it → decompose) → spec → check in →
 independent implement → oracle → falsify → verify → write up**:
 
 - The **frame** is the front half of research and is **gated before the spec**:
-  `scout` surveys the literature to find the **gap**; the agent reproduces the
-  **baseline** and states a falsifiable hypothesis; the task is decomposed into
+  `scout` surveys the literature to find the **gap**; `recon` maps the problem and names
+  the reproduction command; the agent **predicts** the baseline (a pre-run `expectation`)
+  and then reproduces it, and states a falsifiable hypothesis; the task is decomposed into
   milestones. A pure spec→oracle pipeline is a correctness machine that skips this.
 - `architect` writes the spec, grounded in the frame: goal, the gap, the
   hypothesis + falsification criterion, the reproduced baseline, the milestone
@@ -88,8 +89,9 @@ independent implement → oracle → falsify → verify → write up**:
   user `target_confirmed`.
 - **Frame gate**: no spec or code (`edit`) by `architect`/`implementer`/`checker`/
   `drafter` until a *valid, grounded* `frame` exists — it must carry
-  `gap/novelty/sources/hypothesis/falsification/baseline{cmd,result,log}/milestones/alternatives/direction`,
-  with a `lit` note (with `sources`) and a **successful** captured run whose argv
+  `gap/novelty/sources/hypothesis/falsification/baseline{cmd,result,expected,log}/milestones/alternatives/direction`,
+  with a `lit` note (with `sources`), a `recon` map (whose `repro_cmd` is `baseline.cmd`),
+  a **pre-run `expectation`** predicting `baseline.result` (checked within `tol`), and a **successful** captured run whose argv
   matches `baseline.cmd` and whose log **contains that number** (numeric
   `baseline.result`), plus a replicated **`baseline` record** (>=2 seeds) whose mean
   equals it, all predating it (`limits.require_frame`). `record` rejects an ungrounded
@@ -158,10 +160,6 @@ independent implement → oracle → falsify → verify → write up**:
   context; the `research-loop` skill has the main agent stop on `VERDICT: PASS`.
 - **Completion gate**: a research-agent session that goes idle with work recorded
   but no PASS verdict is nudged once (`limits.require_verdict`).
-- **Spec gate**: `implementer`/`checker`/`drafter` cannot write until a spec is *recorded* (a stray spec file is not enough).
-  A `spec` record must carry `params.task_class`, `params.files`, `params.reference`,
-  `params.oracle_cmd`, `params.tolerances` — and the fresh oracle's `cmd` must match
-  the spec's `oracle_cmd`, so the executed oracle is the written contract.
 
 ## Restriction mechanisms
 
