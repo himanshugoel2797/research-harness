@@ -92,6 +92,7 @@ async function world(root: string, cand: { a: number; b: number; dir?: string })
   await tools.run.execute({ command: "python3", args: ["bench.py", "1.0", "frame"], log_path: ".research/logs/frame.log" }, c())
   const flog = join(root, ".research", "logs", "frame.log")
   raw(p, { ts: new Date().toISOString(), kind: "model", agent: "research", note: "the mechanism" })
+  raw(p, { ts: new Date().toISOString(), kind: "skill", agent: "research", id: "srw-api" })
   await tools.record.execute(
     { kind: "frame", params: { gap: "g", novelty: "n", sources: ["s"], hypothesis: "h", falsification: "f", baseline: { cmd: repro, result: "1.0", expected: "1.0", log: flog }, milestones: ["m"], alternatives: ["a", "b"], direction: cand.dir ?? "higher" } },
     c("research"),

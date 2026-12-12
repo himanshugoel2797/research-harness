@@ -380,6 +380,11 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = "", v
     return "no `lit` note (with sources) by `recon` before it — delegate the literature"
   if (!lits.some((r) => hasSources(r) && hasSummary(r)))
     return "the `lit` note needs a `summary` (findings + gap) on the same record as its `sources` — have `recon` record({kind:'lit', params:{summary, sources}})"
+  // Load the relevant skills (the injected research-loop/validation don't count — the
+  // point is that the agent pulled the *domain* skills, not that they were present).
+  const skillLoads = recs.filter((r) => r.kind === "skill" && r.id && r.id !== "research-loop" && r.id !== "validation" && ts(r) >= afterTs && ts(r) <= t)
+  if (!skillLoads.length)
+    return "no skill loaded — before framing, scan `<available_skills>` and `skill({id})` the ones that apply (the domain skills carry the model, units, invariants, failure modes)"
   if (!recs.some((r) => r.kind === "model" && (!r.agent || r.agent === "research") && (r.note || (r.params && Object.keys(r.params).length)) && ts(r) >= afterTs && ts(r) <= t))
     return "no `model` note by `research` before it — write your current understanding of the system (the mechanism, the quantities, the failure modes) and record({kind:'model', note})"
   if (
@@ -528,7 +533,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
   try {
     ctx.tool.hook("execute.before", (event: any) => {
       if (!event.agent || !RESEARCH_AGENTS.has(event.agent)) return
-      if (event.tool !== "bash" && event.tool !== "shell" && event.tool !== "question") return
+      if (event.tool !== "bash" && event.tool !== "shell" && event.tool !== "question" && event.tool !== "skill") return
       try {
         const prov = join(cfg.root, cfg.paths.stateDir, "prov", "runs.jsonl")
         mkdirSync(dirname(prov), { recursive: true })
@@ -540,6 +545,9 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
             inp.text ??
             (Array.isArray(inp.questions) ? inp.questions.map((x: any) => (typeof x === "string" ? x : x?.question)).filter(Boolean).join("; ") : "")
           appendFileSync(prov, JSON.stringify({ ts: new Date().toISOString(), kind: "question", agent: event.agent, text: String(cand ?? "").trim() }) + "\n")
+        } else if (event.tool === "skill") {
+          // Record which skills were actually loaded (the frame gate requires >=1).
+          appendFileSync(prov, JSON.stringify({ ts: new Date().toISOString(), kind: "skill", agent: event.agent, id: String(event.input?.id ?? event.input?.skill ?? "").trim() }) + "\n")
         } else {
           appendFileSync(
             prov,
