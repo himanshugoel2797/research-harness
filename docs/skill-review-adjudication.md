@@ -163,3 +163,29 @@ itself be a shell script, and the frame gate needs to run it. Enforced in `roles
 
 `validate` OK, 192 tests, coverage ~94%, eval 4/4. The only residue is the accepted
 `expectation`-content note and the in-flight migration note.
+
+**Later: R11 — a fresh 6-reviewer sweep, and a comprehension gate.** With R1–R10 closed, a
+*family of six fresh adversarial reviewers* (loop consistency, escape hatches, cognitive
+load, delegation, rigor, redundancy) was run — all six returned *not satisfied*, finding
+real defects the earlier in-session reviewers had missed. The headline: the write-block was
+meant to force *study*, but the researcher still ran before it understood the problem, and
+the frame's one binding (baseline) could be satisfied post-hoc. An adversarial plan review
+then iterated the fix to agreement. Landed:
+- **`argvMatches`** matched a whitespace-joined string, so any `cmd` with a space-containing
+  arg (e.g. `python -c "…"`) never matched its run argv — a *silent frame blocker*. Fixed to
+  match the argv array (`cmdTokens`); regression test.
+- **`recon`** role: pre-frame, project-confined (`repro/`), read+edit but **not `run`** — it
+  maps the problem and names `repro_cmd`. Closes the pre-frame writer deadlock *and* gives
+  the study phase a hand.
+- **Falsifiable comprehension gate:** the frame now requires the `recon` map (agent-checked,
+  `baseline.cmd == recon.repro_cmd`) **and a pre-run `expectation`** predicting the baseline,
+  matched with `logConfirms` within a non-vacuous `tol`, mirrored by `baseline.expected`.
+  Typing a number you must match is comprehension; a typed `components` field is not.
+- **`adversary`** role + gate: the independent cross-check must come from a role other than
+  implementer/checker/verifier.
+- `research` now also denies an *inline* interpreter command (`run python3 -c …`); a script
+  file or `python -m <module>` stays allowed.
+- eval drives recon→prediction→run→frame on a real program (no `sh -c`); docs de-drifted.
+
+`validate` OK, 194 tests, eval 4/4. The re-run of the study is the field test.
+
