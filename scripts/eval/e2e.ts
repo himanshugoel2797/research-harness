@@ -77,7 +77,7 @@ async function world(root: string, cand: { a: number; b: number; dir?: string })
   await tools.record.execute({ kind: "brief", params: { raw: "task", interpretation: "restate", success_criterion: "done", open_ended: false } }, c("research"))
   raw(p, { kind: "question", agent: "research", text: "which target?" })
   raw(p, { kind: "answer", via: "tool", agent: "research", text: "this one" })
-  raw(p, { kind: "lit", agent: "scout", params: { sources: ["s"], summary: "s" } })
+  raw(p, { kind: "lit", agent: "recon", params: { sources: ["s"], summary: "s" } })
   // recon maps the problem and names the reproduction command (the frame binds to it)
   await tools.record.execute({ kind: "recon", params: { problem: "reproduce the baseline", components: ["bench.py"], entry_points: ["python3 bench.py"], repro_cmd: repro, quantities: ["value"], unknowns: [] } }, c("recon"))
   // baseline: mean 1.0 (two produced runs, distinct argv)
@@ -98,14 +98,14 @@ async function world(root: string, cand: { a: number; b: number; dir?: string })
   )
   await tools.record.execute(
     { kind: "spec", params: { task_class: "numeric", files: ["src"], reference: ref, oracle_cmd: repro, tolerances: 3, min_effect: 0.05, allow_relay: true, external_reference: { cmd: ["expr", "2", "+", "3"], parse: "(\\d+)", source: "expr", tol: 1e6 }, reference_source_exempt: { reason: "eval" } } },
-    c("architect"),
+    c("research"),
   )
   // a post-spec hypothesis prediction (the verdict requires one), predict before the run
   const exLog = join(root, ".research", "logs", "expect.log")
   raw(p, { ts: new Date().toISOString(), kind: "expectation", params: { log_path: exLog, expected: 1.0, domain: "eval", tol: 0.5 } })
   await tools.run.execute({ command: "python3", args: ["bench.py", "1.0", "expect"], log_path: ".research/logs/expect.log" }, c())
   // the anchor via the real tool, by a role other than the checker's oracle
-  await tools.anchor.execute({}, c("architect"))
+  await tools.anchor.execute({}, c("research"))
   // candidate seed runs via `run` (distinct argv per seed)
   const seedLogs: string[] = []
   for (const [i, f] of ["a", "b"].entries()) {
@@ -115,7 +115,7 @@ async function world(root: string, cand: { a: number; b: number; dir?: string })
   // failing negative control (same command, wrong solution) + an independent cross-check on a *different* command
   const nc = await tools.run.execute({ command: "python3", args: ["bench.py", "fail"] }, c())
   const ncLog = JSON.parse(String(nc.content)).log_path
-  const xr = await tools.run.execute({ command: "python3", args: [crossPy] }, c("adversary"))
+  const xr = await tools.run.execute({ command: "python3", args: [crossPy] }, c("verifier"))
   const xLog = JSON.parse(String(xr.content)).log_path
   return { tools, cfg, p, ref, repro, seedLogs, ncLog, xLog, results: [cand.a, cand.b] }
 }
@@ -123,7 +123,7 @@ async function world(root: string, cand: { a: number; b: number; dir?: string })
 async function scenarioSupported(): Promise<void> {
   const root = mkd(join(tmpdir(), "rh-eval-ok-"))
   const { tools, p, ref, repro, seedLogs, ncLog, xLog, results } = await world(root, { a: 2.0, b: 2.0 })
-  await tools.record.execute({ kind: "oracle", params: { cmd: repro, reference: ref, seeds: [1, 2], results, logs: seedLogs, reference_results: results, reference_logs: await refRuns(tools, root, results), tolerance: 0.01 } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: repro, reference: ref, seeds: [1, 2], results, logs: seedLogs, reference_results: results, reference_logs: await refRuns(tools, root, results), tolerance: 0.01 } }, c("implementer"))
   // the verifier re-executes the oracle itself
   await tools.run.execute({ command: "python3", args: ["bench.py", "2.0", "vrerun"] }, c())
   await tools.verdict.execute({ pass: true, claim: "supported", parity: "match", oracle_log: seedLogs[0], negative_control_log: ncLog, cross_check_log: xLog, attest: { reference_independent: true, anchor_external: true, control_valid: true, log_confirms: true } }, c())
@@ -134,7 +134,7 @@ async function scenarioSupported(): Promise<void> {
 async function scenarioRefuted(): Promise<void> {
   const root = mkd(join(tmpdir(), "rh-eval-no-"))
   const { tools, p, ref, repro, seedLogs, ncLog, xLog, results } = await world(root, { a: 0.5, b: 0.6 })
-  await tools.record.execute({ kind: "oracle", params: { cmd: repro, reference: ref, seeds: [1, 2], results, logs: seedLogs, reference_results: results, reference_logs: await refRuns(tools, root, results) } }, c("checker"))
+  await tools.record.execute({ kind: "oracle", params: { cmd: repro, reference: ref, seeds: [1, 2], results, logs: seedLogs, reference_results: results, reference_logs: await refRuns(tools, root, results) } }, c("implementer"))
   await tools.run.execute({ command: "python3", args: ["bench.py", "0.55", "vrerun"] }, c())
   await tools.verdict.execute({ pass: true, claim: "refuted", oracle_log: seedLogs[0], negative_control_log: ncLog, cross_check_log: xLog, attest: { reference_independent: true, anchor_external: true, control_valid: true, log_confirms: true } }, c())
   const v = readFileSync(p, "utf8").trim().split("\n").map((l) => JSON.parse(l)).find((r) => r.kind === "verdict")

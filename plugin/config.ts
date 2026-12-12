@@ -47,15 +47,9 @@ export interface ResearchConfig {
 const DEFAULT_WRITE_ROOTS: string[] = []
 
 export const DEFAULT_STEPS: Record<string, number> = {
-  architect: 30,
-  recon: 40,
-  checker: 50,
-  adversary: 40,
-  scout: 30,
-  implementer: 50,
-  verifier: 60,
-  critic: 30,
-  drafter: 40,
+  recon: 50,
+  implementer: 60,
+  verifier: 80,
 }
 
 // A shipped write scope for `recon`: it may author the reproduction (and only that)

@@ -63,7 +63,7 @@ agent carries a condensed copy.
 - **The gate message is the contract** — act on the denial; you rarely need the source.
 - **Cautious claims.** Tag each claim with
   `record({kind:"claim", params:{text, basis:"derived"|"assumed"|"measured"}})` — the
-  carrier the drafter and verifier read. Don't assert a mechanism you have not tested;
+  carrier the verifier reads. Don't assert a mechanism you have not tested;
   when two explanations fit, design the run that separates them. State the domain of
   validity and test its boundary.
 
@@ -81,7 +81,7 @@ The most common failure is a well-grounded frame aimed at the **wrong task**. Fi
 records both the question and the reply; `record({kind:"answer", params:{text}})` only if
 the tool didn't — an open question blocks the frame). Then:
 
-- **Literature first** (`scout`): what is known, tried, failed, the SOTA, the
+- **Literature first** (`recon`): what is known, tried, failed, the SOTA, the
   **gap**. Cite it. It is the map of the method space — do it *before* the
   hypothesis, and return to it when stuck. A quick check counts; skipping does not.
 - **Map the problem** (`recon`): before the baseline, have `recon` record the parts, entry
@@ -121,7 +121,7 @@ success criterion and fixture? If you cannot ask, state the assumption. Enumerat
 
 ## 0b. Critique the framing, then confirm the target
 
-Have `critic` attack the **framing** (right problem? right baseline/reference? best
+Have `verifier` attack the **framing** (right problem? right baseline/reference? best
 alternative?), `record({kind:"critique"})`, and revise the frame if it moves the target.
 Restate the refined target to the user and `record({kind:"target_confirmed"})`. The spec
 is denied until the frame has both.
@@ -129,7 +129,7 @@ is denied until the frame has both.
 ## 1. Spec (the contract), grounded in the frame
 
 The spec (default `specs/<task>.md`, or the path the task names), via the
-`architect`, must contain: **Goal**; **Task class** (`numeric | resource | refactor
+`research`, must contain: **Goal**; **Task class** (`numeric | resource | refactor
 | security | ui | data | proof | literature` — selects the validation recipe); **Gap**;
 **Hypothesis**; **Falsification criterion**; **Baseline** (the reproduced command +
 number); **Decomposition** (ordered milestones); **Contract** (interfaces, files, a
@@ -163,7 +163,7 @@ with a one-line rationale.
 
 ## 5. Oracle — grounded numbers
 
-Delegate to `checker` (independent; writes only verification scripts). It runs the
+The `implementer` builds the oracle (the `verifier` re-runs it independently). It runs the
 **baseline and the candidate on the same fixture** across **≥3 seeds**, reports
 **mean ± spread**, records **one produced run log per seed** *and* the **reference
 executed per seed** so parity is *executed*, not typed. It adds property checks and a
@@ -175,22 +175,21 @@ anchor** (a pre-existing program the harness runs and machine-reads) on held-out
 
 ## 6. Falsify — independent cross-check, against alternatives
 
-Have `critic` attack the result and demand the **independent cross-check**: an
+Have `verifier` attack the result and demand the **independent cross-check**: an
 analytic limit, or a *second* implementation (a same-code reference inherits shared
 bugs) — and a comparison against the **baseline and the obvious alternatives**, not
 just correctness. A claim that survives an adversary is the only claim worth keeping.
 
 ## 7. Verify — independent judgement
 
-Delegate to `verifier` (read-only). It judges whether the oracle is *sound*
+Delegate to `verifier` (independent). It judges whether the oracle is *sound*
 (grounded, discriminating), **checks the baseline was actually reproduced**, runs
 null-world and tamper checks, re-runs, ends `VERDICT: PASS/FAIL`. A PASS or a
 **refuted** result is done; `undetermined` means replicate (more seeds) and re-verify.
 
 ## 8. Select and write up
 
-Keep the attempt that passes; report the commands and the numbers. Have `drafter`
-produce a short artifact whose claims link to the runs that produced them.
+Keep the attempt that passes; report the commands and the numbers. Write a short artifact whose claims link to the runs that produced them.
 
 ## Two general rules
 
@@ -212,9 +211,10 @@ produce a short artifact whose claims link to the runs that produced them.
   whose log reports that number, and a replicated `baseline` record).
 - `run` is argv-only; `run_tests` is cached; full logs are kept; provenance is
   appended.
-- The verifier cannot edit; a confined subagent may only edit inside the project
-  (the harness state dir is harness-owned); `implementer`/`checker`/`drafter` cannot
-  write before a spec exists; `research` may spawn only the harness subagents.
+- The verifier writes only verification scripts; a confined subagent may only edit inside
+  the project (the harness state dir is harness-owned); confined subagents cannot write
+  before a spec exists (`research` is exempt, so it can do env setup and write the spec);
+  `research` may spawn only the harness subagents.
 - The verifier records a `verdict`; a recorded PASS (or a refuted result) is done.
 - A PASS needs a fresh `oracle` with `params.cmd`, `params.reference`, `params.seeds`,
   `params.results`, `params.logs` (≥3 each; `cmd` and `reference` must match the spec;
@@ -223,7 +223,7 @@ produce a short artifact whose claims link to the runs that produced them.
   reference executed per seed** (`params.reference_results` + `params.reference_logs`) —
   and the effect must beat **max(noise, min_effect)** in the stated `direction`. The
   candidate must also match the spec's **external anchor** (run via `anchor` by a role
-  other than the checker's, a pre-existing program, machine-read, after the spec and
+  other than the implementer's, a pre-existing program, machine-read, after the spec and
   predating the oracle). Replicate, don't pass on one seed.
 - The `verdict` records **`parity`** (`match`/`diverge`) and a **`claim`**
   (`supported`/`refuted`/`reproduced`/`undetermined`); the gate forces the claim from

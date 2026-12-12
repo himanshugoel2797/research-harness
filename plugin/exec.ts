@@ -313,3 +313,73 @@ export function treeHash(root: string, opts: { paths?: string[]; stateDir?: stri
   }
   return h.digest("hex")
 }
+
+/** Per-file digest map (path -> "size:mtime") of the working tree, respecting the
+ *  same skips as `treeHash`. This is the basis for *containment* staleness: a run
+ *  stays valid while none of the files it recorded have changed or vanished, so
+ *  merely ADDING a file (e.g. a new test script) does not invalidate it. */
+export function treeManifest(root: string, opts: { stateDir?: string; treeSkip?: string[] } = {}): Record<string, string> {
+  const treeSkip = opts.treeSkip ?? []
+  const patterns = [...TREE_SKIP, opts.stateDir ?? ".research", ...treeSkip]
+  const out: Record<string, string> = {}
+  const dig = (full: string) => {
+    const st = statSync(full)
+    return `${st.size}:${st.mtimeMs}`
+  }
+  const walkFs = (dir: string, base: string) => {
+    let entries
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    for (const e of entries) {
+      const child = base ? base + "/" + e.name : e.name
+      if (isSkipped(child, patterns)) continue
+      const full = join(dir, e.name)
+      if (e.isDirectory()) walkFs(full, child)
+      else if (e.isFile()) {
+        try {
+          out[child] = dig(full)
+        } catch {}
+      }
+    }
+  }
+  // In a repo, git lists tracked + untracked-but-not-ignored files (so a gitignored
+  // env/ or run-output dir stays out), and shows a nested repo as one directory entry
+  // — which we recurse into, so edits inside a clone still register.
+  const walkRepo = (dir: string, base: string) => {
+    const list = git(dir, ["ls-files", "-co", "--exclude-standard", "-z"]).out.split("\0").filter(Boolean)
+    for (const relp of list) {
+      const child = base ? base + "/" + relp : relp
+      if (isSkipped(child, patterns)) continue
+      const full = join(dir, relp)
+      let st
+      try {
+        st = statSync(full)
+      } catch {
+        continue
+      }
+      if (st.isDirectory()) walkRepo(full, child)
+      else if (st.isFile()) {
+        try {
+          out[child] = dig(full)
+        } catch {}
+      }
+    }
+  }
+  if (isGitRepo(root)) walkRepo(root, "")
+  else walkFs(root, "")
+  return out
+}
+
+/** Is `rec` stale against the current tree? True when any file listed in the
+ *  record's `tree_files` manifest has changed or been removed. Additions are free. */
+export function treeStale(rec: any, root: string, opts: { stateDir?: string; treeSkip?: string[] } = {}): boolean {
+  const recorded = rec?.tree_files
+  if (!recorded || typeof recorded !== "object") return false
+  const cur = treeManifest(root, opts)
+  for (const k of Object.keys(recorded)) if (cur[k] !== recorded[k]) return true
+  return false
+}

@@ -76,7 +76,7 @@ test("gate is task-scoped: a later spec or later work re-arms it", async () => {
   // spec -> run -> PASS  => passed (no nudge)
   expect(
     (await drive([
-      { kind: "spec", agent: "architect" },
+      { kind: "spec", agent: "research" },
       { kind: "run" },
       { kind: "verdict", pass: true, agent: "verifier" },
     ])).length,
@@ -84,7 +84,7 @@ test("gate is task-scoped: a later spec or later work re-arms it", async () => {
   // spec -> PASS -> new work => re-nudge
   expect(
     (await drive([
-      { kind: "spec", agent: "architect" },
+      { kind: "spec", agent: "research" },
       { kind: "verdict", pass: true, agent: "verifier" },
       { kind: "run" },
     ])).length,

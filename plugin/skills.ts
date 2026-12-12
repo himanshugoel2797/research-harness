@@ -18,13 +18,9 @@ const SKILLS_DIR = join(HERE, "skills")
  *  Every name here must be a real skill dir (asserted in `skills.test.ts`). */
 export const INJECT_BY_AGENT: Record<string, string[]> = {
   research: ["research-loop", "validation"],
-  architect: ["validation"],
   recon: ["validation"],
-  checker: ["validation"],
-  adversary: ["validation"],
+  implementer: ["validation"],
   verifier: ["validation"],
-  critic: ["validation"],
-  drafter: ["validation"],
 }
 
 export function parseFrontmatter(text: string): { data: Record<string, string>; body: string } {

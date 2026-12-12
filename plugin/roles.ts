@@ -47,29 +47,24 @@ export function looksLikeSrw(root: string, maxDepth = 3): boolean {
 }
 
 export const ALLOW: Record<string, string[]> = {
-  // The orchestrator delegates; it does not implement directly (no `edit`, no `shell`,
-  // and no Code-Mode `execute` — so when it has nothing to do it emits a *no-tool*
-  // message and actually yields, instead of looping `execute{return "end"}`).
+  // The orchestrator frames, specs, orchestrates, writes the report — and may
+  // `edit`/`shell` directly (plumbing, glue, docs) so a trivial task need not route
+  // every write through a subagent. Implementation + verification are still delegated.
   research: [
-    "read", "glob", "grep", "run", "run_tests", "poll", "yield", "log", "anchor", "record", "verdict",
-    "skill", "question", "subagent", "webfetch", "websearch",
+    "read", "glob", "grep", "edit", "write", "shell", "run", "run_tests", "poll", "yield", "log",
+    "anchor", "record", "verdict", "skill", "question", "subagent", "webfetch", "websearch",
   ],
-  architect: ["read", "glob", "grep", "edit", "shell", "run", "poll", "log", "anchor", "record", "skill", "execute", "question"],
-  recon: ["read", "glob", "grep", "edit", "record", "skill", "webfetch", "websearch"],
-  checker: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "poll", "log", "record", "skill", "execute"],
-  adversary: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "poll", "log", "record", "skill", "execute"],
-  scout: ["read", "glob", "grep", "webfetch", "websearch", "record", "skill", "execute"],
-  "critic": ["read", "glob", "grep", "run", "run_tests", "poll", "webfetch", "websearch", "record", "skill", "execute"],
+  // recon absorbs the old scout + explore: literature AND system map, one shot.
+  recon: ["read", "glob", "grep", "edit", "webfetch", "websearch", "record", "skill", "execute"],
   implementer: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "poll", "log", "record", "skill", "execute", "question"],
-  verifier: ["read", "glob", "grep", "run", "run_tests", "poll", "log", "record", "verdict", "skill", "execute"],
-  drafter: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "poll", "log", "record", "skill", "execute"],
+  // verifier absorbs the old checker + adversary + critic + drafter: independently
+  // re-run the oracle, write+run a different-method cross-check, falsify, judge.
+  verifier: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "poll", "log", "record", "verdict", "skill", "execute"],
 }
 
 // The only subagents the orchestrator may spawn (an explicit allowlist, not `*`).
-// `explore` is the built-in read-only codebase explorer (fresh-context recon).
-export const SPAWNABLE = [
-  "explore", "architect", "recon", "checker", "adversary", "implementer", "verifier", "scout", "critic", "drafter",
-]
+// `explore` is the built-in read-only codebase explorer (still handy for a quick read).
+export const SPAWNABLE = ["explore", "recon", "implementer", "verifier"]
 
 export interface PermissionRule {
   action: string

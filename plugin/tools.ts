@@ -6,7 +6,7 @@ import { cpus, totalmem } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 
 import type { ResearchConfig } from "./config"
-import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, shq, tailLines, treeHash } from "./exec"
+import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, shq, tailLines, treeHash, treeManifest, treeStale } from "./exec"
 import { argvMatches, cmdTokens, FRAME_FIELDS, frameProblem, lastDone, lastTs, logConfirms, logHasNumber, logHasNumberWithin, RESEARCH_AGENTS, targetProblem } from "./hooks"
 
 interface CacheEntry {
@@ -14,6 +14,26 @@ interface CacheEntry {
   logPath: string
   finished: number
 }
+
+/** The record kinds the `record` tool accepts (a whitelist — no ad hoc kinds). */
+const RECORD_KINDS = new Set([
+  "brief", "recon", "model", "expectation", "baseline", "frame", "critique", "spec",
+  "anchor", "ref_source", "oracle", "prediction", "fit", "convergence", "verdict",
+  "confirmed", "target_confirmed", "lit", "claim", "note",
+])
+
+/** The working-tree options (state dir + skips) for hashing/manifest. */
+const treeOpts = (cfg: ResearchConfig) => ({ stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip })
+
+/** Is `rec` stale against the *current* tree? Containment: a recorded file changed
+ *  or vanished. Adding a new file does NOT invalidate (see `exec.treeStale`). */
+const stale = (rec: any, cfg: ResearchConfig) => treeStale(rec, cfg.root, treeOpts(cfg))
+
+/** Stamp a record with the current tree hash + containment manifest. */
+const treeStamp = (cfg: ResearchConfig) => ({
+  tree_hash: treeHash(cfg.root, treeOpts(cfg)),
+  tree_files: treeManifest(cfg.root, treeOpts(cfg)),
+})
 
 export function statePaths(cfg: ResearchConfig) {
   const state = join(cfg.root, cfg.paths.stateDir)
@@ -379,7 +399,7 @@ function predictionProblem(recs: any[], spec: any, cfg: ResearchConfig, cur: str
   if (!plp || !existsSync(resolve(cfg.root, plp))) return "the prediction's log_path must be an existing produced run"
   const prun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, plp))
   if (!prun) return "the prediction must be a produced run (its log_path is not a run)"
-  if (prun.tree_hash && prun.tree_hash !== cur) return "stale prediction: it ran on a different tree"
+  if (stale(prun, cfg)) return "stale prediction: it ran on a different tree"
   if (!logHasNumber(cfg.root, plp, pr.params?.value)) return "the predicted value must appear as a number in its run log"
   const fit = recs.filter((r) => r.kind === "fit" && ts(r) >= specTs).at(-1)
   if (!fit) return "spec.params.prediction is set — record the fit ({kind:'fit', params:{coordinate, params, log_path}}) whose parameters the prediction froze"
@@ -389,7 +409,7 @@ function predictionProblem(recs: any[], spec: any, cfg: ResearchConfig, cur: str
   if (!flp || !existsSync(resolve(cfg.root, flp))) return "the fit's log_path must be a produced run"
   const frun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, flp))
   if (!frun) return "the fit must be a produced run (its log_path is not a run)"
-  if (frun.tree_hash && frun.tree_hash !== cur) return "stale fit: it ran on a different tree"
+  if (stale(frun, cfg)) return "stale fit: it ran on a different tree"
   if (resolve(cfg.root, flp) === resolve(cfg.root, plp)) return "the fit log must differ from the prediction log"
   const pv = Object.values(fit.params?.params ?? {}).map(Number).filter(Number.isFinite)
   if (pv.length && !pv.every((v) => logHasNumberWithin(cfg.root, flp, v, Math.max(1e-9, Math.abs(v) * 1e-9))))
@@ -414,7 +434,7 @@ function predictionProblem(recs: any[], spec: any, cfg: ResearchConfig, cur: str
         logHasNumber(cfg.root, String(r.log_path ?? ""), truth0),
     )
     if (!tr) return "the held-out truth must be machine-read: a produced run on the test data (distinct from the prediction run) must report it"
-    if ((tr as any).tree_hash && (tr as any).tree_hash !== cur) return "stale truth run: it ran on a different tree"
+    if (stale(tr, cfg)) return "stale truth run: it ran on a different tree"
     if (!spec.params.allow_relay && cmdRelaysValue(((tr as any).argv ?? []).join(" "), [truth0])) return "the truth run relays its argument — machine-read the truth from a computing program"
   }
   const truth = Number(spec.params.prediction.truth)
@@ -446,7 +466,7 @@ function expectationProblem(recs: any[], cfg: ResearchConfig, cur: string): stri
     if (!run) return "the expectation must cite a produced run (its log_path is not a run)"
     if (ts(ex) > ts(run))
       return "the expectation must PRECEDE its run — predict before you run: choose a log_path, record the expectation, then run with that log_path"
-    if (run.tree_hash && run.tree_hash !== cur) return "stale expectation: it ran on a different tree"
+    if (stale(run, cfg)) return "stale expectation: it ran on a different tree"
     if (!logHasNumber(cfg.root, lp, ex.params?.expected)) return "the expected value must appear as a number in its run log"
     return null
   }
@@ -540,9 +560,11 @@ function oracleGate(
   if (!producedLogs.has(resolve(cfg.root, cc))) return { problem: "cross_check_log must be a produced run log", ctx: null }
   const ccRun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, cc))
   if (!ccRun) return { problem: "cross_check_log must be produced by a run/run_tests record (so the independent-check checks fire)", ctx: null }
-  if (ccRun.agent && ["implementer", "checker", "verifier"].includes(ccRun.agent))
-    return { problem: "the independent cross-check must be produced by a *different* role (`adversary`) — not the implementer/checker/verifier", ctx: null }
-  if (ccRun.tree_hash && ccRun.tree_hash !== cur) return { problem: "stale cross-check: it ran on a different tree", ctx: null }
+  if (ccRun.agent && ["implementer", "verifier"].includes(ccRun.agent)) {
+    // The oracle and the cross-check are now both the verifier's; independence is
+    // enforced by the *different command* check below, not by the role name.
+  }
+  if (stale(ccRun, cfg)) return { problem: "stale cross-check: it ran on a different tree", ctx: null }
   if (argvMatches(cand.params.cmd, ccRun.argv)) return { problem: "cross_check_log must be a *different* command than the oracle (an independent method)", ctx: null }
   if (!spec.params.allow_relay && cmdRelaysValue(ccRun.argv.join(" "), [mean]))
     return { problem: "the cross_check command relays its argument (e.g. `echo <mean>`) — it is not an independent computation; use a program that computes the number", ctx: null }
@@ -563,7 +585,7 @@ function oracleGate(
     .filter((r) => (r.exit_code == null || r.exit_code === 0) && r.log_path && logConfirms(cfg.root, String(r.log_path), mean, vtol))
     .at(-1)
   if (!vrun) return { problem: "the verifier must successfully re-run the oracle itself (a `run` of the spec's oracle_cmd) whose own log reproduces the mean — not a cached re-use", ctx: null }
-  if (vrun.tree_hash && vrun.tree_hash !== cur) return { problem: "stale verifier re-run: it ran on a different tree — re-run the oracle", ctx: null }
+  if (stale(vrun, cfg)) return { problem: "stale verifier re-run: it ran on a different tree — re-run the oracle", ctx: null }
   const refLogs = (cand.params.reference_logs as any[]).map((l) => resolve(cfg.root, String(l)))
   if (refLogs.includes(resolve(cfg.root, cc))) return { problem: "cross_check_log must differ from the reference logs (the cross-check must not be the reference)", ctx: null }
   const cstol = Number.isFinite(Number(spec.params.cross_check_tolerance)) ? Number(spec.params.cross_check_tolerance) : (Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6))
@@ -573,15 +595,15 @@ function oracleGate(
   // The oracle's seed runs must have executed on the current tree.
   for (const l of cand.params.logs as any[]) {
     const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
-    if (run?.tree_hash && run.tree_hash !== cur) return { problem: "stale oracle: a seed run executed on a different tree — re-run the oracle", ctx: null }
+    if (run && stale(run, cfg)) return { problem: "stale oracle: a seed run executed on a different tree — re-run the oracle", ctx: null }
   }
   if (Array.isArray(cand.params.reference_logs)) {
     for (const l of cand.params.reference_logs as any[]) {
       const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, String(l)))
-      if (run?.tree_hash && run.tree_hash !== cur) return { problem: "stale reference: a reference run executed on a different tree — re-run it", ctx: null }
+      if (run && stale(run, cfg)) return { problem: "stale reference: a reference run executed on a different tree — re-run it", ctx: null }
     }
   }
-  if (cand.tree_hash && cand.tree_hash !== cur) return { problem: `stale oracle: recorded on tree ${String(cand.tree_hash).slice(0, 8)}, working tree is ${cur.slice(0, 8)} — re-run the oracle`, ctx: null }
+  if (stale(cand, cfg)) return { problem: `stale oracle: recorded on tree ${String(cand.tree_hash ?? "").slice(0, 8)}, working tree is ${cur.slice(0, 8)} — re-run the oracle`, ctx: null }
   return { problem: null, ctx: { cand, spec, nums, mean, refMean, spread, stol, minSeeds } }
 }
 
@@ -606,20 +628,28 @@ function effectProblem(
   const baseSpread = bres.length ? std(bres.map(Number)) : 0
   const minEffect = Number.isFinite(Number(spec.params.min_effect)) ? Number(spec.params.min_effect) : 0
   const dir = String(frame.params?.direction ?? "any").toLowerCase()
-  // Declared *properties* (a resource/bound the change must meet) — a second quantity,
-  // separate from the `results` number that correctness is compared on.
+  // Declared *properties*: either a one-sided resource bound (`{name, max|baseline}`)
+  // or a two-sided target (`{name, target, tol}`) — so a property meant as "≈ X"
+  // (e.g. an exponent ≈2) is not silently satisfied by a wildly different value.
   for (const pr of Array.isArray(spec.params.properties) ? spec.params.properties : []) {
     const val = Number(cand.params?.properties?.[pr.name])
     if (!Number.isFinite(val)) return `spec declares property \`${pr.name}\` — record its measured value in oracle.params.properties.${pr.name}`
-    const base = Number(pr.baseline)
-    const bound = Math.min(Number.isFinite(Number(pr.max)) ? Number(pr.max) : Infinity, Number.isFinite(base) ? base : Infinity)
     const eps = (x: number) => Math.max(1e-9, Math.abs(x) * 1e-9)
     const inALog = (x: number) => (cand.params.logs as any[]).some((l) => logHasNumberWithin(cfg.root, String(l), x, eps(x)))
+    if (!inALog(val)) return `property \`${pr.name}\` (${val}) must appear in a produced seed log — it must be measured`
+    const target = Number(pr.target)
+    if (Number.isFinite(target) && Number.isFinite(Number(pr.tol))) {
+      const tol = Number(pr.tol)
+      if (vacuous(tol, target, 0, cfg.limits.vacuousFactor)) return `property \`${pr.name}\` tol (${tol}) is far larger than the target (${target}) — vacuous`
+      if (Math.abs(val - target) > tol) return `property \`${pr.name}\` (${val}) is not within tol (${tol}) of the target (${target})`
+      continue
+    }
+    const base = Number(pr.baseline)
+    const bound = Math.min(Number.isFinite(Number(pr.max)) ? Number(pr.max) : Infinity, Number.isFinite(base) ? base : Infinity)
     // Guard the binding bound against the achieved value (scale floored at 1). Live for a
     // resource property: only a >factor× cut or ceiling is flagged.
     if (vacuous(bound, Math.max(Math.abs(val), 1), 0, cfg.limits.vacuousFactor))
       return `property \`${pr.name}\` bound (${bound}) is far larger than the value (${val}) — the bound is vacuous`
-    if (!inALog(val)) return `property \`${pr.name}\` (${val}) must appear in a produced seed log — it must be measured`
     // The baseline must be the *reproduced* one (in the frame's baseline run), not typed.
     if (Number.isFinite(base) && !logHasNumberWithin(cfg.root, String(frame.params?.baseline?.log ?? ""), base, eps(base)))
       return `property \`${pr.name}\` baseline (${base}) must appear in the frame's reproduced baseline log — it must be measured, not typed`
@@ -731,8 +761,8 @@ export function verdictProblem(recs: any[], input: any, cfg: ResearchConfig, pro
   } catch {}
   const failed = typeof ncRun?.exit_code === "number" ? ncRun.exit_code !== 0 : /\b(fail|failed|failure|traceback|refut)/i.test(ncText)
   if (!failed) return "negative_control_log must be a run that FAILED (non-zero exit or a FAIL marker) — it proves the oracle is discriminating"
-  const cur = treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip })
-  if (ncRun?.tree_hash && ncRun.tree_hash !== cur) return "stale negative control: it ran on a different tree — re-run it"
+  const cur = treeHash(cfg.root, treeOpts(cfg))
+  if (ncRun && stale(ncRun, cfg)) return "stale negative control: it ran on a different tree — re-run it"
 
   {
     const gate = oracleGate(recs, input, cfg, producedLogs, cur, ncRun)
@@ -927,7 +957,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         })
         // Stamp the tree *before* the process starts, so the run is bound to the code
         // that executed (an edit made while a long job runs must show as stale).
-        const tree = treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip })
+        const tree = treeHash(cfg.root, treeOpts(cfg))
+        const treeFiles = treeManifest(cfg.root, treeOpts(cfg))
         if (input.detach === true) {
           mkdirSync(logDir, { recursive: true })
           const logPath = wantLog ?? join(logDir, randomUUID().replace(/-/g, "").slice(0, 16) + ".log")
@@ -950,7 +981,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             stderr: fd,
             detached: true,
           })
-          const h = { proc, logPath, exitPath, argv, tree, started: Date.now(), cwd, env: input.env, timedOut: false }
+          const h = { proc, logPath, exitPath, argv, tree, tree_files: treeFiles, started: Date.now(), cwd, env: input.env, timedOut: false }
           if (timeoutMs && timeoutMs > 0) {
             const t = setTimeout(() => {
               h.timedOut = true
@@ -977,7 +1008,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           // Persist the handle so a config reload / restart does not lose the run.
           try {
             const cache = readCache(cachePath)
-            cache.__detached = { ...(cache.__detached ?? {}), [logPath]: { pid: proc.pid, argv, tree, started: h.started, cwd, env: input.env, timedOut: false, exitPath, timeoutMs } }
+            cache.__detached = { ...(cache.__detached ?? {}), [logPath]: { pid: proc.pid, argv, tree, tree_files: treeFiles, started: h.started, cwd, env: input.env, timedOut: false, exitPath, timeoutMs } }
             mkdirSync(dirname(cachePath), { recursive: true })
             writeFileSync(cachePath, JSON.stringify(cache))
           } catch {}
@@ -1003,6 +1034,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           hardware: hardware(),
           env: input.env,
           tree_hash: tree,
+          tree_files: treeFiles,
           exit_code: res.code,
           timed_out: res.timedOut,
           duration_s: +(res.durationMs / 1000).toFixed(3),
@@ -1126,7 +1158,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           shim: !!shim,
           data,
           log_path: res.logPath,
-          tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip }),
+          tree_hash: treeHash(cfg.root, treeOpts(cfg)),
+          tree_files: treeManifest(cfg.root, treeOpts(cfg)),
         })
         return { content: JSON.stringify({ values, source: src.source, log_path: res.logPath }) }
       },
@@ -1193,6 +1226,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             env: ph.env,
             argv: ph.argv,
             tree_hash: ph.tree,
+            tree_files: ph.tree_files,
             exit_code: code,
             timed_out: ph.timedOut === true,
             log_path: lp,
@@ -1222,6 +1256,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           env: h.env,
           argv: h.argv,
           tree_hash: h.tree,
+          tree_files: h.tree_files,
           exit_code: h.timedOut === true ? 124 : typeof code === "number" ? code : 127,
           timed_out: h.timedOut === true,
           peak_rss_kb: rss ? Number(rss[1]) : undefined,
@@ -1312,7 +1347,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
         const paths = (input.paths as string[]) ?? []
         const argv = [...cfg.env.test, ...paths]
         // Stamp the tree *before* the run so the record is bound to the code that ran.
-        const tree = treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip })
+        const tree = treeHash(cfg.root, treeOpts(cfg))
+        const treeFiles = treeManifest(cfg.root, treeOpts(cfg))
         // Hash the whole tree (paths only select which tests run, not what they import).
         const key = tree + "|" + JSON.stringify(argv) + (input.measure === true ? "|m" : "")
         const cache = readCache(cachePath)
@@ -1336,6 +1372,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
             action,
             argv,
             tree_hash: tree,
+            tree_files: treeFiles,
             ...extra,
           })
 
@@ -1456,7 +1493,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           note: input.note,
           out_of_scope: outOfScope,
           attest: input.attest,
-          tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip }),
+          tree_hash: treeHash(cfg.root, treeOpts(cfg)),
+          tree_files: treeManifest(cfg.root, treeOpts(cfg)),
         }
         mkdirSync(dirname(provPath), { recursive: true })
         appendFileSync(provPath, JSON.stringify(rec) + "\n")
@@ -1500,6 +1538,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           appendProv(provPath, { ts, kind: "answer", via: p.assumed === true ? "assumed" : "record", agent: context.agent, text, assumed: p.assumed === true, reason: p.reason })
           return { content: JSON.stringify({ recorded: ts, path: provPath }) }
         }
+        if (!RECORD_KINDS.has(kind))
+          throw new Error(`unknown record kind "${kind}" — one of: ${[...RECORD_KINDS].sort().join(", ")}`)
         if (kind === "brief") {
           if (!p.raw || !String(p.raw).trim() || !p.interpretation || !String(p.interpretation).trim() || !p.success_criterion || !String(p.success_criterion).trim())
             throw new Error("brief must carry params.raw (verbatim ask), params.interpretation (your words) and params.success_criterion (what 'done' means)")
@@ -1613,8 +1653,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (p.cross_check_tolerance != null && !(Number.isFinite(Number(p.cross_check_tolerance)) && Number(p.cross_check_tolerance) > 0)) throw new Error("params.cross_check_tolerance must be a positive number")
           if (p.max_seconds != null && !(Number.isFinite(Number(p.max_seconds)) && Number(p.max_seconds) > 0)) throw new Error("params.max_seconds must be a positive number")
           if (p.max_rss_kb != null && !(Number.isFinite(Number(p.max_rss_kb)) && Number(p.max_rss_kb) > 0)) throw new Error("params.max_rss_kb must be a positive number")
-          if (p.properties != null && (!Array.isArray(p.properties) || p.properties.some((x: any) => !String(x?.name ?? "").trim() || !(Number.isFinite(Number(x?.max)) || Number.isFinite(Number(x?.baseline))))))
-            throw new Error("params.properties must be [{name, max|baseline}] — a declared resource bound the change must meet")
+          if (p.properties != null && (!Array.isArray(p.properties) || p.properties.some((x: any) => !String(x?.name ?? "").trim() || !(Number.isFinite(Number(x?.max)) || Number.isFinite(Number(x?.baseline)) || (Number.isFinite(Number(x?.target)) && Number(x?.tol) > 0)))))
+            throw new Error("params.properties must be [{name, max|baseline}] (a bound) or [{name, target, tol}] (a two-sided target)")
           if (p.convergence && !String(p.convergence.knob ?? "").trim()) throw new Error("params.convergence needs a knob (the refinement parameter)")
           if (cfg.limits.requireTargetConfirm) {
             const tp = targetProblem(recs, lastTs(recs, (r) => r.kind === "frame"))
@@ -1728,7 +1768,8 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           ts,
           session: context.sessionID,
           agent: context.agent,
-          tree_hash: treeHash(cfg.root, { stateDir: cfg.paths.stateDir, treeSkip: cfg.paths.treeSkip }),
+          tree_hash: treeHash(cfg.root, treeOpts(cfg)),
+          tree_files: treeManifest(cfg.root, treeOpts(cfg)),
           // A spec pins the base commit so diff-scope works after later commits.
           base_ref:
             kind === "spec"

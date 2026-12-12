@@ -18,26 +18,22 @@ test("permissions deny by default, allow external_directory, and scope subagent"
   expect(rules[0]).toEqual({ action: "*", resource: "*", effect: "deny" })
   expect(rules).toContainEqual({ action: "external_directory", resource: "*", effect: "allow" })
   // subagent is an explicit allowlist, not `*`
-  expect(rules).toContainEqual({ action: "subagent", resource: "architect", effect: "allow" })
+  expect(rules).toContainEqual({ action: "subagent", resource: "recon", effect: "allow" })
   expect(rules.some((r) => r.action === "subagent" && r.resource === "*")).toBe(false)
 })
 
-test("verifier has no edit; research has no edit and no shell", () => {
+test("research has edit+shell; the verifier writes the cross-check; recon does not run", () => {
   const actions = (id: string) => new Set(permissionsFor(id).map((r) => r.action))
-  expect(actions("verifier").has("edit")).toBe(false)
-  expect(actions("research").has("edit")).toBe(false)
-  expect(actions("research").has("shell")).toBe(false)
-  expect(actions("research").has("execute")).toBe(false) // no Code-Mode no-op scratchpad
-  expect(actions("research").has("run")).toBe(true)
+  expect(actions("research").has("edit")).toBe(true)
+  expect(actions("research").has("shell")).toBe(true)
+  expect(actions("verifier").has("edit")).toBe(true)
+  expect(actions("verifier").has("verdict")).toBe(true)
   expect(actions("implementer").has("edit")).toBe(true)
   expect(actions("implementer").has("shell")).toBe(true)
-  // recon writes (the reproduction) but does not run — so the researcher predicts first
+  // recon authors the reproduction but does not run — so the researcher predicts first
   expect(actions("recon").has("edit")).toBe(true)
   expect(actions("recon").has("run")).toBe(false)
   expect(actions("recon").has("shell")).toBe(false)
-  // the adversary is an independent writer (the cross-check)
-  expect(actions("adversary").has("edit")).toBe(true)
-  expect(actions("adversary").has("run")).toBe(true)
 })
 
 test("SRW pack is domain; detection finds a srwpy dir", () => {

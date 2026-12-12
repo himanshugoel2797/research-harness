@@ -53,8 +53,8 @@ test("plugin options override the defaults", () => {
 
 test("subagent steps have defaults and accept overrides", () => {
   const cfg = loadConfig(ctx({ subagent_steps: { implementer: 7 } }))
-  expect(cfg.limits.subagentSteps.verifier).toBe(60)
-  expect(cfg.limits.subagentSteps.scout).toBe(30)
+  expect(cfg.limits.subagentSteps.verifier).toBe(80)
+  expect(cfg.limits.subagentSteps.recon).toBe(50)
   expect(cfg.limits.subagentSteps.implementer).toBe(7)
 })
 

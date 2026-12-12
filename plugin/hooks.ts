@@ -6,30 +6,17 @@ import { basename, dirname, join, resolve } from "node:path"
 import type { ResearchConfig } from "./config"
 import { isWithinWriteRoots, writeScopeHint } from "./paths"
 
-export const RESEARCH_AGENTS = new Set([
-  "research",
-  "architect",
-  "recon",
-  "checker",
-  "adversary",
-  "scout",
-  "recon",
-  "implementer",
-  "verifier",
-  "critic",
-  "drafter",
-])
+export const RESEARCH_AGENTS = new Set(["research", "recon", "implementer", "verifier"])
 
 // The orchestrator (`research`) is free to range; only the delegated roles are
 // confined to the project. Keeps a nonstandard-layout project workable.
 const CONFINED_AGENTS = new Set([...RESEARCH_AGENTS].filter((a) => a !== "research"))
 
-// These roles must not write before a spec exists (the `architect` writes it).
-const SPEC_FIRST_AGENTS = new Set(["implementer", "checker", "drafter"])
-
-// These roles must not write until the front half is framed (literature + gap +
-// hypothesis + baseline + decomposition) — the research agent `record`s it.
-const FRAME_FIRST_AGENTS = new Set(["architect", "implementer", "checker", "drafter"])
+// Subagents must not write/run before a spec exists, nor before the front half is
+// framed. `research` is exempt (it does env setup + writes the spec), so there is no
+// bootstrap circularity; `recon` is exempt because it authors the reproduction first.
+const SPEC_FIRST_AGENTS = new Set(["implementer", "verifier"])
+const FRAME_FIRST_AGENTS = new Set(["implementer", "verifier"])
 
 /** A filename that looks like a task spec: a `spec`/`specs`/`specification` token. */
 const SPEC_NAME = /(^|[^a-z])spec(s|ification)?([^a-z]|$)|[a-z]spec(s|ification)?([^a-z]|$)/i
@@ -68,9 +55,9 @@ function hasCurrentSpec(root: string, stateDir: string): boolean {
   return specs.some((r) => String(r.ts ?? "") >= lastDoneTs)
 }
 
-/** The spec gate: the drafter may write with any spec (it runs after verify). */
-function specOk(agent: string, root: string, stateDir: string): boolean {
-  return agent === "drafter" ? hasSpec(root, stateDir) : hasCurrentSpec(root, stateDir)
+/** The spec gate: a *current* spec must exist (after the last concluding verdict). */
+function specOk(_agent: string, root: string, stateDir: string): boolean {
+  return hasCurrentSpec(root, stateDir)
 }
 
 /** Fields a `frame` must carry to count (validated at `record` time too). */
@@ -355,13 +342,13 @@ function briefProblem(recs: any[], frame: any, afterTs: string): string | null {
   return null
 }
 
-/** Why the framing is not signed off: needs a `critic` critique, a *target* question
+/** Why the framing is not signed off: needs a `verifier` critique, a *target* question
  *  to the user after it, the user's `target_confirmed`, and an answer to that question. */
 export function targetProblem(recs: any[], frameTs: string): string | null {
   const ts = (r: any) => String(r.ts ?? "")
-  const crit = recs.filter((r) => r.kind === "critique" && (!r.agent || r.agent === "critic") && ts(r) >= frameTs && (r.note || (r.params && Object.keys(r.params).length)))
+  const crit = recs.filter((r) => r.kind === "critique" && ts(r) >= frameTs && (r.note || (r.params && Object.keys(r.params).length)))
   if (!crit.length)
-    return "no critique by `critic` of the framing — have it attack the target (right problem? right baseline? best alternative?) and record({kind:'critique', note})"
+    return "no critique of the framing — have a subagent attack the target (right problem? right baseline? best alternative?) and record({kind:'critique', note})"
   const critTs = crit.map(ts).sort().at(-1)!
   const tq = recs.filter((r) => questionOk(r) && ts(r) >= critTs).map(ts).sort()[0]
   if (tq === undefined) return "the target was never put to the user — ask (`question`) after the critique"
@@ -387,13 +374,13 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = "", v
   if (!["higher", "lower", "any"].includes(String(dir ?? "").toLowerCase()))
     return `direction must be "higher", "lower", or "any" (got ${JSON.stringify(dir)}) — so the effect is judged the right way`
   const t = ts(frame)
-  const lits = recs.filter((r) => r.kind === "lit" && (!r.agent || r.agent === "scout") && ts(r) >= afterTs && ts(r) <= t)
+  const lits = recs.filter((r) => r.kind === "lit" && (!r.agent || r.agent === "recon") && ts(r) >= afterTs && ts(r) <= t)
   const hasSources = (r: any) => Array.isArray(r.params?.sources) && r.params.sources.length
   const hasSummary = (r: any) => typeof r.params?.summary === "string" && r.params.summary.trim()
   if (!lits.some(hasSources))
-    return "no `lit` note (with sources) by `scout` before it — delegate the literature"
+    return "no `lit` note (with sources) by `recon` before it — delegate the literature"
   if (!lits.some((r) => hasSources(r) && hasSummary(r)))
-    return "the `lit` note needs a `summary` (findings + gap) on the same record as its `sources` — have `scout` record({kind:'lit', params:{summary, sources}})"
+    return "the `lit` note needs a `summary` (findings + gap) on the same record as its `sources` — have `recon` record({kind:'lit', params:{summary, sources}})"
   if (!recs.some((r) => r.kind === "model" && (!r.agent || r.agent === "research") && (r.note || (r.params && Object.keys(r.params).length)) && ts(r) >= afterTs && ts(r) <= t))
     return "no `model` note by `research` before it — write your current understanding of the system (the mechanism, the quantities, the failure modes) and record({kind:'model', note})"
   if (
@@ -434,9 +421,8 @@ function hasCurrentFrame(root: string, stateDir: string, vacFactor = 1e7): boole
   const recs = readProv(root, stateDir)
   return frameAfter(recs, lastDone(recs), root, vacFactor)
 }
-/** The drafter runs after verify, so it may use any frame (not just a current one). */
-function frameOk(agent: string, root: string, stateDir: string, vacFactor = 1e7): boolean {
-  return agent === "drafter" ? hasFrame(root, stateDir, vacFactor) : hasCurrentFrame(root, stateDir, vacFactor)
+function frameOk(_agent: string, root: string, stateDir: string, vacFactor = 1e7): boolean {
+  return hasCurrentFrame(root, stateDir, vacFactor)
 }
 
 /** The plan is confirmed after the latest spec (the human check-in). */
@@ -494,11 +480,7 @@ const DESTRUCTIVE = [
   /\b(apt|apt-get|dnf|pacman|brew|gem)\s+(install|update|upgrade)\b/i,
 ]
 
-// A `research` agent has no `shell`; running one of these *inline* (`sh -c …`,
-// `python -c …`, `node -e …`) reintroduces agent-authored code, so it is denied —
-// a script file (a subagent writes it) or `python -m <module>` is the sanctioned route.
-const SHELL_PROGRAMS = ["sh", "bash", "zsh", "dash", "ash", "ksh", "fish"]
-const INTERPRETERS = ["python", "python2", "python3", "node", "nodejs", "deno", "bun", "ruby", "perl", "php", "lua", "Rscript"]
+// A `research` agent now has `shell`, so an inline `sh -c …`/`python -c …` is fine.
 
 export function registerHooks(ctx: any, cfg: ResearchConfig) {
   // Deny/ask path. Runs for allow/ask decisions (an explicit deny is final).
@@ -520,28 +502,29 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
         event.message = `write outside the project: ${bad.join(", ")} (${writeScopeHint(roots)})`
         return
       }
-      // Spec frozen: once a spec *file* exists, only the architect may revise it.
-      // A not-yet-existing spec path may still be created (bootstrap / new task).
+      // Spec frozen: once a spec *file* exists, only `research` may revise it.
       if (
         cfg.limits.freezeSpec !== false &&
         SPEC_FIRST_AGENTS.has(agent) &&
         resources.some((r) => looksLikeSpecPath(r) && existsSync(resolve(cfg.root, r)))
       ) {
         event.effect = "deny"
-        event.message = "spec is frozen — have the architect revise + re-record it (freeze_spec=false to skip)"
+        event.message = "spec is frozen — have `research` revise + re-record it (freeze_spec=false to skip)"
         return
       }
-      // Frame first: no spec or code until the front half is recorded. The
-      // architect writes the spec, so it needs the frame too.
-      if (cfg.limits.requireFrame && FRAME_FIRST_AGENTS.has(agent) && !frameOk(agent, cfg.root, cfg.paths.stateDir, cfg.limits.vacuousFactor)) {
+    }
+
+    // Frame/spec/confirm gate — subagents only (`research` is exempt, so it can do
+    // env setup / write the spec without a bootstrap circularity).
+    const working = event.action === "edit" || event.action === "run" || event.action === "run_tests" || event.action === "shell"
+    if (working && FRAME_FIRST_AGENTS.has(agent)) {
+      if (cfg.limits.requireFrame && !frameOk(agent, cfg.root, cfg.paths.stateDir, cfg.limits.vacuousFactor)) {
         event.effect = "deny"
         event.message =
-          "no valid frame — read the literature (`scout` records a `lit` note), have `recon` record a `recon` map (its repro_cmd is baseline.cmd), predict the baseline (record an `expectation` before the run), record a `model` note, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline:{cmd,result,expected,log},milestones,alternatives,direction}}); the frame must carry those fields, with a `lit` note, a `recon` map, a `model` note, a pre-run `expectation` matching the log, a successful run whose argv matches `baseline.cmd` and whose log reports that number (numeric baseline.result), and a replicated `baseline` record (>=2 seeds) predating it (require_frame=false to skip)"
+          "no valid frame — have `research` record it first (brief, lit, recon map, model note, predicted baseline, grounded frame) (require_frame=false to skip)"
         return
       }
-      // Target signed off: a critique of the framing and a user target-confirm
-      // must follow the frame, before the spec.
-      if (cfg.limits.requireTargetConfirm && FRAME_FIRST_AGENTS.has(agent)) {
+      if (cfg.limits.requireTargetConfirm) {
         const recs = readProv(cfg.root, cfg.paths.stateDir)
         const tp = targetProblem(recs, lastTs(recs, (r) => r.kind === "frame"))
         if (tp) {
@@ -550,97 +533,25 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
           return
         }
       }
-      // Spec before code: an implementer/oracle/drafter may not write until a
-      // *current* spec exists — except a spec file itself (bootstrap).
-      if (
-        cfg.limits.requireSpec &&
-        SPEC_FIRST_AGENTS.has(agent) &&
-        !specOk(agent, cfg.root, cfg.paths.stateDir) &&
-        !(resources.length > 0 && resources.every(looksLikeSpecPath))
-      ) {
+    }
+    if (working && SPEC_FIRST_AGENTS.has(agent)) {
+      const isSpecBootstrap = event.action === "edit" && resources.length > 0 && resources.every(looksLikeSpecPath)
+      if (cfg.limits.requireSpec && !isSpecBootstrap && !specOk(agent, cfg.root, cfg.paths.stateDir)) {
         event.effect = "deny"
-        event.message = "no spec found — have the architect write AND `record` the spec (e.g. specs/<task>.md) first (require_spec=false to skip)"
+        event.message = "no spec found — have `research` write AND `record` the spec (e.g. specs/<task>.md) first (require_spec=false to skip)"
         return
       }
-      // Check in: the implementer may not start until the plan is confirmed.
       if (cfg.limits.requireConfirm && agent === "implementer" && !hasConfirmed(cfg.root, cfg.paths.stateDir)) {
         event.effect = "deny"
-        event.message =
-          "plan not confirmed — present the framed plan to the user, then record({kind:'confirmed'}) before implementing (require_confirm=false to skip)"
-      }
-      return
-    }
-
-    // `research` has no `shell`; an inline command (`run sh -c …`, `run python -c …`)
-    // reintroduces agent-authored code, so steer it to argv of the program or a script
-    // file. Running a shell *script file* (`run bash ref.sh`) and `python -m <module>`
-    // are fine, so only deny when a `-c`/`-e` inline flag is present.
-    if (event.action === "run" && agent === "research" && resources.length) {
-      const prog = resources[0].split("/").pop() ?? resources[0]
-      const inline = resources.slice(1).some((a) => /^-[A-Za-z]*[ce]$/.test(a))
-      if ((SHELL_PROGRAMS.includes(prog) || INTERPRETERS.includes(prog)) && inline) {
-        event.effect = "deny"
-        event.message =
-          "`research` runs programs directly (no `shell`): an inline `-c`/`-e` command reintroduces agent-authored code — run a script file (a subagent writes it), or `python -m <module>`; a plain `run bash <script>.sh` is fine"
+        event.message = "plan not confirmed — record({kind:'confirmed'}) after the user agrees (require_confirm=false to skip)"
         return
       }
     }
 
-    // Frame before *any* work too: a frame-first agent may not `run`/`shell`
-    // before the frame exists (the edit branch checks it; this closes the bypass).
-    if (
-      (event.action === "run" || event.action === "run_tests" || event.action === "shell") &&
-      cfg.limits.requireFrame &&
-      FRAME_FIRST_AGENTS.has(agent) &&
-      !frameOk(agent, cfg.root, cfg.paths.stateDir, cfg.limits.vacuousFactor)
-    ) {
-      event.effect = "deny"
-      event.message = "no valid frame — the front half must be recorded before running (require_frame=false to skip)"
+    if (event.action === "shell" && resources.length > 1 && cfg.limits.compoundShell !== "allow") {
+      event.effect = cfg.limits.compoundShell
+      event.message = `compound shell (${resources.length} commands): prefer run(argv), or split`
       return
-    }
-    if (
-      (event.action === "run" || event.action === "run_tests" || event.action === "shell") &&
-      cfg.limits.requireTargetConfirm &&
-      FRAME_FIRST_AGENTS.has(agent)
-    ) {
-      const recs = readProv(cfg.root, cfg.paths.stateDir)
-      const tp = targetProblem(recs, lastTs(recs, (r) => r.kind === "frame"))
-      if (tp) {
-        event.effect = "deny"
-        event.message = `${tp} (require_target_confirm=false to skip)`
-        return
-      }
-    }
-    // Spec before *any* work, not just edits: a spec-first agent may not `run`
-    // or `shell` either until a spec exists (covers the run/shell bypass).
-    if (
-      (event.action === "run" || event.action === "run_tests" || event.action === "shell") &&
-      cfg.limits.requireSpec &&
-      SPEC_FIRST_AGENTS.has(agent) &&
-      !specOk(agent, cfg.root, cfg.paths.stateDir)
-    ) {
-      event.effect = "deny"
-      event.message = "no spec found — have the architect write the spec (e.g. specs/<task>.md) first (require_spec=false to skip)"
-      return
-    }
-    // …and the implementer may not `run`/`shell` before the plan is confirmed.
-    if (
-      (event.action === "run" || event.action === "run_tests" || event.action === "shell") &&
-      cfg.limits.requireConfirm &&
-      agent === "implementer" &&
-      !hasConfirmed(cfg.root, cfg.paths.stateDir)
-    ) {
-      event.effect = "deny"
-      event.message = "plan not confirmed — record({kind:'confirmed'}) after the user agrees (require_confirm=false to skip)"
-      return
-    }
-
-    if (event.action === "shell") {
-      if (resources.length > 1 && cfg.limits.compoundShell !== "allow") {
-        event.effect = cfg.limits.compoundShell
-        event.message = `compound shell (${resources.length} commands): prefer run(argv), or split`
-        return
-      }
     }
     if (event.action === "shell" || event.action === "run" || event.action === "run_tests") {
       if (DESTRUCTIVE.some((r) => r.test(cmd))) {
@@ -695,15 +606,11 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
     }
   })
 
-  // Keep the verifier honest (hide write tools) and keep harness tools out of
-  // non-research agents' tool list (so `build`/`plan` aren't surprised).
+  // Keep harness tools out of non-research agents' tool list (so `build`/`plan`
+  // aren't surprised). The verifier now has `edit` (it writes the cross-check).
   ctx.session.hook("context", (event: any) => {
     if (!event.tools) return
-    if (event.agent === "verifier") {
-      for (const t of ["write", "edit", "patch", "multiedit", "apply_patch", "notebook_edit"]) {
-        delete event.tools[t]
-      }
-    } else if (event.agent && !RESEARCH_AGENTS.has(event.agent)) {
+    if (event.agent && !RESEARCH_AGENTS.has(event.agent)) {
       for (const t of ["run", "log", "run_tests", "poll", "anchor", "record", "verdict"]) delete event.tools[t]
     }
   })

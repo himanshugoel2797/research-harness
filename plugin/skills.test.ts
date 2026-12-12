@@ -51,7 +51,7 @@ test("the injected bodies match the agent map, and every referenced skill exists
   expect(inj).toContain("Analytic ground truth")
   expect(injectedSkillBodies("verifier")).toContain("Analytic ground truth")
   expect(injectedSkillBodies("verifier")).not.toContain("## Skill: Research Loop")
-  expect(injectedSkillBodies("scout")).toBe("")
+  expect(injectedSkillBodies("recon")).toContain("Analytic ground truth")
   // every referenced skill dir resolves to a SKILL.md (a typo must not inject silently)
   for (const dirs of Object.values(INJECT_BY_AGENT))
     for (const d of dirs) expect(existsSync(join(ROOT, "skills", d, "SKILL.md")), d).toBe(true)
@@ -59,8 +59,8 @@ test("the injected bodies match the agent map, and every referenced skill exists
 
 // Every agent must be told to scan the (passive) skill list — otherwise the domain
 // skills sit unused and only `research` (whose prompt happens to say so) loads them.
-test("every agent's prompt points at the skill list; the pointer survives no-injection roles", () => {
-  const ids = new Set([...Object.keys(INJECT_BY_AGENT), "scout"]) // scout has no injected bodies
+test("every agent's prompt points at the skill list; a no-injection role still gets the pointer", () => {
+  const ids = new Set([...Object.keys(INJECT_BY_AGENT), "nonexistent"])
   for (const id of ids) {
     const sys = agentSystemPrompt(id, "ROLE BODY")
     expect(sys, id).toContain("<available_skills>")
@@ -68,8 +68,8 @@ test("every agent's prompt points at the skill list; the pointer survives no-inj
     expect(sys, id).toContain("ROLE BODY") // the role body is preserved
   }
   // a role with no injected skill bodies still gets the pointer
-  expect(injectedSkillBodies("scout")).toBe("")
-  expect(agentSystemPrompt("scout", "ROLE BODY")).toContain("Before you start: check the skills")
+  expect(injectedSkillBodies("nonexistent")).toBe("")
+  expect(agentSystemPrompt("nonexistent", "ROLE BODY")).toContain("Before you start: check the skills")
 })
 
 test("registerSkills lists every skill for an SRW project (autoinvoke true)", async () => {
