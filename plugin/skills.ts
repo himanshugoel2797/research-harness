@@ -51,6 +51,28 @@ export function injectedSkillBodies(agentID = "research"): string {
   return out.join("\n\n---\n\n")
 }
 
+/** A shared pointer appended to *every* agent's system prompt. OpenCode renders the
+ *  skill list passively (`<available_skills>`); without this an agent only loads a skill
+ *  if its own role text happens to name one — so the domain skills sit unused. This makes
+ *  every agent (the orchestrator *and* each subagent) scan the list and pull in what is
+ *  relevant. Kept in code, not copied into each `.md`, so a new role cannot forget it. */
+export const SKILL_POINTER = `## Before you start: check the skills
+
+The available skills are listed under \`<available_skills>\`. Check whether any bear on
+this task and load the relevant ones with \`skill({id})\` — the domain skills carry the
+model (units, invariants, failure modes); apply them instead of rediscovering them. Load
+only the ones that are relevant.`
+
+/** Compose an agent's system prompt: role body + any auto-loaded skill bodies + the
+ *  shared skill pointer. */
+export function agentSystemPrompt(id: string, body: string): string {
+  const sections = [body]
+  const injected = injectedSkillBodies(id)
+  if (injected) sections.push(`---\n\n# Auto-loaded skills\n\n${injected}`)
+  sections.push(SKILL_POINTER)
+  return sections.join("\n\n")
+}
+
 export async function registerSkills(ctx: any, cfg: any): Promise<void> {
   if (!existsSync(SKILLS_DIR)) return
   // List domain skills by default: registration is list-only (the body loads on a

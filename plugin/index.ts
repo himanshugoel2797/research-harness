@@ -13,7 +13,7 @@ import { loadConfig } from "./config"
 import { registerHooks } from "./hooks"
 import { registerAutoApprover, registerCompletionGate } from "./permissions"
 import { permissionsFor } from "./roles"
-import { injectedSkillBodies, parseFrontmatter, registerSkills } from "./skills"
+import { agentSystemPrompt, parseFrontmatter, registerSkills } from "./skills"
 import { registerTools } from "./tools"
 
 const HERE = import.meta.dir
@@ -28,13 +28,13 @@ async function registerAgents(ctx: any, cfg: any) {
       if (!file.endsWith(".md")) continue
       const id = file.replace(/\.md$/, "")
       const { data, body } = parseFrontmatter(readFileSync(join(agentsDir, file), "utf8"))
-      const injected = injectedSkillBodies(id)
+      const system = agentSystemPrompt(id, body)
       editor.update(id, (agent: any) => {
         agent.description = data.description ?? id
         agent.name = data.name ?? id
         const primary = data.mode === "primary"
         agent.mode = primary ? "primary" : "subagent"
-        agent.system = injected ? `${body}\n\n---\n\n# Auto-loaded skills\n\n${injected}` : body
+        agent.system = system
         agent.hidden = false
         // subagentSteps already carries every DEFAULT_STEPS entry; 20 is the floor
         // for an unlisted agent.

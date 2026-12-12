@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { INJECT_BY_AGENT, injectedSkillBodies, registerSkills } from "./skills"
+import { INJECT_BY_AGENT, agentSystemPrompt, injectedSkillBodies, registerSkills } from "./skills"
 
 // The reasoning-discipline rules live in two always-in-context copies (the research
 // agent's system prompt and the injected research-loop skill). They must not drift:
@@ -55,6 +55,21 @@ test("the injected bodies match the agent map, and every referenced skill exists
   // every referenced skill dir resolves to a SKILL.md (a typo must not inject silently)
   for (const dirs of Object.values(INJECT_BY_AGENT))
     for (const d of dirs) expect(existsSync(join(ROOT, "skills", d, "SKILL.md")), d).toBe(true)
+})
+
+// Every agent must be told to scan the (passive) skill list — otherwise the domain
+// skills sit unused and only `research` (whose prompt happens to say so) loads them.
+test("every agent's prompt points at the skill list; the pointer survives no-injection roles", () => {
+  const ids = new Set([...Object.keys(INJECT_BY_AGENT), "scout"]) // scout has no injected bodies
+  for (const id of ids) {
+    const sys = agentSystemPrompt(id, "ROLE BODY")
+    expect(sys, id).toContain("<available_skills>")
+    expect(sys, id).toContain("skill({id})")
+    expect(sys, id).toContain("ROLE BODY") // the role body is preserved
+  }
+  // a role with no injected skill bodies still gets the pointer
+  expect(injectedSkillBodies("scout")).toBe("")
+  expect(agentSystemPrompt("scout", "ROLE BODY")).toContain("Before you start: check the skills")
 })
 
 test("registerSkills lists every skill for an SRW project (autoinvoke true)", async () => {
