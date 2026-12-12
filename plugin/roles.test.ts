@@ -27,6 +27,7 @@ test("verifier has no edit; research has no edit and no shell", () => {
   expect(actions("verifier").has("edit")).toBe(false)
   expect(actions("research").has("edit")).toBe(false)
   expect(actions("research").has("shell")).toBe(false)
+  expect(actions("research").has("execute")).toBe(false) // no Code-Mode no-op scratchpad
   expect(actions("research").has("run")).toBe(true)
   expect(actions("implementer").has("edit")).toBe(true)
   expect(actions("implementer").has("shell")).toBe(true)

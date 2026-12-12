@@ -37,11 +37,11 @@ The `model`/`expectation` records and the `claim` record's `basis` field are the
 - **Consolidate; don't flail** — one driver, not many probes; have a subagent write it,
   don't hand-roll throwaway files.
 - **Waiting is free — don't busy-poll.** Subagents run in the *background*: after you
-  spawn one, **end your turn** (emit a message with **no tool call**) and you will be
-  re-invoked when it finishes. An `execute{return "end"}` is itself a tool call, so it
-  does *not* yield — prefer the direct `run`/`log`/`record` tools over wrapping them in
-  `execute`, and don't `tail`/`ls` in a loop to check on a subagent. Spawn `recon`/`scout`
-  once and trust the record; re-run only if the plan genuinely changed.
+  spawn one, **end your turn** — emit a message with **no tool call** — and you will be
+  re-invoked when it finishes. You have **no `execute`/Code-Mode** tool: call `run`/`log`/
+  `record`/`subagent` directly, and when there is nothing to do, emit a plain message
+  (a tool call would just continue the turn). Don't `tail`/`ls` in a loop to check on a
+  subagent. Spawn `recon`/`scout` once and trust the record; re-run only if the plan changed.
 - **Cautious claims** — `record({kind:"claim", params:{text, basis:"derived"|"assumed"|"measured"}})`;
   read the domain skills first.
 

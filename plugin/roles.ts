@@ -47,11 +47,12 @@ export function looksLikeSrw(root: string, maxDepth = 3): boolean {
 }
 
 export const ALLOW: Record<string, string[]> = {
-  // The orchestrator delegates; it does not implement directly (no `edit`, no `shell`).
-  // It runs existing programs with `run` (argv only) and delegates every file write.
+  // The orchestrator delegates; it does not implement directly (no `edit`, no `shell`,
+  // and no Code-Mode `execute` — so when it has nothing to do it emits a *no-tool*
+  // message and actually yields, instead of looping `execute{return "end"}`).
   research: [
     "read", "glob", "grep", "run", "run_tests", "poll", "log", "anchor", "record", "verdict",
-    "skill", "execute", "question", "subagent", "webfetch", "websearch",
+    "skill", "question", "subagent", "webfetch", "websearch",
   ],
   architect: ["read", "glob", "grep", "edit", "shell", "run", "poll", "log", "anchor", "record", "skill", "execute", "question"],
   recon: ["read", "glob", "grep", "edit", "record", "skill", "webfetch", "websearch"],

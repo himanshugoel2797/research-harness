@@ -233,7 +233,8 @@ attempt at the same task: reading it leaks the method.)*
 ## Agents
 
 **Primary**: `research` — the agent you select; it orchestrates the loop and
-delegates the edits. It has no `edit` **and no `shell`**: it runs existing programs with
+delegates the edits. It has no `edit`, no `shell`, and no Code-Mode `execute` (so it
+yields rather than looping a no-op): it runs existing programs with
 `run` (argv only) and delegates every file write to a subagent (an *inline* command
 `run sh -c …`/`run python3 -c …` is denied; a script file `run bash ref.sh` or
 `python -m <module>` is fine). So the durable artifacts are always attributable to a role.
