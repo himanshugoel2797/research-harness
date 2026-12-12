@@ -19,6 +19,7 @@ const SKILLS_DIR = join(HERE, "skills")
 export const INJECT_BY_AGENT: Record<string, string[]> = {
   research: ["research-loop", "validation"],
   architect: ["validation"],
+  recon: ["validation"],
   checker: ["validation"],
   verifier: ["validation"],
   critic: ["validation"],

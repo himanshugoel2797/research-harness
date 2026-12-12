@@ -11,6 +11,7 @@ export const RESEARCH_AGENTS = new Set([
   "architect",
   "checker",
   "scout",
+  "recon",
   "implementer",
   "verifier",
   "critic",
@@ -237,6 +238,70 @@ function baselineProblem(recs: any[], frame: any, root: string): string | null {
   return null
 }
 
+/** Is a tolerance so large (vs `scale`/`noise`) that the check is vacuous? (Mirrors
+ *  `tools.ts` `vacuous`, inlined here to avoid an import cycle.) */
+const vacuousTol = (tol: number, scale: number, noise = 0, factor = 1e7): boolean =>
+  Number.isFinite(tol) && tol > factor * Math.max(Math.abs(scale), Math.abs(noise), 1e-6)
+
+/** Are two commands the same invocation (token-equal, basename-tolerant)? */
+const sameCmd = (a: any, b: any): boolean => {
+  const ta = cmdTokens(a)
+  const tb = cmdTokens(b)
+  return ta.length > 0 && ta.length === tb.length && ta.every((x, i) => x === tb[i] || basename(x) === basename(tb[i]))
+}
+
+/** Why the frame's *recon* is missing/weak: a `recon` subagent must have mapped the
+ *  problem (components, entry points, the exact reproduction command, quantities,
+ *  unknowns) before the frame, and the baseline must be that reproduction. */
+function reconProblem(recs: any[], frame: any, afterTs: string): string | null {
+  const ts = (r: any) => String(r.ts ?? "")
+  const t = ts(frame)
+  const recon = recs.filter((r) => r.kind === "recon" && (!r.agent || r.agent === "recon") && ts(r) >= afterTs && ts(r) <= t).at(-1)
+  if (!recon)
+    return "no `recon` — have the `recon` subagent map the problem first: record({kind:'recon', params:{problem, components, entry_points, repro_cmd, quantities, unknowns}})"
+  const p = recon.params ?? {}
+  const str = (v: any) => typeof v === "string" && v.trim().length > 0
+  const arr = (v: any, min = 1) => Array.isArray(v) && v.length >= min && v.every((x) => x != null && (typeof x !== "string" || x.trim().length > 0))
+  if (!str(p.problem)) return "recon must carry params.problem (the task in one or two sentences)"
+  if (!arr(p.components)) return "recon must carry params.components (the parts of the system that matter)"
+  if (!arr(p.entry_points)) return "recon must carry params.entry_points (how the thing is invoked)"
+  if (!(str(p.repro_cmd) || arr(p.repro_cmd))) return "recon must carry params.repro_cmd (the exact command that reproduces the baseline)"
+  if (!arr(p.quantities)) return "recon must carry params.quantities (the numbers that matter)"
+  if (!Array.isArray(p.unknowns)) return "recon must carry params.unknowns (an array — intent questions the user must answer; may be empty)"
+  const bcmd = frame.params?.baseline?.cmd
+  if (!sameCmd(bcmd, p.repro_cmd))
+    return `frame.baseline.cmd must be the reproduction \`recon\` identified (${JSON.stringify(p.repro_cmd)}) — not a different command`
+  return null
+}
+
+/** Why the baseline was not *predicted*: a pre-run `expectation` (by `research`, citing
+ *  the baseline log, before its run) plus `baseline.expected` must match the reproduced
+ *  number within `tol`. This is the comprehension lever — you predict, then reproduce. */
+function baselinePredictionProblem(recs: any[], frame: any, root: string, vacFactor: number): string | null {
+  const ts = (r: any) => String(r.ts ?? "")
+  const b = frame.params?.baseline ?? {}
+  const be = Number(b.expected)
+  if (b.expected == null || String(b.expected).trim() === "" || !Number.isFinite(be))
+    return "baseline.expected is required — predict the reproduced baseline number (a number) BEFORE running it"
+  const log = String(b.log ?? "")
+  const run = recs
+    .filter((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(root, String(r.log_path ?? "")) === resolve(root, log) && ts(r) <= ts(frame))
+    .at(-1)
+  if (!run) return "no baseline run for the prediction to precede"
+  const exp = recs
+    .filter((r) => r.kind === "expectation" && (!r.agent || r.agent === "research") && resolve(root, String(r.params?.log_path ?? "")) === resolve(root, log))
+    .at(-1)
+  if (!exp)
+    return "no pre-run prediction — record({kind:'expectation', params:{log_path, expected, domain, tol}}) BEFORE the baseline run, so the baseline is predicted, not just observed"
+  if (ts(exp) > ts(run)) return "the baseline prediction must PRECEDE the baseline run — record the expectation, then run with that log_path"
+  const tol = Number(exp.params?.tol)
+  if (!(Number.isFinite(tol) && tol > 0)) return "the baseline prediction needs a positive params.tol (the tolerance you will accept)"
+  if (vacuousTol(tol, be, 0, vacFactor)) return `the baseline prediction tol (${tol}) is far larger than the value (${be}) — tighten it`
+  if (Math.abs(Number(exp.params?.expected) - be) > tol) return "baseline.expected must equal the prediction (the expectation's `expected`) within tol"
+  if (!logConfirms(root, log, be, tol)) return `baseline.expected (${be}) was not reproduced within tol (${tol}) — the prediction was wrong, or the reproduction differs`
+  return null
+}
+
 /** A usable reply: an answer with non-empty text — tool-captured (`via:"tool"`) or
  *  the `assumed` escape recorded when the user cannot be reached (headless). */
 function answerOk(r: any): boolean {
@@ -307,7 +372,7 @@ export function targetProblem(recs: any[], frameTs: string): string | null {
 /** Why a frame is not *grounded*: needs a `lit` note (with sources) and a successful
  *  captured run matching `params.baseline` (cmd + log + reproduced result), both
  *  after `afterTs`, plus a replicated baseline record. */
-export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): string | null {
+export function frameProblem(recs: any[], frame: any, afterTs = "", root = "", vacFactor = 1e7): string | null {
   const ts = (r: any) => String(r.ts ?? "")
   if (!isFrame(frame)) return `missing/empty frame fields (${FRAME_FIELDS.join(", ")})`
   const b = frame.params?.baseline ?? {}
@@ -340,6 +405,10 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
     return "no successful captured run whose argv matches baseline.cmd and whose log contains baseline.result before it — run the baseline with `run` and cite its log_path"
   const bp = baselineProblem(recs, frame, root)
   if (bp) return bp
+  const rp = reconProblem(recs, frame, afterTs)
+  if (rp) return rp
+  const pp = baselinePredictionProblem(recs, frame, root, vacFactor)
+  if (pp) return pp
   const brp = briefProblem(recs, frame, afterTs)
   if (brp) return brp
   if (hasOpenQuery(recs, ts(frame), afterTs)) return "an asked question is unanswered — record({kind:'answer', params:{text}}) before framing"
@@ -347,24 +416,24 @@ export function frameProblem(recs: any[], frame: any, afterTs = "", root = ""): 
 }
 
 /** A *valid, grounded* frame at/after `afterTs` (the last task boundary). */
-function frameAfter(recs: any[], afterTs: string, root: string): boolean {
+function frameAfter(recs: any[], afterTs: string, root: string, vacFactor = 1e7): boolean {
   const ts = (r: any) => String(r.ts ?? "")
-  return recs.some((r) => r.kind === "frame" && ts(r) >= afterTs && frameProblem(recs, r, afterTs, root) === null)
+  return recs.some((r) => r.kind === "frame" && ts(r) >= afterTs && frameProblem(recs, r, afterTs, root, vacFactor) === null)
 }
 
 /** Any grounded frame (even one spent by a refutation — the drafter may write up a
  *  negative result). */
-function hasFrame(root: string, stateDir: string): boolean {
+function hasFrame(root: string, stateDir: string, vacFactor = 1e7): boolean {
   const recs = readProv(root, stateDir)
-  return recs.some((r) => r.kind === "frame" && frameProblem(recs, r, "", root) === null)
+  return recs.some((r) => r.kind === "frame" && frameProblem(recs, r, "", root, vacFactor) === null)
 }
-function hasCurrentFrame(root: string, stateDir: string): boolean {
+function hasCurrentFrame(root: string, stateDir: string, vacFactor = 1e7): boolean {
   const recs = readProv(root, stateDir)
-  return frameAfter(recs, lastDone(recs), root)
+  return frameAfter(recs, lastDone(recs), root, vacFactor)
 }
 /** The drafter runs after verify, so it may use any frame (not just a current one). */
-function frameOk(agent: string, root: string, stateDir: string): boolean {
-  return agent === "drafter" ? hasFrame(root, stateDir) : hasCurrentFrame(root, stateDir)
+function frameOk(agent: string, root: string, stateDir: string, vacFactor = 1e7): boolean {
+  return agent === "drafter" ? hasFrame(root, stateDir, vacFactor) : hasCurrentFrame(root, stateDir, vacFactor)
 }
 
 /** The plan is confirmed after the latest spec (the human check-in). */
@@ -455,7 +524,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       }
       // Frame first: no spec or code until the front half is recorded. The
       // architect writes the spec, so it needs the frame too.
-      if (cfg.limits.requireFrame && FRAME_FIRST_AGENTS.has(agent) && !frameOk(agent, cfg.root, cfg.paths.stateDir)) {
+      if (cfg.limits.requireFrame && FRAME_FIRST_AGENTS.has(agent) && !frameOk(agent, cfg.root, cfg.paths.stateDir, cfg.limits.vacuousFactor)) {
         event.effect = "deny"
         event.message =
           "no valid frame — read the literature (`scout` records a `lit` note), run the baseline with `run`/`run_tests`, then record({kind:'frame', params:{gap,novelty,sources,hypothesis,falsification,baseline:{cmd,result,log},milestones,direction}}); the frame must carry those fields, with a `lit` note, a successful run whose argv matches `baseline.cmd` and whose log reports that number (numeric baseline.result), and a replicated `baseline` record (>=2 seeds) predating it (require_frame=false to skip)"
@@ -514,7 +583,7 @@ export function registerHooks(ctx: any, cfg: ResearchConfig) {
       (event.action === "run" || event.action === "run_tests" || event.action === "shell") &&
       cfg.limits.requireFrame &&
       FRAME_FIRST_AGENTS.has(agent) &&
-      !frameOk(agent, cfg.root, cfg.paths.stateDir)
+      !frameOk(agent, cfg.root, cfg.paths.stateDir, cfg.limits.vacuousFactor)
     ) {
       event.effect = "deny"
       event.message = "no valid frame — the front half must be recorded before running (require_frame=false to skip)"

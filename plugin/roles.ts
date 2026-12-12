@@ -54,6 +54,7 @@ export const ALLOW: Record<string, string[]> = {
     "skill", "execute", "question", "subagent", "webfetch", "websearch",
   ],
   architect: ["read", "glob", "grep", "edit", "shell", "run", "poll", "log", "anchor", "record", "skill", "execute", "question"],
+  recon: ["read", "glob", "grep", "edit", "record", "skill", "webfetch", "websearch"],
   checker: ["read", "glob", "grep", "edit", "shell", "run", "run_tests", "poll", "log", "record", "skill", "execute"],
   scout: ["read", "glob", "grep", "webfetch", "websearch", "record", "skill", "execute"],
   "critic": ["read", "glob", "grep", "run", "run_tests", "poll", "webfetch", "websearch", "record", "skill", "execute"],
@@ -65,7 +66,7 @@ export const ALLOW: Record<string, string[]> = {
 // The only subagents the orchestrator may spawn (an explicit allowlist, not `*`).
 // `explore` is the built-in read-only codebase explorer (fresh-context recon).
 export const SPAWNABLE = [
-  "explore", "architect", "checker", "implementer", "verifier", "scout", "critic", "drafter",
+  "explore", "architect", "recon", "checker", "implementer", "verifier", "scout", "critic", "drafter",
 ]
 
 export interface PermissionRule {

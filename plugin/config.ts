@@ -48,6 +48,7 @@ const DEFAULT_WRITE_ROOTS: string[] = []
 
 export const DEFAULT_STEPS: Record<string, number> = {
   architect: 30,
+  recon: 40,
   checker: 50,
   scout: 30,
   implementer: 50,
@@ -55,6 +56,10 @@ export const DEFAULT_STEPS: Record<string, number> = {
   critic: 30,
   drafter: 40,
 }
+
+// A shipped write scope for `recon`: it may author the reproduction (and only that)
+// before the frame exists. `[]` for a role means "use `write_roots`".
+const DEFAULT_ROLE_WRITE_ROOTS: Record<string, string[]> = { recon: ["repro"] }
 
 /** Prefer a project-local interpreter so `run`/`run_tests` just work. */
 function detectPython(root: string, override?: string): string {
@@ -213,7 +218,7 @@ export function loadConfig(ctx: any): ResearchConfig {
     },
     paths: {
       writeRoots: o.write_roots === undefined ? DEFAULT_WRITE_ROOTS : strArr(o.write_roots),
-      roleWriteRoots: roleRoots(o.role_write_roots),
+      roleWriteRoots: { ...DEFAULT_ROLE_WRITE_ROOTS, ...roleRoots(o.role_write_roots) },
       stateDir,
       treeSkip: strArr(o.tree_skip),
     },

@@ -30,6 +30,10 @@ test("verifier has no edit; research has no edit and no shell", () => {
   expect(actions("research").has("run")).toBe(true)
   expect(actions("implementer").has("edit")).toBe(true)
   expect(actions("implementer").has("shell")).toBe(true)
+  // recon writes (the reproduction) but does not run — so the researcher predicts first
+  expect(actions("recon").has("edit")).toBe(true)
+  expect(actions("recon").has("run")).toBe(false)
+  expect(actions("recon").has("shell")).toBe(false)
 })
 
 test("SRW pack is domain; detection finds a srwpy dir", () => {

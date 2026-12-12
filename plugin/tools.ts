@@ -1459,12 +1459,22 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           if (!p.raw || !String(p.raw).trim() || !p.interpretation || !String(p.interpretation).trim() || !p.success_criterion || !String(p.success_criterion).trim())
             throw new Error("brief must carry params.raw (verbatim ask), params.interpretation (your words) and params.success_criterion (what 'done' means)")
         }
+        if (kind === "recon") {
+          const str = (v: any) => typeof v === "string" && v.trim().length > 0
+          const arr = (v: any, min = 1) => Array.isArray(v) && v.length >= min && v.every((x) => x != null && (typeof x !== "string" || x.trim().length > 0))
+          if (!str(p.problem)) throw new Error("recon needs params.problem (the task in one or two sentences)")
+          if (!arr(p.components)) throw new Error("recon needs params.components (the parts of the system that matter)")
+          if (!arr(p.entry_points)) throw new Error("recon needs params.entry_points (how the thing is invoked)")
+          if (!(str(p.repro_cmd) || arr(p.repro_cmd))) throw new Error("recon needs params.repro_cmd (the exact command that reproduces the baseline)")
+          if (!arr(p.quantities)) throw new Error("recon needs params.quantities (the numbers that matter)")
+          if (!Array.isArray(p.unknowns)) throw new Error("recon needs params.unknowns (an array of intent questions; may be empty)")
+        }
         if (kind === "spec") {
           // The spec must be grounded in a *current* frame (when the frame gate is on).
           if (cfg.limits.requireFrame) {
             const fr = recs.filter((r) => r.kind === "frame").at(-1)
             if (!fr) throw new Error("spec rejected: no frame — record the front half first")
-            const fp = frameProblem(recs, fr, lastDone(recs), cfg.root)
+            const fp = frameProblem(recs, fr, lastDone(recs), cfg.root, cfg.limits.vacuousFactor)
             if (fp) throw new Error(`spec rejected: the frame is not current/grounded: ${fp}`)
           }
           const need = ["task_class", "reference", "oracle_cmd", "tolerances"].filter((k) => {
@@ -1567,7 +1577,7 @@ export function registerTools(ctx: any, cfg: ResearchConfig) {
           }
         }
         if (kind === "frame") {
-          const prob = frameProblem(recs, { ts, params: input.params }, lastDone(recs), cfg.root)
+          const prob = frameProblem(recs, { ts, params: input.params }, lastDone(recs), cfg.root, cfg.limits.vacuousFactor)
           if (prob) throw new Error(`frame not grounded: ${prob} — the frame opens the gate only once its fields, a \`lit\` note (with sources), and a matching baseline run are recorded`)
         }
         if (kind === "oracle") {

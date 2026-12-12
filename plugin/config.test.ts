@@ -24,7 +24,7 @@ test("defaults are safe and self-contained (no marker file)", () => {
   expect(cfg.limits.requireVerdict).toBe(true)
   expect(cfg.limits.freezeSpec).toBe(true)
   expect(cfg.paths.writeRoots).toEqual([]) // no assumed layout
-  expect(cfg.paths.roleWriteRoots).toEqual({})
+  expect(cfg.paths.roleWriteRoots).toEqual({ recon: ["repro"] }) // recon is scoped to the reproduction
   expect(cfg.paths.stateDir).toBe(".research")
   expect(cfg.paths.treeSkip).toEqual([])
   expect(cfg.env.python).toBe("python3")
@@ -70,7 +70,7 @@ test("bad options are coerced, not silently disabling limits", () => {
   expect(cfg.limits.maxTestRunsPerTask).toBe(12) // finite, not NaN
   expect(cfg.limits.compoundShell).toBe("allow") // case-insensitive
   expect(cfg.paths.writeRoots).toEqual(["src"]) // string -> [string]
-  expect(cfg.paths.roleWriteRoots).toEqual({ implementer: ["src"] })
+  expect(cfg.paths.roleWriteRoots).toEqual({ recon: ["repro"], implementer: ["src"] })
 })
 
 test("state_dir is normalised so git-ignore works", () => {
