@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { ResearchConfig } from "./config"
-import { isDoneVerdict, logConfirms, logHasNumber, logHasNumberWithin, registerHooks } from "./hooks"
+import { argvMatches, isDoneVerdict, logConfirms, logHasNumber, logHasNumberWithin, registerHooks } from "./hooks"
 
 const dirs: string[] = []
 const mkd = (p: string) => {
@@ -837,4 +837,14 @@ test("logHasNumber/logHasNumberWithin return false for a missing file", () => {
   const root = mkd(join(tmpdir(), "rh-miss-"))
   expect(logHasNumber(root, "nope.log", 1)).toBe(false)
   expect(logHasNumberWithin(root, "nope.log", 1, 1)).toBe(false)
+})
+
+test("argvMatches keeps a space-containing argument as one token (array cmd)", () => {
+  // An argv array must not be flattened to a string and re-split: `python -c "…"`
+  // has a 3-token argv, but joining+splitting yields 5, so it never matched.
+  const cmd = ["python", "-c", "import sys; print(1)"]
+  expect(argvMatches(cmd, ["python", "-c", "import sys; print(1)"])).toBe(true)
+  expect(argvMatches(cmd, ["python", "-c", "import sys; print(2)"])).toBe(false)
+  // A string cmd still splits (legacy), and basename-equal tokens still match.
+  expect(argvMatches("python bench.py", ["/usr/bin/python", "bench.py"])).toBe(true)
 })

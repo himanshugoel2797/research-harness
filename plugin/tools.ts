@@ -7,7 +7,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 
 import type { ResearchConfig } from "./config"
 import { changedPaths, ensureGitIdentity, execCapture, git, headLines, isGitRepo, readLog, shq, tailLines, treeHash } from "./exec"
-import { argvMatches, FRAME_FIELDS, frameProblem, lastDone, lastTs, logConfirms, logHasNumber, logHasNumberWithin, RESEARCH_AGENTS, targetProblem } from "./hooks"
+import { argvMatches, cmdTokens, FRAME_FIELDS, frameProblem, lastDone, lastTs, logConfirms, logHasNumber, logHasNumberWithin, RESEARCH_AGENTS, targetProblem } from "./hooks"
 
 interface CacheEntry {
   status: string
@@ -136,10 +136,8 @@ function referenceProgram(ref: string, root: string): string | null {
 
 /** Two commands are compatible when either is a positional prefix of the other, so a
  *  seed-agnostic oracle `cmd` matches a spec `oracle_cmd` that names a specific seed. */
-function cmdCompatible(a: string, b: string): boolean {
-  const at = norm(a).split(" ").filter(Boolean)
-  const bt = norm(b).split(" ").filter(Boolean)
-  return argvMatches(a, bt) || argvMatches(b, at)
+function cmdCompatible(a: string | string[], b: string | string[]): boolean {
+  return argvMatches(a, cmdTokens(b)) || argvMatches(b, cmdTokens(a))
 }
 
 /** True when a value appears numerically among the command's tokens — the program
@@ -301,7 +299,7 @@ export function oracleProblem(rec: any, recs: any[], root: string, produced: Set
     const lp = String(logs[i])
     if (!produced.has(resolve(root, lp))) return `params.logs[${i}] is not a produced run log`
     const run = runOf(logs[i])
-    if (!run || !argvMatches(cmd, run.argv)) return `params.logs[${i}] was not produced by \`${cmd}\` — the oracle must run the command`
+    if (!run || !argvMatches(p.cmd, run.argv)) return `params.logs[${i}] was not produced by \`${cmd}\` — the oracle must run the command`
     if (run.exit_code !== undefined && run.exit_code !== 0) return `params.logs[${i}] seed run exited nonzero — the oracle must succeed`
     if (!logHasNumber(root, lp, results[i])) return `params.results[${i}] (${results[i]}) does not appear as a number in its run log — the number must be measured`
   }
@@ -488,10 +486,10 @@ function oracleGate(
   if (!spec) return { problem: "no *current* spec (after the last concluding verdict) — record({kind:'spec', ...}); the oracle is bound to the current contract", ctx: null }
   const scmd = Array.isArray(spec.params.oracle_cmd) ? spec.params.oracle_cmd.join(" ") : String(spec.params.oracle_cmd ?? "")
   const ccmd = Array.isArray(cand.params.cmd) ? cand.params.cmd.join(" ") : String(cand.params.cmd ?? "")
-  if (!cmdCompatible(ccmd, scmd)) return { problem: `the oracle cmd (\`${ccmd}\`) does not match the spec's oracle_cmd (\`${scmd}\`) — the oracle must run the specified command`, ctx: null }
+  if (!cmdCompatible(cand.params.cmd, spec.params.oracle_cmd)) return { problem: `the oracle cmd (\`${ccmd}\`) does not match the spec's oracle_cmd (\`${scmd}\`) — the oracle must run the specified command`, ctx: null }
   // The negative control must be the *same command* (prefix-match tolerates a
   // `--baseline`/`--perturb` flag) on a wrong/unchanged solution.
-  if (!ncRun || !argvMatches(scmd, ncRun.argv)) return { problem: "the negative control must run the spec's oracle_cmd on a wrong/unchanged solution (a bare `false` is not enough)", ctx: null }
+  if (!ncRun || !argvMatches(spec.params.oracle_cmd, ncRun.argv)) return { problem: "the negative control must run the spec's oracle_cmd on a wrong/unchanged solution (a bare `false` is not enough)", ctx: null }
   // The reference may be cited as a path, a command, or prose; resolve it to the
   // program that actually runs, so the binding is on the artifact, not the spelling.
   const ref = String(cand.params?.reference ?? "")
@@ -543,7 +541,7 @@ function oracleGate(
   const ccRun = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(cfg.root, String(r.log_path ?? "")) === resolve(cfg.root, cc))
   if (!ccRun) return { problem: "cross_check_log must be produced by a run/run_tests record (so the independent-check checks fire)", ctx: null }
   if (ccRun.tree_hash && ccRun.tree_hash !== cur) return { problem: "stale cross-check: it ran on a different tree", ctx: null }
-  if (argvMatches(ccmd, ccRun.argv)) return { problem: "cross_check_log must be a *different* command than the oracle (an independent method)", ctx: null }
+  if (argvMatches(cand.params.cmd, ccRun.argv)) return { problem: "cross_check_log must be a *different* command than the oracle (an independent method)", ctx: null }
   if (!spec.params.allow_relay && cmdRelaysValue(ccRun.argv.join(" "), [mean]))
     return { problem: "the cross_check command relays its argument (e.g. `echo <mean>`) — it is not an independent computation; use a program that computes the number", ctx: null }
   // A cross-check script (any argv token that resolves in-tree, e.g. `python cross.py`) that
@@ -558,7 +556,7 @@ function oracleGate(
   // The verifier must *re-execute* the oracle itself (a real `run`, not a `run_tests` cache
   // hit), after the oracle, and its own log must reproduce the mean.
   const vtol = Number.isFinite(stol) ? stol : Math.max(1e-9, Math.abs(mean) * 1e-6)
-  const vruns = recs.filter((r) => (r.kind === "run" || (r.kind === "run_tests" && r.action === "run")) && r.agent === "verifier" && ts(r) >= ts(cand) && argvMatches(scmd, r.argv))
+  const vruns = recs.filter((r) => (r.kind === "run" || (r.kind === "run_tests" && r.action === "run")) && r.agent === "verifier" && ts(r) >= ts(cand) && argvMatches(spec.params.oracle_cmd, r.argv))
   const vrun = vruns
     .filter((r) => (r.exit_code == null || r.exit_code === 0) && r.log_path && logConfirms(cfg.root, String(r.log_path), mean, vtol))
     .at(-1)

@@ -167,11 +167,19 @@ export function logHasNumberWithin(root: string, logPath: string, target: number
   return false
 }
 
+/** Tokenize a command. An argv *array* is taken verbatim, so an argument that
+ *  contains a space stays one token; a *string* is split on whitespace (legacy). */
+export function cmdTokens(cmd: string | string[] | undefined): string[] {
+  if (Array.isArray(cmd)) return cmd.map((x: any) => norm(String(x))).filter(Boolean)
+  return norm(String(cmd ?? "")).split(" ").filter(Boolean)
+}
+
 /** Does a run's argv execute `cmd`? The cmd tokens must be a *prefix* of argv
  *  (basename-equal per token), so `cmd` denotes the program that ran — not an
- *  arbitrary argument token. `run(["python"])` does NOT ground `python bench.py`. */
-export function argvMatches(cmd: string, argv: any[]): boolean {
-  const c = norm(cmd).split(" ").filter(Boolean)
+ *  arbitrary argument token. `run(["python"])` does NOT ground `python bench.py`.
+ *  `cmd` may be an argv array, so a token containing a space is not re-split. */
+export function argvMatches(cmd: string | string[], argv: any[]): boolean {
+  const c = cmdTokens(cmd)
   const a = (argv ?? []).map((x: any) => norm(String(x))).filter(Boolean)
   if (!c.length || a.length < c.length) return false
   const eq = (x: string, y: string) => x === y || basename(x) === basename(y)
@@ -187,7 +195,7 @@ function baselineRunOk(run: any, baseline: any, root: string): boolean {
   const rl = String(run.log_path ?? "")
   if (!log || !rl) return false
   if (!(rl === log || rl.endsWith(log) || log.endsWith(rl))) return false
-  const cmd = Array.isArray(baseline?.cmd) ? baseline.cmd.join(" ") : String(baseline?.cmd ?? "")
+  const cmd = baseline?.cmd
   if (!cmd || !argvMatches(cmd, run.argv)) return false
   return logHasNumber(root, rl, baseline?.result)
 }
@@ -220,7 +228,7 @@ function baselineProblem(recs: any[], frame: any, root: string): string | null {
     if (!produced.has(resolve(root, lp))) return `baseline logs[${i}] is not a produced run`
     if (!logHasNumber(root, lp, results[i])) return `baseline results[${i}] does not appear in its log`
     const run = recs.find((r) => (r.kind === "run" || r.kind === "run_tests") && resolve(root, String(r.log_path ?? "")) === resolve(root, lp))
-    if (!run || !argvMatches(cmd, run.argv)) return `baseline log ${lp} was not produced by \`${cmd}\``
+    if (!run || !argvMatches(b.cmd, run.argv)) return `baseline log ${lp} was not produced by \`${cmd}\``
   }
   const mean = results.map(Number).reduce((a: number, x: number) => a + x, 0) / results.length
   const stated = Number(b.result)
