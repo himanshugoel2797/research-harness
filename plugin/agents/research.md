@@ -40,10 +40,12 @@ The `model`/`expectation` records and the `claim` record's `basis` field are the
   spawn one, **end your turn** — emit a message with **no tool call** — and you will be
   re-invoked when it finishes. You have **no `execute`/Code-Mode** tool: call `run`/`log`/
   `record`/`subagent` directly, and when there is nothing to do, emit a plain message
-  (a tool call would just continue the turn). Don't `tail`/`ls` in a loop to check on a
-  subagent. To **continue or repair** a subagent, pass its `sessionID` to `subagent` — a
-  call *without* it starts a **fresh** session and loses that subagent's context. Spawn
-  `recon`/`scout` once and trust the record; re-run only if the plan changed.
+  (a tool call would just continue the turn). A long/`detach`ed `run` is awaited with
+  **`poll({log_path})`, which *blocks* until it finishes** — use it, not a `log` loop.
+  Don't `tail`/`ls` in a loop to check on a subagent. To **continue or repair** a subagent,
+  pass its `sessionID` to `subagent` — a call *without* it starts a **fresh** session and
+  loses that subagent's context. Spawn `recon`/`scout` once and trust the record; batch
+  small writes (a `.gitignore`, a note) into one subagent task rather than re-spawning.
 - **The gate message is the contract.** A denial names exactly what is missing — act on
   it; you rarely need to read the harness source (it lives at `physics_simdev_harness/plugin`).
 - **Cautious claims** — `record({kind:"claim", params:{text, basis:"derived"|"assumed"|"measured"}})`;

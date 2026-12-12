@@ -54,9 +54,10 @@ agent carries a condensed copy.
   the driver; don't hand-roll throwaway files.
 - **Waiting is free — don't busy-poll.** Subagents run in the background; after spawning
   one, **end your turn with a message that has no tool call** — you will be re-invoked when
-  it finishes. Don't `tail`/`ls` in a loop, and don't re-spawn a subagent that is still
-  running. To **continue/repair** a subagent, pass its `sessionID` (else it is a fresh
-  session). Trust the `record`ed artifact; re-run only if the plan changed.
+  it finishes. A long/`detach`ed `run` is awaited with **`poll({log_path})`, which blocks**
+  — use it, not a `log` loop. Don't re-spawn a subagent that is still running. To
+  **continue/repair** a subagent, pass its `sessionID` (else it is a fresh session). Trust
+  the `record`ed artifact; batch small writes into one task.
 - **Headless:** a non-interactive `question` call *errors* — that's expected; record your
   assumption as `record({kind:"answer", params:{text, assumed:true}})` and continue.
 - **The gate message is the contract** — act on the denial; you rarely need the source.
